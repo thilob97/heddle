@@ -1,7 +1,8 @@
 package cli
 
-// `repos` und `repo show`: bekannte Repos und ihre .fabric-Dateien. Schreiben
-// (`repo add/set/test`, `knowledge …`) bleibt bei der Python-CLI.
+// `repos` und `repo show`: bekannte Repos und ihre .fabric-Dateien. Die
+// schreibenden Unterbefehle (`repo add/set`) und `knowledge …` liegen in
+// repo_write.go und knowledge.go; `repo test` braucht die Pipeline (Phase 4).
 
 import (
 	"errors"
@@ -123,7 +124,14 @@ func cmdRepo(args []string, env Env) error {
 	if len(args) == 0 {
 		return errDelegate
 	}
-	if args[0] != "show" {
+	switch args[0] {
+	case "add", "set":
+		return repoWrite(args[0], args[1:], env)
+	case "test":
+		// Das Prüfskript läuft über pipeline.run (Phase 4).
+		return errDelegate
+	case "show":
+	default:
 		return errDelegate
 	}
 	p, err := parse(args[1:], spec{switches: []string{"--json"}})

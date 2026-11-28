@@ -182,6 +182,32 @@ func TestBuildGrenztEreignisseAuf300(t *testing.T) {
 	}
 }
 
+func TestInboxVorschlaegeErstAlleLehren(t *testing.T) {
+	t.Setenv("FAB_NOW", "1800000000000")
+	db := openTestDB(t)
+	// Gleiches `at` über Tickets: Python hängt erst alle Lehren, dann alle
+	// Entscheidungen an; stabil sortiert bleibt diese Reihenfolge erhalten.
+	mustExec(t, db, `INSERT INTO tickets(id,number,data,title,status,updated_at) VALUES
+		('T-1',1,'{"decision_proposals":[{"id":"d1","at":5000,"by":"ada","text":"D","reason":"r"}]}','A','draft',5000),
+		('T-2',2,'{"lesson_proposals":[{"id":"l1","at":5000,"by":"zap","text":"L1"}]}','B','draft',5000),
+		('T-3',3,'{"lesson_proposals":[{"id":"l2","at":5000,"by":"zap","text":"L2"}]}','C','draft',5000)`)
+	entries, err := Inbox(db, 1800000000000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(entries))
+	for _, value := range entries {
+		entry, _ := value.(*pyjson.Object)
+		kind, _ := entry.Get("kind")
+		ticket, _ := entry.Get("ticket")
+		got = append(got, pyStr(kind)+":"+pyStr(ticket))
+	}
+	want := []string{"lesson:T-2", "lesson:T-3", "decision:T-1"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("Reihenfolge = %v, will %v", got, want)
+	}
+}
+
 func mustMarshal(t *testing.T, value any) []byte {
 	t.Helper()
 	data, err := pyjson.MarshalCompact(value)

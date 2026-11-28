@@ -1,0 +1,242 @@
+// Bild-Anhänge: Bytes in der Datenbank, Cache-Datei unter `$FAB_HOME`, Pfad
+// fürs Lesemodell – wie store.attachment_add und store.attachment_models.
+package lifecycle
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/store"
+)
+
+// attachmentSuffixes entspricht cli._ATTACHMENT_SUFFIXES.
+var attachmentSuffixes = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
+
+// mimeBySuffix sind die Typen, die Pythons mimetypes für die erlaubten
+// Bildendungen liefert; andere Endungen übernimmt die Python-CLI.
+var mimeBySuffix = map[string]string{
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif":  "image/gif",
+	".webp": "image/webp",
+}
+
+// pyMime entspricht store._mime.
+func pyMime(name string) (string, error) {
+	suffix := strings.ToLower(filepath.Ext(name))
+	if mime, ok := mimeBySuffix[suffix]; ok {
+		return mime, nil
+	}
+	return "", store.ErrDelegate
+}
+
+// attachmentModels entspricht store.attachment_models samt Materialisierung.
+func attachmentModels(db *store.DB, tid string, materialize bool) (pyjson.Array, error) {
+	rows, err := db.AttachmentBlobRows(tid)
+	if err != nil {
+		return nil, err
+	}
+	models := pyjson.Array{}
+	for _, row := range rows {
+		display := "None"
+		if row.Name.Valid {
+			display = row.Name.String
+		}
+		mime := row.Mime.String
+		if !row.Mime.Valid || row.Mime.String == "" {
+			if !row.Name.Valid {
+				// mimetypes.guess_type(name or "") kennt keinen Namen.
+				mime = "application/octet-stream"
+			} else {
+				mime, err = pyMime(display)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		rel := store.AttachmentCacheRelPath(tid, row.Position, display)
+		if materialize {
+			rel, err = materializeAttachment(db, tid, row.Position, display, row.Data)
+			if err != nil {
+				return nil, err
+			}
+		}
+		models = append(models, pyjson.New().
+			Set("name", nullableString(row.Name)).
+			Set("position", row.Position).
+			Set("path", rel).
+			Set("cache_path", rel).
+			Set("at", nullableInt(row.At)).
+			Set("mime", mime))
+	}
+	return models, nil
+}
+
+// materializeAttachment entspricht store._materialize: fehlende Cache-Datei
+// schreiben, sonst steht die vorhandene.
+func materializeAttachment(db *store.DB, tid string, position int64, name string, data []byte) (string, error) {
+	rel := store.AttachmentCacheRelPath(tid, position, name)
+	if data == nil {
+		return rel, nil
+	}
+	path := db.AttachmentCacheAbs(tid, position, name)
+	if info, err := os.Stat(path); err == nil && info.Size() == int64(len(data)) {
+		return rel, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		return "", store.ErrDelegate
+	}
+	if err := os.WriteFile(path, data, 0o666); err != nil {
+		return "", store.ErrDelegate
+	}
+	return rel, nil
+}
+
+// nullableString entspricht `row["wert"]` mit NULL als null.
+func nullableString(value sql.NullString) any {
+	if !value.Valid {
+		return nil
+	}
+	return value.String
+}
+
+// nullableInt entspricht einer Spalte, die NULL sein darf.
+func nullableInt(value sql.NullInt64) any {
+	if !value.Valid {
+		return nil
+	}
+	return value.Int64
+}
+
+// attachmentName entspricht cli._attachment_name.
+func attachmentName(source string) (string, error) {
+	suffix := strings.ToLower(filepath.Ext(source))
+	allowed := false
+	for _, item := range attachmentSuffixes {
+		if item == suffix {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return "", failf("Nur Bilder als Anhang: erlaubt sind %s",
+			strings.Join(attachmentSuffixes, ", "))
+	}
+	base := filepath.Base(source)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	slug, err := slugify(stem, 60)
+	if err != nil {
+		return "", err
+	}
+	// _slug fällt bei leerem Rumpf auf „ticket“ zurück; Anhänge heißen dann „bild“.
+	if slug == "ticket" && strings.ToLower(strings.TrimSpace(stem)) != "ticket" {
+		slug = "bild"
+	}
+	return slug + suffix, nil
+}
+
+// slugify entspricht cli._slug. Zeichen außerhalb von ASCII übernimmt die
+// Python-CLI: dort entscheidet NFKD, was wegfällt.
+func slugify(text string, limit int) (string, error) {
+	value := strings.ToLower(text)
+	value = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss").Replace(value)
+	for _, runeValue := range value {
+		if runeValue > 0x7f {
+			return "", store.ErrDelegate
+		}
+	}
+	var out strings.Builder
+	dash := false
+	for _, runeValue := range value {
+		if runeValue >= 'a' && runeValue <= 'z' || runeValue >= '0' && runeValue <= '9' {
+			if dash && out.Len() > 0 {
+				out.WriteByte('-')
+			}
+			dash = false
+			out.WriteRune(runeValue)
+			continue
+		}
+		dash = true
+	}
+	slug := out.String()
+	if len(slug) > limit {
+		slug = slug[:limit]
+	}
+	slug = strings.Trim(slug, "-")
+	if slug == "" {
+		return "ticket", nil
+	}
+	return slug, nil
+}
+
+// attachmentAdd entspricht store.attachment_add samt Dedupe und
+// eindeutigem Namen.
+func attachmentAdd(db *store.DB, tx *store.Tx, tid, source, wanted string) (string, string, error) {
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return "", "", store.ErrDelegate
+	}
+	position, name, found, err := db.AttachmentByData(tx, tid, data)
+	if err != nil {
+		return "", "", err
+	}
+	if found {
+		rel, err := materializeAttachment(db, tid, position, name, data)
+		return name, rel, err
+	}
+	name, err = uniqueAttachmentName(db, tx, tid, wanted)
+	if err != nil {
+		return "", "", err
+	}
+	position, err = db.NextAttachmentPosition(tx, tid)
+	if err != nil {
+		return "", "", err
+	}
+	rel := store.AttachmentCacheRelPath(tid, position, name)
+	at, err := clock.NowMS()
+	if err != nil {
+		return "", "", err
+	}
+	mime, err := pyMime(name)
+	if err != nil {
+		return "", "", err
+	}
+	if err := db.InsertAttachment(tx, tid, position, name, rel, at, data, mime); err != nil {
+		return "", "", err
+	}
+	return name, rel, nil
+}
+
+// uniqueAttachmentName entspricht store._unique_name.
+func uniqueAttachmentName(db *store.DB, tx *store.Tx, tid, wanted string) (string, error) {
+	if wanted == "" {
+		wanted = "bild"
+	}
+	stem, suffix := pySplitext(wanted)
+	name := wanted
+	for counter := 2; ; counter++ {
+		used, err := db.AttachmentNameUsed(tx, tid, name)
+		if err != nil {
+			return "", err
+		}
+		if !used {
+			return name, nil
+		}
+		name = stem + "-" + strconv.Itoa(counter) + suffix
+	}
+}
+
+// pySplitext entspricht os.path.splitext für den Dateinamen.
+func pySplitext(name string) (string, string) {
+	index := strings.LastIndex(name, ".")
+	if index <= 0 {
+		return name, ""
+	}
+	return name[:index], name[index:]
+}

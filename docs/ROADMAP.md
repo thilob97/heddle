@@ -43,6 +43,9 @@ Phase 1 ist vollständig. Dazu schon nativ: `index` (Lesemodell `index` und
 
 Technische Schulden aus Phase 1:
 
+- OS-Fehler beim Anlegen von Ordnern tragen Go-Text statt Pythons
+  `[Errno …]`-Form (bisher nicht reproduzierbar ausgelöst).
+
 - `internal/reports` bündelt Git-, Repo-, Kontext- und Auswertungslogik; ein
   eigenes `gitx` lohnt, sobald die Git-Abläufe aus Phase 4 dazukommen.
 
@@ -58,7 +61,9 @@ Lesemodelle neu und legt wie Python das tägliche Backup an.
 - [x] `team/fabric/blueprint/agent add|edit|rm` (inkl. Sperren durch laufende
   Orchestratoren/Sessions über `hc ls --json`)
 - [x] `prompt set`, `template set`, `settings set`
-- [ ] `repo add/set/test`, `knowledge …`
+- [x] `repo add/set`, `knowledge list|add|note|rm` (Git-Commits `chore(fabric)`
+  wie Python); `repo test` bleibt bei der Python-CLI, braucht `pipeline.run`
+  aus Phase 4
 
 Bewusst weitergegeben: JSON-Syntaxfehler in `--argv-json`/`--members-json`
 (Pythons `JSONDecodeError`-Text), fehlende Pflichtoptionen (argparse-Wortlaut),
@@ -66,9 +71,19 @@ unlesbare `--brief-file`, kaputtes Roster-JSON.
 
 ## Phase 3 – Ticket-Lebenszyklus
 
-`new`, `edit`, `status`, `assign`, `link`, `comment`, `attach`, `decide …`,
-`lesson …`, `close`, `drop`, `reject`. Schreibprimitive (Sperre, Transaktion,
-`read_models`, `meta.rev`) liegen in `internal/store/{lock,write}.go`.
+Nativ, solange niemand geweckt, keine Session gestartet und kein Projekt-Repo
+beschrieben wird:
+
+- [x] `new --no-wake` (mit `--template`, `--parent`, `--repo`; ohne `--issue`)
+- [x] `edit`, `status`, `assign`, `attach`
+- [x] `link` (außer `--remove`, wenn danach keine Blockade bleibt → Autostart)
+- [x] `comment` ohne `@`-Erwähnung
+- [x] `decide propose` (Agent), `decide reject|list`, `lesson propose|discard`
+
+Weitergegeben bis Phase 4: `new` mit Wecken oder `--issue`, `comment` mit
+Erwähnung, `link`-Autostart, `decide propose --from mensch`,
+`decide/lesson confirm` (schreiben und committen `.fabric/*.md`), `close`,
+`drop`, `reject`.
 
 ## Phase 4 – Laufzeit
 

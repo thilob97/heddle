@@ -245,11 +245,17 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 			Set("reason", row.Workflow))
 	}
 
+	proposalTickets := make([]*pyjson.Object, 0, len(allRows))
 	for _, row := range allRows {
 		ticket, err := Ticket(row)
 		if err != nil {
 			return nil, err
 		}
+		proposalTickets = append(proposalTickets, ticket)
+	}
+
+	// Erst alle Lehren, dann alle Entscheidungen – wie fablib.index._inbox.
+	for _, ticket := range proposalTickets {
 		ticketID := pyStr(field(ticket, "id"))
 		repo := orDefault(field(ticket, "repo"), "")
 		for _, value := range asArray(field(ticket, "lesson_proposals")) {
@@ -267,6 +273,10 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 				Set("proposal", field(proposal, "id")).
 				Set("repo", repo))
 		}
+	}
+	for _, ticket := range proposalTickets {
+		ticketID := pyStr(field(ticket, "id"))
+		repo := orDefault(field(ticket, "repo"), "")
 		for _, value := range asArray(field(ticket, "decision_proposals")) {
 			proposal := asObject(value)
 			if proposal == nil {

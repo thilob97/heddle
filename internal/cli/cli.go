@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/thilob97/heddle/internal/bootstrap"
 	"github.com/thilob97/heddle/internal/fallback"
 	"github.com/thilob97/heddle/internal/ops"
 	"github.com/thilob97/heddle/internal/store"
@@ -52,10 +53,16 @@ func register(name string, command Command) {
 	commands[name] = command
 }
 
-// openDB öffnet die Ablage für einen nativen Befehl. Die Nebenwirkungen
-// jedes Aufrufs (launchd-Wächter, Wächter-Alarm) hat Run vorher selbst
-// erledigt.
-func openDB() (*store.DB, error) { return store.Open() }
+// openDB öffnet die Ablage für einen nativen Befehl. Eine fehlende oder alte
+// Ablage legt heddle selbst an bzw. hebt sie (bootstrap) – wie die Python-CLI
+// beim ersten Aufruf. Die Nebenwirkungen jedes Aufrufs (launchd-Wächter,
+// Wächter-Alarm) hat Run vorher selbst erledigt.
+func openDB() (*store.DB, error) {
+	if err := bootstrap.Ensure(); err != nil {
+		return nil, err
+	}
+	return store.Open()
+}
 
 // Run führt einen Aufruf aus und liefert den Exit-Code. `--version` meldet
 // heddle selbst; `version` bleibt Vertrag der Python-CLI („fab …“).

@@ -14,12 +14,13 @@ verteilt.
 Heddle ist die Go-Fassung der bisherigen Python-CLI `fab`
 (`~/.config/herdr-app/fabric/fab`). Der Umzug läuft Befehl für Befehl:
 
-- `heddle` kennt einen Teil der Befehle selbst. Alles andere – fehlende
-  Befehle, noch nicht übernommene Optionen, eine Ablage, die erst migriert
-  werden muss – gibt es unverändert an die Python-CLI weiter
-  (`HEDDLE_FALLBACK`, Standard `~/.config/herdr-app/fabric/fab`).
-- Beide arbeiten auf derselben Datenbank (`$FAB_HOME/fabric.db`, Schema 4).
-  Schema und Migration gehören bis zum Ende des Umzugs der Python-CLI.
+- `heddle` setzt jeden Befehl des Vertrags selbst um. An die Python-CLI
+  (`HEDDLE_FALLBACK`, Standard `~/.config/herdr-app/fabric/fab`) gehen nur noch
+  argparse-Formen (`-h`, Abkürzungen, fehlende Optionen) und einzelne
+  Fehlertexte aus Python-Bibliotheken.
+- Beide arbeiten auf derselben Datenbank (`$FAB_HOME/fabric.db`, Schema 4)
+  und schließen sich über dieselbe Sperre (`flock` auf `$FAB_HOME/lock`) aus.
+  heddle legt eine fehlende oder alte Ablage selbst an (`migrate`).
 - Ziel ist gleiches Verhalten: dieselben Argumente, Ausgaben, JSON-Formate und
   Exit-Codes. Den Vertrag hält `docs/contract/` fest (aus der Python-CLI
   erzeugt mit `scripts/sync-contract.sh`).

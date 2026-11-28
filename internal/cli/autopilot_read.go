@@ -18,8 +18,8 @@ func init() {
 	register("alarm", cmdAlarm)
 }
 
-// cmdAutopilot: `autopilot status|log [--json]` sowie start|stop|resume. Die
-// Schleife (`autopilot run`) bleibt bei der Python-CLI.
+// cmdAutopilot: `autopilot status|log [--json]`, start|stop|resume und die
+// interne Schleife `run` (autopilot_run.go).
 func cmdAutopilot(args []string, env Env) error {
 	if len(args) == 0 {
 		return errDelegate
@@ -51,6 +51,8 @@ func cmdAutopilot(args []string, env Env) error {
 		return autopilotStop(args[1:], env)
 	case "resume":
 		return autopilotResume(args[1:], env)
+	case "run":
+		return autopilotRun(args[1:], env)
 	}
 	return errDelegate
 }

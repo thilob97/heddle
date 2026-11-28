@@ -371,3 +371,14 @@ func isUnicodeSpace(runeValue rune) bool {
 	}
 	return runeValue >= 0x2000 && runeValue <= 0x200a
 }
+
+// RegenerateAll entspricht store._regenerate_all: alle Lesemodelle aus der
+// Datenbank neu schreiben und `meta.rev` einmal zählen. Der Aufrufer hält die
+// Dateisperre und die Transaktion.
+func RegenerateAll(db *store.DB, tx *store.Tx) error {
+	ids, err := db.AllTicketIDs()
+	if err != nil {
+		return err
+	}
+	return finish(db, tx, ids)
+}

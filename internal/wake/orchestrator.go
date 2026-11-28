@@ -724,6 +724,25 @@ func WaitingTickets(db *store.DB, data *roster.Data, teamName string, rows []sto
 
 // Restart entspricht orchestrator.restart: beenden und frisch starten.
 func Restart(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reason, actor string, attempt int) (OrchestratorStart, error) {
+	started, err := restartCore(db, tx, data, team, reason, actor, attempt)
+	if err != nil {
+		return OrchestratorStart{}, err
+	}
+	if err := config.RebuildIndex(db, tx); err != nil {
+		return OrchestratorStart{}, err
+	}
+	return started, nil
+}
+
+// RestartDeferred entspricht orchestrator.restart ohne das Lesemodell. Der
+// Aufrufer (der Tick) schreibt Index und `meta.rev` wie die Python-CLI erst
+// einmal am Ende der Transaktion.
+func RestartDeferred(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reason, actor string, attempt int) (OrchestratorStart, error) {
+	return restartCore(db, tx, data, team, reason, actor, attempt)
+}
+
+// restartCore ist der gemeinsame Teil von Restart und RestartDeferred.
+func restartCore(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reason, actor string, attempt int) (OrchestratorStart, error) {
 	if team.Name == "" {
 		return OrchestratorStart{}, &roster.Error{Msg: "Kein Team im Roster; fab team add …"}
 	}
@@ -753,9 +772,6 @@ func Restart(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reason, a
 		text += " (" + started.Warning + ")"
 	}
 	if err := db.AppendEvent(tx, "orchestrator", "", actor, team.Name, text, reason); err != nil {
-		return OrchestratorStart{}, err
-	}
-	if err := config.RebuildIndex(db, tx); err != nil {
 		return OrchestratorStart{}, err
 	}
 	return started, nil

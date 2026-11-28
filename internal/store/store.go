@@ -27,7 +27,10 @@ const DefaultHome = "~/.config/herdr-app/data/fabric"
 var ErrDelegate = delegate.Err
 
 // Altdateien, die nur die Python-Migration übernimmt.
-var legacyNames = []string{"index.json", "tickets", "autopilot.json", "autopilot.log", "tick-off", "attachments", "events.jsonl"}
+var legacyNames = []string{
+	"counter", "events.jsonl", "index.json", "herdr.json", "autopilot.json",
+	"autopilot.log", "autopilot-pause", "tick-off", "tickets", "attachments",
+}
 
 // Home liefert den Datenordner. In Tests (FAB_TEST_GUARD) muss FAB_HOME
 // unter einem Temp-Ordner liegen: dort laufen nie die echten Daten.
@@ -114,6 +117,21 @@ func Open() (*DB, error) {
 	abs, err := filepath.Abs(home)
 	if err == nil {
 		home = abs
+	}
+	return &DB{SQL: conn, Home: home}, nil
+}
+
+// OpenHome öffnet die Datenbank eines ausdrücklich genannten Ordners. Der
+// Aufrufer hat sie vorher angelegt (bootstrap.EnsureHome); Altdateien und
+// Versionsprüfung bleiben hier außen vor.
+func OpenHome(home string) (*DB, error) {
+	conn, err := openPath(filepath.Join(home, "fabric.db"))
+	if err != nil {
+		return nil, err
+	}
+	absolute, err := filepath.Abs(home)
+	if err == nil {
+		home = absolute
 	}
 	return &DB{SQL: conn, Home: home}, nil
 }

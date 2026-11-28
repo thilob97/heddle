@@ -39,7 +39,7 @@ func Attach(db *store.DB, rawID, source, actor string, noEdit bool) (string, err
 	}
 	var reference string
 	err = db.Locked(func(tx *store.Tx) error {
-		name, path, err := attachmentAdd(db, tx, tid, source, wanted)
+		name, path, err := attachmentAdd(db, tx, tid, source, wanted, true)
 		if err != nil {
 			return err
 		}

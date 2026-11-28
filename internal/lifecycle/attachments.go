@@ -177,24 +177,26 @@ func slugify(text string, limit int) (string, error) {
 
 // attachmentAdd entspricht store.attachment_add samt Dedupe und
 // eindeutigem Namen.
-func attachmentAdd(db *store.DB, tx *store.Tx, tid, source, wanted string) (string, string, error) {
+func attachmentAdd(db *store.DB, tx *store.Tx, tid, source, wanted string, dedupe bool) (string, string, error) {
 	data, err := os.ReadFile(source)
 	if err != nil {
 		return "", "", store.ErrDelegate
 	}
-	position, name, found, err := db.AttachmentByData(tx, tid, data)
+	if dedupe {
+		position, name, found, err := db.AttachmentByData(tx, tid, data)
+		if err != nil {
+			return "", "", err
+		}
+		if found {
+			rel, err := materializeAttachment(db, tid, position, name, data)
+			return name, rel, err
+		}
+	}
+	name, err := uniqueAttachmentName(db, tx, tid, wanted)
 	if err != nil {
 		return "", "", err
 	}
-	if found {
-		rel, err := materializeAttachment(db, tid, position, name, data)
-		return name, rel, err
-	}
-	name, err = uniqueAttachmentName(db, tx, tid, wanted)
-	if err != nil {
-		return "", "", err
-	}
-	position, err = db.NextAttachmentPosition(tx, tid)
+	position, err := db.NextAttachmentPosition(tx, tid)
 	if err != nil {
 		return "", "", err
 	}
@@ -239,4 +241,26 @@ func pySplitext(name string) (string, string) {
 		return name, ""
 	}
 	return name[:index], name[index:]
+}
+
+// BlankTicket entspricht store.blank_ticket für Aufrufer außerhalb dieses
+// Pakets (Workflow-Engine).
+func BlankTicket(tid, title, body, repo, createdBy string) (*pyjson.Object, error) {
+	return blankTicket(tid, title, body, repo, createdBy)
+}
+
+// AddAttachment entspricht store.attachment_add samt Cache und Lesemodell:
+// mit `dedupe` wird eine vorhandene Datei mit gleichen Bytes wiederverwendet.
+func AddAttachment(db *store.DB, tid, source, wanted string, dedupe bool) (string, string, error) {
+	name := ""
+	rel := ""
+	err := db.Locked(func(tx *store.Tx) error {
+		var err error
+		name, rel, err = attachmentAdd(db, tx, tid, source, wanted, dedupe)
+		if err != nil {
+			return err
+		}
+		return finish(db, tx, []string{tid})
+	})
+	return name, rel, err
 }

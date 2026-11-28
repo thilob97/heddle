@@ -61,6 +61,24 @@ func (o *Object) Has(key string) bool {
 	return ok
 }
 
+// Delete entfernt einen Schlüssel wie `dict.pop`; die Reihenfolge der übrigen
+// Schlüssel bleibt erhalten.
+func (o *Object) Delete(key string) {
+	if o == nil {
+		return
+	}
+	if _, ok := o.vals[key]; !ok {
+		return
+	}
+	delete(o.vals, key)
+	for index, existing := range o.keys {
+		if existing == key {
+			o.keys = append(o.keys[:index], o.keys[index+1:]...)
+			return
+		}
+	}
+}
+
 // Keys liefert die Schlüssel in Einfügereihenfolge.
 func (o *Object) Keys() []string {
 	if o == nil {

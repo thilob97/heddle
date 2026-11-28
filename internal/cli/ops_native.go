@@ -71,8 +71,7 @@ func cmdResume(args []string, env Env) error {
 	return nil
 }
 
-// cmdTick bedient nur die launchd-Schalter; der Prüflauf selbst bleibt bei
-// der Python-CLI.
+// cmdTick bedient den launchd-Schalter und den Prüflauf selbst.
 func cmdTick(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--dry-run", "--install", "--uninstall"}})
 	if err != nil || len(p.rest) > 0 {
@@ -80,12 +79,15 @@ func cmdTick(args []string, env Env) error {
 	}
 	install := p.switches["--install"]
 	uninstall := p.switches["--uninstall"]
-	if install == uninstall {
-		// Ohne Schalter läuft `fab tick`; beide zugleich lehnt argparse ab.
+	if install && uninstall {
+		// Beide zugleich lehnt argparse ab.
 		return errDelegate
 	}
-	if p.switches["--dry-run"] {
+	if (install || uninstall) && p.switches["--dry-run"] {
 		return UserError{Msg: "--dry-run gilt nur für den Prüflauf, nicht für launchd"}
+	}
+	if !install && !uninstall {
+		return runTick(p.switches["--dry-run"], env)
 	}
 	db, err := openDB()
 	if err != nil {

@@ -46,6 +46,17 @@ func GitHubRemote(repo string) string {
 
 // gh führt `gh args...` aus; ein fehlendes Programm oder Zeitlimit ergibt ok
 // false.
+// Gh führt einen gh-Aufruf aus; das vierte Ergebnis meldet, ob gh überhaupt
+// lief (fehlt es oder läuft es in ein Zeitlimit, ist es false).
+func Gh(repo string, args []string, timeoutSeconds int) (string, string, int, bool) {
+	return gh(repo, args, timeoutSeconds)
+}
+
+// GhJSON entspricht git._gh_json samt Anmelde- und Origin-Prüfung.
+func GhJSON(repo string, args []string, what string) (any, error) {
+	return ghJSON(repo, args, what)
+}
+
 func gh(repo string, args []string, timeoutSeconds int) (string, string, int, bool) {
 	stdout, stderr, code, err := command("gh", args, repo, timeoutDuration(timeoutSeconds))
 	if err != nil {

@@ -75,42 +75,8 @@ type FlowRun struct {
 
 // FlowRuns entspricht store.flow_run_list samt flow_steps, nach ID sortiert.
 func (db *DB) FlowRuns(workflow *string) ([]FlowRun, error) {
-	sqlText := "SELECT id,workflow,status,reason,dry,data,started_at,updated_at " +
-		"FROM flow_runs ORDER BY id"
-	var args []any
-	if workflow != nil {
-		sqlText = "SELECT id,workflow,status,reason,dry,data,started_at,updated_at " +
-			"FROM flow_runs WHERE workflow=? ORDER BY id"
-		args = append(args, *workflow)
-	}
-	rows, err := db.SQL.Query(sqlText, args...)
+	out, err := db.FlowRunList(workflow)
 	if err != nil {
-		return nil, err
-	}
-	var out []FlowRun
-	for rows.Next() {
-		var run FlowRun
-		var reason sql.NullString
-		var dry int64
-		var data sql.NullString
-		var startedAt, updatedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.Workflow, &run.Status, &reason, &dry,
-			&data, &startedAt, &updatedAt); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		run.Reason = reason.String
-		run.StartedAt = nullIntValue(startedAt)
-		run.UpdatedAt = nullIntValue(updatedAt)
-		if object, ok := flowParse(data, nil).(*pyjson.Object); ok {
-			run.Data = object
-		} else {
-			run.Data = pyjson.New()
-		}
-		out = append(out, run)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	// Die Schritte erst nach dem Schließen lesen: Unter der Schreibsperre

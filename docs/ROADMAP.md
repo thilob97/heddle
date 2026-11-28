@@ -107,22 +107,30 @@ Phase 3 ist vollständig.
   veröffentlichen) schreibt heddle selbst; die Plist zeigt bis Phase 5 weiter
   auf die Python-CLI.
 
-Offen:
+- [x] `tick` (Regeln 1–6, Stillstand, Sessions, Orchestrator-Fristen,
+  Workflows in derselben Transaktion, `--dry-run`)
+- [x] `flow add|edit|rm|run|pause|resume|cancel` samt Workflow-Engine
+- [x] `autopilot run --until …` (die Schleife), `preview start|shot|stop`
+- [x] `migrate`, Altdatei-Übernahme und Schema-Aufbau: heddle legt eine
+  fehlende oder alte Ablage selbst an
 
-- [ ] `tick` (der Lauf selbst: Regeln, Stillstand, Sessions, Autostart)
-- [ ] `preview start|shot|stop` als Befehl (eigenes Demo-Home/Core, Seeding,
-  Screenshot); `accept`/`close`/`drop` nutzen die native Vorschau-Abschaltung
-- [ ] `autopilot run` (die Schleife selbst), `migrate`
+Phase 4 ist vollständig: Jeder Befehl des Vertrags läuft nativ.
 
 Technische Schuld: Git-Helfer doppelt in `internal/cli` und `internal/gitflow`
 (→ ein `gitx`-Paket zusammen mit `internal/reports`).
 
-Erst wenn `tick` und `autopilot run` nativ sind, kann heddle `fab` im Alltag
-ersetzen.
+Weiter an die Python-CLI gehen nur noch argparse-Formen (`-h`, abgekürzte
+oder fehlende Optionen, unbekannte Argumente) und wenige Fehlertexte, deren
+Wortlaut aus Python-Bibliotheken stammt (JSON-Syntaxfehler in Eingaben).
 
 ## Phase 5 – Ablösung
 
-- Schema und Migration (`migrate`, Altdateien) in Go; Weitergabe entfernen.
+- argparse-Hilfe und -Fehlermeldungen in Go nachbilden; JSON-Syntaxfehler im
+  Python-Wortlaut; danach Weitergabe (`internal/fallback`) entfernen.
+- Schaltpunkte, die heute noch `fab` aufrufen: Autopilot-Schleife und
+  Workflow-Aktionen (`fab …` über PATH), Vorschau-Seeding (`fab new`),
+  `autopilot start` (startet `python3 <fab> autopilot run`), launchd-Plist
+  (`ProgramArguments` → Python-CLI).
 - Mods rufen `heddle` statt `${appHome()}/fabric/fab`.
 - Umgebungsvariablen `FAB_*` → `HEDDLE_*`, Datenordner nach
   `~/.local/share/heddle` (mit Umzug).

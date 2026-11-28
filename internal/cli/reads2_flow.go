@@ -1,8 +1,7 @@
 package cli
 
 // `commands`, `flow list` und `flow runs`: lesende Befehle ohne Ablage-
-// Änderungen. Die übrigen flow-Aktionen (add, edit, rm, run, pause, resume,
-// cancel) schreiben und bleiben bei der Python-CLI.
+// Änderungen. Die schreibenden flow-Aktionen liegen in flow_write.go.
 
 import (
 	"fmt"
@@ -59,6 +58,20 @@ func cmdFlow(args []string, env Env) error {
 		return flowList(args[1:], env)
 	case "runs":
 		return flowRuns(args[1:], env)
+	case "add":
+		return flowAdd(args[1:], env)
+	case "edit":
+		return flowEdit(args[1:], env)
+	case "rm":
+		return flowRemove(args[1:], env)
+	case "run":
+		return flowRun(args[1:], env)
+	case "pause":
+		return flowPause(args[1:], env)
+	case "resume":
+		return flowResume(args[1:], env)
+	case "cancel":
+		return flowCancel(args[1:], env)
 	}
 	return errDelegate
 }

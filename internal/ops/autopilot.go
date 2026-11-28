@@ -124,6 +124,21 @@ func LogLine(db *store.DB, msg string) (string, error) {
 	return truncateRunes(line, 200), nil
 }
 
+// ParseUntil entspricht autopilot.parse_until.
+func ParseUntil(value string) (*time.Time, error) { return parseUntil(value) }
+
+// EndText entspricht autopilot._end_text_for.
+func EndText(end *time.Time) string { return endText(end) }
+
+// SetPause entspricht autopilot._pause.
+func SetPause(db *store.DB, reason string) error { return metaSet(db, autopilotPauseKey, reason) }
+
+// WriteState entspricht autopilot.write_state; lastAction nil lässt den
+// bisherigen `last_action` stehen.
+func WriteState(db *store.DB, state, reason, end string, lastAction *string) error {
+	return writeState(db, state, reason, end, lastAction)
+}
+
 // writeState entspricht autopilot.write_state.
 func writeState(db *store.DB, state, reason, end string, lastAction *string) error {
 	previous := ReadState(db)

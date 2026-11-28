@@ -47,6 +47,12 @@ func Comment(db *store.DB, rawID, actor, text string) (string, error) {
 // addComment entspricht wake.add_comment ohne Erwähnungen: Nummer, Autor
 // aus `waiting`, Stillstand weg, comment-Ereignis.
 func addComment(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text string) (*pyjson.Object, error) {
+	return addCommentMentions(db, tx, ticket, author, text, nil)
+}
+
+// addCommentMentions entspricht wake.add_comment samt den aufgelösten
+// Erwähnungen; `mentions` leer heißt keine.
+func addCommentMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text string, mentions []string) (*pyjson.Object, error) {
 	at, err := clock.NowMS()
 	if err != nil {
 		return nil, err
@@ -67,12 +73,16 @@ func addComment(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text 
 			number = candidate
 		}
 	}
+	mentionValues := make(pyjson.Array, 0, len(mentions))
+	for _, name := range mentions {
+		mentionValues = append(mentionValues, name)
+	}
 	comment := pyjson.New().
 		Set("n", number).
 		Set("at", at).
 		Set("author", author).
 		Set("text", text).
-		Set("mentions", pyjson.Array{})
+		Set("mentions", mentionValues)
 	appended := make(pyjson.Array, 0, len(comments)+1)
 	appended = append(appended, comments...)
 	appended = append(appended, comment)

@@ -189,9 +189,13 @@ func TestCommentOhneErwaehnungSchreibtZeileUndModell(t *testing.T) {
 	if !strings.Contains(model, `"text": "hallo welt"`) {
 		t.Fatalf("Modell = %q", model)
 	}
-	// Eine Erwähnung kann wecken: Weitergabe.
-	if _, _, err := runWrite(t, cmdComment, tid, "--from", "zap", "@mensch bitte"); !errors.Is(err, errDelegate) {
-		t.Fatalf("Erwähnung = %v", err)
+	// Eine Erwähnung weckt jetzt nativ; `mensch` kommt ohne hc in `waiting`.
+	stdout, _, err = runWrite(t, cmdComment, tid, "--from", "zap", "@mensch bitte")
+	if err != nil || stdout != "@mensch: unterdrückt: mensch\n" {
+		t.Fatalf("Erwähnung = %q, %v", stdout, err)
+	}
+	if got := queryText(t, db, "SELECT json_extract(data,'$.waiting[0]') FROM tickets WHERE id=?", tid); got != "mensch" {
+		t.Fatalf("waiting = %q", got)
 	}
 	// Leerer Kommentar bleibt ein Bedienfehler.
 	_, _, err = runWrite(t, cmdComment, tid, "--from", "zap", "   ")
@@ -392,16 +396,31 @@ func TestLessonUndDecideVorschlaege(t *testing.T) {
 }
 
 func TestTicketBefehleGebenWeckpfadeWeiter(t *testing.T) {
-	prepareTicketDB(t)
-	for _, name := range []string{"drop", "close", "reject"} {
+	db, _, repo := prepareTicketDB(t)
+	for _, name := range []string{"drop", "close"} {
 		if _, registered := commands[name]; registered {
 			t.Fatalf("%s sollte der Python-CLI gehören", name)
 		}
 	}
-	if _, _, err := runWrite(t, cmdNew, "Ohne no-wake", "--repo", "/tmp"); !errors.Is(err, errDelegate) {
-		t.Fatalf("new ohne --no-wake = %v", err)
+	if _, registered := commands["reject"]; !registered {
+		t.Fatal("reject gehört jetzt heddle")
 	}
-	if _, _, err := runWrite(t, cmdComment, "T-1", "--from", "zap", "@zap schau mal"); !errors.Is(err, errDelegate) {
-		t.Fatalf("Erwähnung = %v", err)
+	if _, registered := commands["wake"]; !registered {
+		t.Fatal("wake gehört jetzt heddle")
+	}
+	// Ohne Roster weckt `new` niemanden und braucht kein `hc`.
+	if _, err := db.SQL.Exec("DELETE FROM config WHERE key='roster'"); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, err := runWrite(t, cmdNew, "Ohne no-wake", "--repo", repo, "--from", "zap")
+	if err != nil {
+		t.Fatalf("new ohne --no-wake = %v (%s)", err, stderr)
+	}
+	if !strings.Contains(stderr, "Warnung: Roster fehlt") {
+		t.Fatalf("stderr = %q", stderr)
+	}
+	tid := strings.TrimSpace(stdout)
+	if got := queryText(t, db, "SELECT text FROM comments WHERE ticket=? AND n=1", tid); got != "@orchestrator bitte ausformulieren und verteilen" {
+		t.Fatalf("Kommentar = %q", got)
 	}
 }

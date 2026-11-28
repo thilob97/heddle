@@ -27,6 +27,13 @@ type UserError struct{ Msg string }
 
 func (e UserError) Error() string { return e.Msg }
 
+// ExitError beendet den Aufruf mit einem Code, ohne „Fehler: …“ zu drucken.
+// Befehle wie `verify` melden ein rotes Prüfergebnis über die Ausgabe, nicht
+// als Bedienfehler.
+type ExitError struct{ Code int }
+
+func (e ExitError) Error() string { return fmt.Sprintf("Exit %d", e.Code) }
+
 // errDelegate: Der Befehl kann diese Eingabe nicht selbst bedienen.
 var errDelegate = store.ErrDelegate
 
@@ -80,6 +87,10 @@ func Run(args []string, env Env) int {
 				if errors.As(err, &user) {
 					fmt.Fprintf(env.Stderr, "Fehler: %s\n", user.Msg)
 					return 1
+				}
+				var exit ExitError
+				if errors.As(err, &exit) {
+					return exit.Code
 				}
 				fmt.Fprintf(env.Stderr, "Fehler: %v\n", err)
 				return 1

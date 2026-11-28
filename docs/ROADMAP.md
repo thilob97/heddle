@@ -77,19 +77,30 @@ beschrieben wird:
 - [x] `new --no-wake` (mit `--template`, `--parent`, `--repo`; ohne `--issue`)
 - [x] `edit`, `status`, `assign`, `attach`
 - [x] `link` (außer `--remove`, wenn danach keine Blockade bleibt → Autostart)
-- [x] `comment` ohne `@`-Erwähnung
+- [x] `comment` (mit Erwähnungen: weckt wie Python)
 - [x] `decide propose` (Agent), `decide reject|list`, `lesson propose|discard`
 
-Weitergegeben bis Phase 4: `new` mit Wecken oder `--issue`, `comment` mit
-Erwähnung, `link`-Autostart, `decide propose --from mensch`,
-`decide/lesson confirm` (schreiben und committen `.fabric/*.md`), `close`,
-`drop`, `reject`.
+- [x] `new` mit Wecken (ohne `--issue`), `reject`
+
+Weitergegeben bis Phase 4: `new --issue`, `link`-Autostart (legt Worktrees an),
+`decide propose --from mensch`, `decide/lesson confirm` (schreiben und
+committen `.fabric/*.md`), `close`, `drop`.
 
 ## Phase 4 – Laufzeit
 
-`wake`, `dispatch`, `orchestrator`, `tick`, `autopilot start/stop/resume`,
-`pause/resume`, `verify`, `run rerun`, `verdict`, `handover`, `accept`
-(Git-Abläufe), `preview …`, `map`, `issue list`, `alarm ack`, `backup`.
+Übernommen:
+
+- [x] `wake`, `orchestrator start|stop|restart|status` (Client für `hc` und
+  `herdr-app` in `internal/hc`, Wecken in `internal/wake`)
+- [x] `verify` (inkl. Hintergrundlauf: heddle startet sich als
+  `_verify-worker` selbst), `run rerun`, `repo test`
+- [x] `verdict` und `handover`, solange niemand geweckt wird (grüner
+  Merge-Stand)
+
+Offen: `verdict`/`handover` mit Wecken (Merge-Konflikt, roter Merge-Stand),
+`dispatch`, `tick`, `autopilot start/stop/resume`, `pause/resume`, `accept`
+(Git-Abläufe), `close`, `drop`, `preview …`, `map`, `issue list`,
+`alarm ack`, `backup`.
 
 Dazu die Nebenwirkungen jedes Aufrufs selbst schreiben: launchd-Wächter
 anlegen und Wächter-Alarm veröffentlichen. Erst danach kann heddle `fab` im

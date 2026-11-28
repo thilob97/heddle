@@ -4,6 +4,9 @@ package store
 
 import (
 	"database/sql"
+	"strings"
+
+	"github.com/thilob97/heddle/internal/clock"
 )
 
 // Run ist eine Zeile der Tabelle pipeline_runs.
@@ -180,4 +183,149 @@ func (db *DB) PausedFlowRuns() ([]FlowApproval, error) {
 		out = append(out, row)
 	}
 	return out, rows.Err()
+}
+
+// RunNew sind die Felder eines neuen Pipeline-Laufs; nil heißt NULL.
+type RunNew struct {
+	Trigger  string
+	Ticket   *string
+	Repo     string
+	Worktree string
+	Branch   string
+	Head     string
+	State    string
+}
+
+// PipelineRunNew entspricht store.pipeline_run_new.
+func (db *DB) PipelineRunNew(in RunNew) (int64, error) {
+	at, err := clock.NowMS()
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = db.Locked(func(tx *Tx) error {
+		result, err := tx.Exec(
+			"INSERT INTO pipeline_runs("+
+				"ticket,repo,worktree,branch,head,trigger,state,started_at,duration_ms) "+
+				"VALUES (?,?,?,?,?,?,?,?,?)",
+			in.Ticket, in.Repo, in.Worktree, in.Branch, in.Head, in.Trigger, in.State, at, 0)
+		if err != nil {
+			return err
+		}
+		id, err = result.LastInsertId()
+		return err
+	})
+	return id, err
+}
+
+// PipelineRunStart entspricht store.pipeline_run_start.
+func (db *DB) PipelineRunStart(runID int64) error {
+	return db.Locked(func(tx *Tx) error {
+		_, err := tx.Exec("UPDATE pipeline_runs SET state='running' WHERE id=?", runID)
+		return err
+	})
+}
+
+// PipelineRunFinish entspricht store.pipeline_run_finish.
+func (db *DB) PipelineRunFinish(runID int64, state string, durationMS int64, reason string) error {
+	return db.Locked(func(tx *Tx) error {
+		_, err := tx.Exec(
+			"UPDATE pipeline_runs SET state=?, duration_ms=?, reason=? WHERE id=?",
+			state, durationMS, reason, runID)
+		return err
+	})
+}
+
+// PipelineRunFinishIfOpen entspricht store.pipeline_run_finish_if_open.
+func (db *DB) PipelineRunFinishIfOpen(runID int64, state string, durationMS int64, reason string) (bool, error) {
+	changed := false
+	err := db.Locked(func(tx *Tx) error {
+		result, err := tx.Exec(
+			"UPDATE pipeline_runs SET state=?, duration_ms=?, reason=? "+
+				"WHERE id=? AND state IN ('queued','running')",
+			state, durationMS, reason, runID)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		changed = affected > 0
+		return err
+	})
+	return changed, err
+}
+
+// PipelineStepAdd entspricht store.pipeline_step_add mit den Vorgaben der
+// aufrufenden Stellen (keine Dauer/Exit, leere Ausgaben).
+func (db *DB) PipelineStepAdd(runID, position int64, name, command, state string) error {
+	return db.Locked(func(tx *Tx) error {
+		_, err := tx.Exec(
+			"INSERT INTO pipeline_steps("+
+				"run,position,name,command,state,duration_ms,exit_code,stdout,stderr) "+
+				"VALUES (?,?,?,?,?,?,?,?,?)",
+			runID, position, name, command, state, nil, nil, "", "")
+		return err
+	})
+}
+
+// StepFields sind die änderbaren Felder eines Schritts; nil bleibt unberührt.
+type StepFields struct {
+	State      *string
+	DurationMS *int64
+	ExitCode   *int64
+	Stdout     *string
+	Stderr     *string
+}
+
+// PipelineStepUpdate entspricht store.pipeline_step_update.
+func (db *DB) PipelineStepUpdate(runID, position int64, fields StepFields) (bool, error) {
+	assignments := make([]string, 0, 5)
+	values := make([]any, 0, 7)
+	if fields.State != nil {
+		assignments = append(assignments, "state=?")
+		values = append(values, *fields.State)
+	}
+	if fields.DurationMS != nil {
+		assignments = append(assignments, "duration_ms=?")
+		values = append(values, *fields.DurationMS)
+	}
+	if fields.ExitCode != nil {
+		assignments = append(assignments, "exit_code=?")
+		values = append(values, *fields.ExitCode)
+	}
+	if fields.Stdout != nil {
+		assignments = append(assignments, "stdout=?")
+		values = append(values, *fields.Stdout)
+	}
+	if fields.Stderr != nil {
+		assignments = append(assignments, "stderr=?")
+		values = append(values, *fields.Stderr)
+	}
+	if len(assignments) == 0 {
+		return false, nil
+	}
+	values = append(values, runID, position)
+	query := "UPDATE pipeline_steps SET " + strings.Join(assignments, ", ") +
+		" WHERE run=? AND position=?"
+	err := db.Locked(func(tx *Tx) error {
+		_, err := tx.Exec(query, values...)
+		return err
+	})
+	return err == nil, err
+}
+
+// PipelineStepTransition entspricht store.pipeline_step_transition.
+func (db *DB) PipelineStepTransition(runID, position int64, source, target string) (bool, error) {
+	changed := false
+	err := db.Locked(func(tx *Tx) error {
+		result, err := tx.Exec(
+			"UPDATE pipeline_steps SET state=? WHERE run=? AND position=? AND state=?",
+			target, runID, position, source)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		changed = affected > 0
+		return err
+	})
+	return changed, err
 }

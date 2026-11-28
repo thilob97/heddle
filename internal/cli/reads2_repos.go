@@ -128,8 +128,7 @@ func cmdRepo(args []string, env Env) error {
 	case "add", "set":
 		return repoWrite(args[0], args[1:], env)
 	case "test":
-		// Das Prüfskript läuft über pipeline.run (Phase 4).
-		return errDelegate
+		return repoTest(args[1:], env)
 	case "show":
 	default:
 		return errDelegate

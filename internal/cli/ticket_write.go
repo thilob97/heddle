@@ -1,7 +1,7 @@
 // `new`, `edit`, `status`, `assign`, `link`, `comment`, `attach`, `decide`
-// und `lesson`: die Ticketbefehle, deren Pfad reine Ablageänderungen sind.
-// Erwähnungen, Wecken, Sitzungen, Bestätigen in Repo-Dateien und GitHub-Issues
-// gehen an die Python-CLI.
+// und `lesson`: die Ticketbefehle. `new` (außer `--issue`), `comment` und
+// `reject` wecken selbst; `link`-Autostart, Sitzungen, Bestätigen in
+// Repo-Dateien und GitHub-Issues gehen an die Python-CLI.
 package cli
 
 import (
@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/thilob97/heddle/internal/lifecycle"
+	"github.com/thilob97/heddle/internal/wake"
 )
 
 // negativeNumberRE ist argparse._negative_number_matcher: nur diese Formen
@@ -68,16 +69,13 @@ func init() {
 	register("lesson", cmdLesson)
 }
 
-// cmdNew: nur `new --no-wake` ohne `--issue` ist nativ.
+// cmdNew: `new` ohne `--issue` ist nativ; `--no-wake` legt nur den Entwurf an.
 func cmdNew(args []string, env Env) error {
 	p, err := parseTicket(args, spec{
 		switches: []string{"--no-wake"},
 		values:   []string{"--repo", "--parent", "--template", "--issue", "--from"},
 	})
 	if err != nil || len(p.rest) > 1 {
-		return errDelegate
-	}
-	if !p.switches["--no-wake"] {
 		return errDelegate
 	}
 	if _, ok := p.values["--issue"]; ok {
@@ -92,13 +90,19 @@ func cmdNew(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	line, err := lifecycle.New(db, lifecycle.NewInput{
+	in := lifecycle.NewInput{
 		Sentence: sentence,
 		Repo:     optional(p, "--repo"),
 		Parent:   optional(p, "--parent"),
 		Template: optional(p, "--template"),
 		From:     p.values["--from"],
-	})
+	}
+	var line string
+	if p.switches["--no-wake"] {
+		line, err = lifecycle.New(db, in)
+	} else {
+		line, err = newWithWake(db, in, env)
+	}
 	if err != nil {
 		return ticketError(err)
 	}
@@ -291,7 +295,7 @@ func parseLink(args []string) (linkOptions, bool) {
 	return out, true
 }
 
-// cmdComment: nur ein Kommentar ohne Erwähnung ist nativ.
+// cmdComment entspricht cli.cmd_comment samt Erwähnungen.
 func cmdComment(args []string, env Env) error {
 	p, err := parseTicket(args, spec{
 		switches: []string{"--no-wake"},
@@ -304,18 +308,15 @@ func cmdComment(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	if lifecycle.HasMention(p.rest[1]) {
-		return errDelegate
-	}
 	db, err := openDB()
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	if _, err := lifecycle.Comment(db, p.rest[0], actor, p.rest[1]); err != nil {
-		return ticketError(err)
+	if wake.Trim(p.rest[1]) == "" {
+		return UserError{Msg: "Der Kommentar ist leer"}
 	}
-	return nil
+	return runComment(db, p.rest[0], actor, p.rest[1], p.switches["--no-wake"], env)
 }
 
 // cmdAttach entspricht cli.cmd_attach.

@@ -237,7 +237,6 @@ func TestRepoSchreibbefehleOhneAkteurGehenAnPython(t *testing.T) {
 		{"repo", []string{"add", "/tmp/x", "--team", "herdr-app", "--new", "--init", "--from", "mensch"}},
 		{"repo", []string{"set", "/tmp/x", "verify", "--text", "x"}},
 		{"repo", []string{"set", "/tmp/x", "anderes", "--text", "x", "--from", "mensch"}},
-		{"repo", []string{"test", "/tmp/x"}},
 		{"knowledge", []string{"add", "/tmp/x", "/tmp/y"}},
 		{"knowledge", []string{"note", "/tmp/x", "n"}},
 		{"knowledge", []string{"rm", "/tmp/x", "n"}},

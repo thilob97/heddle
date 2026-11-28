@@ -19,6 +19,50 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
+// LoadTicket entspricht store.load samt Index-Vorgaben; für Befehle, die
+// ihre Ticketänderung außerhalb dieses Pakets bauen.
+func LoadTicket(db *store.DB, rawID string) (*pyjson.Object, error) {
+	return loadTicket(db, rawID)
+}
+
+// SaveTicket entspricht store.save/touch.
+func SaveTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object, touch bool) error {
+	return save(db, tx, ticket, touch)
+}
+
+// FinishIDs entspricht dem Abschluss von store.locked: Lesemodelle der
+// geänderten Tickets, `index` und `meta.rev`.
+func FinishIDs(db *store.DB, tx *store.Tx, ids []string) error {
+	return finish(db, tx, ids)
+}
+
+// AddCommentToTicket entspricht wake.add_comment ohne das Auflösen von
+// Erwähnungen; der Aufrufer prüft, ob eine Erwähnung im Text steht.
+func AddCommentToTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text string) error {
+	fresh, err := addComment(db, tx, ticket, author, text)
+	if err != nil {
+		return err
+	}
+	*ticket = *fresh
+	return nil
+}
+
+// AddCommentWithMentions entspricht wake.add_comment mit den bereits
+// aufgelösten Erwähnungen (Namen in Textreihenfolge).
+func AddCommentWithMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text string, mentions []string) error {
+	fresh, err := addCommentMentions(db, tx, ticket, author, text, mentions)
+	if err != nil {
+		return err
+	}
+	*ticket = *fresh
+	return nil
+}
+
+// TicketText liest ein Pflicht-Textfeld eines Tickets.
+func TicketText(ticket *pyjson.Object, key string) (string, error) {
+	return ticketText(ticket, key)
+}
+
 // normalizeID entspricht store.normalize_id.
 func normalizeID(raw string) (string, error) {
 	return store.NormalizeID(raw)

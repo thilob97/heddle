@@ -37,6 +37,13 @@ type NewInput struct {
 
 // New entspricht dem Pfad von cli.cmd_new ohne Wecken.
 func New(db *store.DB, in NewInput) (string, error) {
+	return NewWith(db, in, nil)
+}
+
+// NewWith entspricht cli.cmd_new samt dem `@orchestrator`-Kommentar und der
+// Weckung: `after` läuft in derselben Transaktion nach dem created-Ereignis
+// und vor dem zweiten Speichern. Ohne `after` ist es der Entwurfspfad.
+func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) error) (string, error) {
 	sentence := pySplit(in.Sentence)
 	template := ""
 	if in.Template != nil {
@@ -94,6 +101,11 @@ func New(db *store.DB, in NewInput) (string, error) {
 		}
 		if err := db.AppendEvent(tx, "created", tid, author, "", sentence, ""); err != nil {
 			return err
+		}
+		if after != nil {
+			if err := after(tx, ticket); err != nil {
+				return err
+			}
 		}
 		if err := save(db, tx, ticket, true); err != nil {
 			return err

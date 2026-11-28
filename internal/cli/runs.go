@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/thilob97/heddle/internal/pipeline"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -57,9 +58,11 @@ func cmdRuns(args []string, env Env) error {
 	return nil
 }
 
-// cmdRun: `run show LAUF [--step NAME] [--json]`. `rerun` schreibt und
-// bleibt bei der Python-CLI.
+// cmdRun: `run show LAUF [--step NAME] [--json]` und `run rerun LAUF`.
 func cmdRun(args []string, env Env) error {
+	if len(args) > 0 && args[0] == "rerun" {
+		return runRerun(args[1:], env)
+	}
 	if len(args) == 0 || args[0] != "show" {
 		return errDelegate
 	}
@@ -135,6 +138,36 @@ func cmdRun(args []string, env Env) error {
 		if stderr := strings.TrimSpace(stepText(step.Stderr)); stderr != "" {
 			fmt.Fprintln(env.Stdout, strings.TrimRightFunc(stepText(step.Stderr), unicode.IsSpace))
 		}
+	}
+	return nil
+}
+
+// runRerun entspricht cli.cmd_run für `rerun`.
+func runRerun(args []string, env Env) error {
+	p, err := parse(args, spec{})
+	if err != nil || len(p.rest) != 1 {
+		return errDelegate
+	}
+	old, err := runNumber(p.rest[0])
+	if err != nil {
+		return err
+	}
+	db, err := openDB()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	result, err := pipeline.Rerun(db, old, nil, env.Stderr)
+	if err != nil {
+		return asUserError(err)
+	}
+	if err := rebuildIndex(db); err != nil {
+		return err
+	}
+	fmt.Fprintf(env.Stdout, "Lauf #%d → #%d: %s (Exit %d)\n",
+		old, result.RunID, result.State, result.Code)
+	if result.State != "pass" {
+		return ExitError{Code: 1}
 	}
 	return nil
 }

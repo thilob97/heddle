@@ -1,0 +1,262 @@
+// Einstellungen des Rosters setzen (config.py, Abschnitt „Einstellungen").
+package config
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/thilob97/heddle/internal/roster"
+	"github.com/thilob97/heddle/internal/store"
+)
+
+// Tick-Keys in der Reihenfolge von config.TICK_KEYS.
+var tickKeys = []string{
+	"tick_doing_minutes",
+	"tick_mention_minutes",
+	"tick_review_minutes",
+	"tick_blocked_minutes",
+	"tick_retry_minutes",
+}
+
+// orchestratorKeys entspricht config.ORCHESTRATOR_KEYS samt Reihenfolge und
+// Obergrenze.
+var orchestratorKeys = []struct {
+	Key   string
+	Field string
+	Max   int
+}{
+	{"orchestrator_dispatches", "dispatches", 100},
+	{"orchestrator_idle_minutes", "idle_minutes", roster.TickMaxMinutes},
+}
+
+// Settings sind die erlaubten Schlüssel in der Reihenfolge der Fehlermeldung.
+var Settings = func() []string {
+	keys := []string{"max_sessions", "reviewer", "orchestrator_argv",
+		"max_sessions_total", "max_verify", "context_limit"}
+	keys = append(keys, tickKeys...)
+	for _, entry := range orchestratorKeys {
+		keys = append(keys, entry.Key)
+	}
+	return keys
+}()
+
+// SetSetting entspricht config.set_setting.
+func SetSetting(db *store.DB, actor, key, value string, team *string) (string, error) {
+	text := ""
+	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
+		raw := value
+		if team != nil && *team != "" && !isOrchestratorKey(key) {
+			return "", failf("--team gilt nur für %s", orchestratorKeyList())
+		}
+		root := data.Root()
+		switch key {
+		case "max_sessions":
+			number, err := roster.CheckSessionsText(raw, "max_sessions")
+			if err != nil {
+				return "", err
+			}
+			first, _ := data.FirstTeam()
+			old := root.GetOr("max_sessions")
+			if first.IsObject() {
+				if candidate := first.Obj.GetOr("max_sessions"); candidate.Kind != roster.NullKind {
+					old = candidate
+				}
+				first.Obj.Set("max_sessions", roster.Integer(number))
+			}
+			root.Set("max_sessions", roster.Integer(number))
+			oldText, err := valueText(old)
+			if err != nil {
+				return "", err
+			}
+			text = "max_sessions: " + oldText + " → " + strconv.Itoa(number)
+		case "reviewer":
+			name := strings.TrimSpace(raw)
+			first, _ := data.FirstTeam()
+			members := []roster.Value{}
+			if first.IsObject() {
+				members = first.Obj.GetOr("members").ItemsOrNil()
+			}
+			names, err := roster.MemberNames(members)
+			if err != nil {
+				return "", err
+			}
+			if !contains(names, name) {
+				return "", failf("reviewer muss ein Agent aus dem Roster sein („%s“ fehlt); im Roster: %s", name, rosterNames(names))
+			}
+			if first.IsObject() {
+				first.Obj.Set("reviewer", roster.String(name))
+			}
+			root.Set("reviewer", roster.String(name))
+			text = "reviewer: " + name
+		case "orchestrator_argv":
+			argv, err := roster.ParseArgv(raw, "orchestrator_argv")
+			if err != nil {
+				return "", err
+			}
+			first, _ := data.FirstTeam()
+			if first.IsObject() {
+				roster.TeamOrchestrator(first.Obj).Set("argv", roster.StringList(argv))
+			}
+			orchestrator := roster.OrchestratorObject(root)
+			orchestrator.Set("argv", roster.StringList(argv))
+			text = "orchestrator_argv: " + strings.Join(argv, " ")
+		case "max_sessions_total":
+			number, err := roster.CheckTotalSessionsText(raw)
+			if err != nil {
+				return "", err
+			}
+			old, _ := root.Get(roster.GlobalKey)
+			root.Set(roster.GlobalKey, roster.Integer(number))
+			oldText, err := valueOrDash(old)
+			if err != nil {
+				return "", err
+			}
+			text = "max_sessions_total: " + oldText + " → " + strconv.Itoa(number)
+		case "max_verify":
+			number, err := roster.CheckVerifyText(raw, "max_verify")
+			if err != nil {
+				return "", err
+			}
+			old := root.GetOr("max_verify")
+			root.Set("max_verify", roster.Integer(number))
+			oldText, err := valueOrDash(old)
+			if err != nil {
+				return "", err
+			}
+			text = "max_verify: " + oldText + " → " + strconv.Itoa(number)
+		case "context_limit":
+			number, err := roster.CheckContextLimitText(raw)
+			if err != nil {
+				return "", err
+			}
+			if number > 0 && number < roster.ContextMinLimit {
+				return "", failf("context_limit muss 0 (aus) oder mindestens %d sein, damit der Hinweis „%s“ vollständig bleibt, nicht %d",
+					roster.ContextMinLimit, roster.ContextShortHint, number)
+			}
+			old, _ := root.Get(key)
+			root.Set(key, roster.Integer(number))
+			oldText, err := valueOrDash(old)
+			if err != nil {
+				return "", err
+			}
+			text = "context_limit: " + oldText + " → " + strconv.Itoa(number)
+		default:
+			if contains(tickKeys, key) {
+				number, ok := roster.PythonInt(strings.TrimSpace(raw))
+				if !ok {
+					return "", failf("%s muss eine ganze Zahl zwischen 0 und %d sein", key, roster.TickMaxMinutes)
+				}
+				if number < 0 || number > roster.TickMaxMinutes {
+					return "", failf("%s muss zwischen 0 und %d liegen, nicht %d", key, roster.TickMaxMinutes, number)
+				}
+				old := root.GetOr(key)
+				root.Set(key, roster.Integer(number))
+				oldText, err := valueOrDash(old)
+				if err != nil {
+					return "", err
+				}
+				text = key + ": " + oldText + " → " + strconv.Itoa(number)
+				break
+			}
+			spec, found := orchestratorSpec(key)
+			if !found {
+				return "", failf("Unbekannte Einstellung „%s“; erlaubt: %s", key, strings.Join(Settings, ", "))
+			}
+			number, ok := roster.PythonInt(strings.TrimSpace(raw))
+			if !ok {
+				return "", failf("%s muss eine ganze Zahl zwischen 0 und %d sein", key, spec.Max)
+			}
+			if number < 0 || number > spec.Max {
+				return "", failf("%s muss zwischen 0 und %d liegen, nicht %d", key, spec.Max, number)
+			}
+			var entry *roster.Object
+			if team != nil && *team != "" {
+				var err error
+				entry, err = data.TeamObject(roster.String(*team))
+				if err != nil {
+					return "", err
+				}
+			} else {
+				first, ok := data.FirstTeam()
+				if ok && first.IsObject() {
+					entry = first.Obj
+				}
+			}
+			if entry == nil || !entry.GetOr("name").Truthy() {
+				return "", failf("Kein Team im Roster; fab team add …")
+			}
+			orchestrator := roster.TeamOrchestrator(entry)
+			old := orchestrator.GetOr(spec.Field)
+			orchestrator.Set(spec.Field, roster.Integer(number))
+			oldText, err := valueOrDash(old)
+			if err != nil {
+				return "", err
+			}
+			teamName, err := entry.GetOr("name").PyStr()
+			if err != nil {
+				return "", err
+			}
+			text = key + " (" + teamName + "): " + oldText + " → " + strconv.Itoa(number)
+		}
+		if err := syncLegacy(data); err != nil {
+			return "", err
+		}
+		return text, nil
+	})
+	return text, err
+}
+
+// isOrchestratorKey entspricht `key in ORCHESTRATOR_KEYS`.
+func isOrchestratorKey(key string) bool {
+	_, found := orchestratorSpec(key)
+	return found
+}
+
+func orchestratorSpec(key string) (struct {
+	Key   string
+	Field string
+	Max   int
+}, bool) {
+	for _, entry := range orchestratorKeys {
+		if entry.Key == key {
+			return entry, true
+		}
+	}
+	return struct {
+		Key   string
+		Field string
+		Max   int
+	}{}, false
+}
+
+func orchestratorKeyList() string {
+	keys := make([]string, len(orchestratorKeys))
+	for index, entry := range orchestratorKeys {
+		keys[index] = entry.Key
+	}
+	return strings.Join(keys, ", ")
+}
+
+// valueText entspricht `f"{wert}"` für alte Einstellungswerte.
+func valueText(value roster.Value) (string, error) {
+	if value.Kind == roster.ObjectKind || value.Kind == roster.ArrayKind {
+		return "", store.ErrDelegate
+	}
+	return value.PyStr()
+}
+
+// valueOrDash entspricht `wert if wert is not None else "—"`.
+func valueOrDash(value roster.Value) (string, error) {
+	if value.Kind == roster.NullKind {
+		return "—", nil
+	}
+	return valueText(value)
+}
+
+// rosterNames entspricht `", ".join(names) or "keine"`.
+func rosterNames(names []string) string {
+	if len(names) == 0 {
+		return "keine"
+	}
+	return strings.Join(names, ", ")
+}

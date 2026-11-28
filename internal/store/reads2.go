@@ -87,7 +87,6 @@ func (db *DB) FlowRuns(workflow *string) ([]FlowRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []FlowRun
 	for rows.Next() {
 		var run FlowRun
@@ -97,6 +96,7 @@ func (db *DB) FlowRuns(workflow *string) ([]FlowRun, error) {
 		var startedAt, updatedAt sql.NullInt64
 		if err := rows.Scan(&run.ID, &run.Workflow, &run.Status, &reason, &dry,
 			&data, &startedAt, &updatedAt); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		run.Reason = reason.String
@@ -107,14 +107,23 @@ func (db *DB) FlowRuns(workflow *string) ([]FlowRun, error) {
 		} else {
 			run.Data = pyjson.New()
 		}
-		steps, err := db.FlowSteps(run.ID)
+		out = append(out, run)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Die Schritte erst nach dem Schließen lesen: Unter der Schreibsperre
+	// teilt sich alles eine Verbindung, ein zweites Query in der Schleife
+	// würde sich selbst blockieren.
+	for index := range out {
+		steps, err := db.FlowSteps(out[index].ID)
 		if err != nil {
 			return nil, err
 		}
-		run.Steps = steps
-		out = append(out, run)
+		out[index].Steps = steps
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // FlowSteps entspricht store.flow_steps, nach Position sortiert.

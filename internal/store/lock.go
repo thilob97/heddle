@@ -40,26 +40,34 @@ func lockTimeout() time.Duration {
 	return time.Duration(value * float64(time.Second))
 }
 
-// Tx ist die laufende Schreibtransaktion unter der Sperre. Lesen darf
-// daneben über *DB laufen (WAL); geschrieben wird nur über Tx.
+// Tx ist die laufende Schreibtransaktion unter der Sperre. Geschrieben und
+// gelesen wird über dieselbe Verbindung: Python führt die ganze Transaktion
+// auf einer Verbindung aus, und die Lesemodelle müssen die noch nicht
+// festgeschriebenen Zeilen sehen.
 type Tx struct {
-	conn *sql.Conn
-	ctx  context.Context
+	db  *DB
+	ctx context.Context
 }
 
 // Exec führt eine Anweisung in der Transaktion aus.
 func (t *Tx) Exec(query string, args ...any) (sql.Result, error) {
-	return t.conn.ExecContext(t.ctx, query, args...)
+	return t.db.SQL.ExecContext(t.ctx, query, args...)
 }
 
 // QueryRow liest eine Zeile in der Transaktion.
 func (t *Tx) QueryRow(query string, args ...any) *sql.Row {
-	return t.conn.QueryRowContext(t.ctx, query, args...)
+	return t.db.SQL.QueryRowContext(t.ctx, query, args...)
 }
 
-// Locked entspricht store.locked: exklusiver flock, danach eine Transaktion
-// (`BEGIN IMMEDIATE`), die mit Erfolg festgeschrieben und sonst verworfen
-// wird. `fn` baut die Nutzlast und schreibt sie über die Transaktion.
+// Locked entspricht store.locked: exklusiver flock, tägliche Sicherung,
+// danach eine Transaktion (`BEGIN IMMEDIATE`), die mit Erfolg festgeschrieben
+// und sonst verworfen wird. `fn` baut die Nutzlast und schreibt sie über die
+// Transaktion.
+//
+// Die Verbindung wird für die Dauer der Sperre auf eine einzige begrenzt:
+// Nur so sieht ein Lesemodell, das `fn` baut, die eigenen, noch nicht
+// festgeschriebenen Zeilen – wie in der Python-CLI, die eine Verbindung für
+// alles benutzt.
 func (db *DB) Locked(fn func(*Tx) error) error {
 	if err := os.MkdirAll(db.Home, 0o777); err != nil {
 		return err
@@ -75,22 +83,23 @@ func (db *DB) Locked(fn func(*Tx) error) error {
 	defer syscall.Flock(int(handle.Fd()), syscall.LOCK_UN) //nolint:errcheck
 	defer clearHolder(db.Home)
 
+	previous := db.SQL.Stats().MaxOpenConnections
+	db.SQL.SetMaxOpenConns(1)
+	defer db.SQL.SetMaxOpenConns(previous)
+
+	db.maybeDailyBackup()
+
 	ctx := context.Background()
-	conn, err := db.SQL.Conn(ctx)
-	if err != nil {
+	if _, err := db.SQL.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return err
 	}
-	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return err
-	}
-	tx := &Tx{conn: conn, ctx: ctx}
+	tx := &Tx{db: db, ctx: ctx}
 	if err := fn(tx); err != nil {
-		_, _ = conn.ExecContext(ctx, "ROLLBACK")
+		_, _ = db.SQL.ExecContext(ctx, "ROLLBACK")
 		return err
 	}
-	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
-		_, _ = conn.ExecContext(ctx, "ROLLBACK")
+	if _, err := db.SQL.ExecContext(ctx, "COMMIT"); err != nil {
+		_, _ = db.SQL.ExecContext(ctx, "ROLLBACK")
 		return err
 	}
 	return nil

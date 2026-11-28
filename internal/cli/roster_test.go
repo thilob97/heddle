@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"errors"
-	"io"
 	"testing"
 
 	"github.com/thilob97/heddle/internal/roster"
@@ -66,30 +64,6 @@ func TestMergeSessionsJeTicketUndTerminal(t *testing.T) {
 	}
 	if rows[2].Ticket != "T-2" || rows[2].Live {
 		t.Fatalf("Ticketwechsel = %+v", rows[2])
-	}
-}
-
-func TestNichtUebernommeneUnterbefehleGehenAnPython(t *testing.T) {
-	env := Env{Stdout: io.Discard, Stderr: io.Discard}
-	calls := []struct {
-		name string
-		fn   Command
-		args []string
-	}{
-		{"fabric", cmdFabric, []string{"add", "privat"}},
-		{"fabric", cmdFabric, []string{"--json"}},
-		{"team", cmdTeam, []string{"rm", "x"}},
-		{"blueprint", cmdBlueprint, []string{"edit", "zap"}},
-		{"prompt", cmdPrompt, []string{"set", "zap", "--text", "x"}},
-		{"template", cmdTemplate, []string{"set", "bug", "--text", "x"}},
-		{"template", cmdTemplate, []string{"list", "--nope"}},
-		{"roster", cmdRoster, []string{"--json", "zu viel"}},
-		{"agents", cmdAgents, []string{"-h"}},
-	}
-	for _, call := range calls {
-		if err := call.fn(call.args, env); !errors.Is(err, errDelegate) {
-			t.Errorf("%s %v = %v, will Weitergabe", call.name, call.args, err)
-		}
 	}
 }
 

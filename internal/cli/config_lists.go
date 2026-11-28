@@ -17,6 +17,7 @@ func init() {
 	register("fabric", cmdFabric)
 	register("team", cmdTeam)
 	register("blueprint", cmdBlueprint)
+	register("agent", cmdAgent)
 	register("prompt", cmdPrompt)
 	register("template", cmdTemplate)
 }
@@ -31,7 +32,14 @@ func listArgs(args []string) (bool, error) {
 }
 
 func cmdFabric(args []string, env Env) error {
-	if len(args) == 0 || args[0] != "list" {
+	if len(args) == 0 {
+		return errDelegate
+	}
+	if args[0] != "list" {
+		switch args[0] {
+		case "add", "edit", "rm":
+			return fabricWrite(args[0], args[1:], env)
+		}
 		return errDelegate
 	}
 	asJSON, err := listArgs(args[1:])
@@ -102,7 +110,14 @@ func joinOrDash(items []string) string {
 }
 
 func cmdTeam(args []string, env Env) error {
-	if len(args) == 0 || args[0] != "list" {
+	if len(args) == 0 {
+		return errDelegate
+	}
+	if args[0] != "list" {
+		switch args[0] {
+		case "add", "edit", "rm":
+			return teamWrite(args[0], args[1:], env)
+		}
 		return errDelegate
 	}
 	asJSON, err := listArgs(args[1:])
@@ -166,7 +181,14 @@ func cmdTeam(args []string, env Env) error {
 }
 
 func cmdBlueprint(args []string, env Env) error {
-	if len(args) == 0 || args[0] != "list" {
+	if len(args) == 0 {
+		return errDelegate
+	}
+	if args[0] != "list" {
+		switch args[0] {
+		case "add", "edit", "rm":
+			return blueprintWrite(args[0], args[1:], env)
+		}
 		return errDelegate
 	}
 	asJSON, err := listArgs(args[1:])
@@ -220,6 +242,20 @@ func cmdPrompt(args []string, env Env) error {
 		return promptList(args[1:], env)
 	case "show":
 		return promptShow(args[1:], env)
+	case "set":
+		return promptSet(args[1:], env)
+	}
+	return errDelegate
+}
+
+// cmdAgent entspricht cli.cmd_agent; `list` kennt die Python-CLI nicht.
+func cmdAgent(args []string, env Env) error {
+	if len(args) == 0 {
+		return errDelegate
+	}
+	switch args[0] {
+	case "add", "edit", "rm":
+		return agentWrite(args[0], args[1:], env)
 	}
 	return errDelegate
 }
@@ -308,6 +344,8 @@ func cmdTemplate(args []string, env Env) error {
 		return templateList(args[1:], env)
 	case "show":
 		return templateShow(args[1:], env)
+	case "set":
+		return templateSet(args[1:], env)
 	}
 	return errDelegate
 }

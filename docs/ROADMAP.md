@@ -52,9 +52,17 @@ Technische Schulden aus Phase 1:
 
 ## Phase 2 – Konfiguration schreiben
 
-`team/fabric/blueprint/agent add|edit|rm`, `prompt set`, `template set`,
-`settings set`, `repo add/set/test`, `knowledge …`. Jede Schreibung bumpt
-`meta.rev`, schreibt ein `config`-Ereignis und baut die Lesemodelle neu.
+Jede Schreibung bumpt `meta.rev`, schreibt ein `config`-Ereignis, baut die
+Lesemodelle neu und legt wie Python das tägliche Backup an.
+
+- [x] `team/fabric/blueprint/agent add|edit|rm` (inkl. Sperren durch laufende
+  Orchestratoren/Sessions über `hc ls --json`)
+- [x] `prompt set`, `template set`, `settings set`
+- [ ] `repo add/set/test`, `knowledge …`
+
+Bewusst weitergegeben: JSON-Syntaxfehler in `--argv-json`/`--members-json`
+(Pythons `JSONDecodeError`-Text), fehlende Pflichtoptionen (argparse-Wortlaut),
+unlesbare `--brief-file`, kaputtes Roster-JSON.
 
 ## Phase 3 – Ticket-Lebenszyklus
 

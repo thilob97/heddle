@@ -15,7 +15,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/thilob97/heddle/internal/clock"
 )
 
 // Label und Grenzwert wie in fabric/fablib/tick.py bzw. store.py.
@@ -117,8 +118,8 @@ func tickAlarmPending(db *sql.DB) bool {
 	if raw, ok := meta(db, "last_tick"); ok {
 		last, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 		if _, off := meta(db, "tick_off"); err == nil && !off {
-			now, ok := nowMS()
-			if !ok {
+			now, err := clock.NowMS()
+			if err != nil {
 				return true // FAB_NOW unlesbar: die Python-CLI meldet den Fehler
 			}
 			if age := now - last; age > tickAlarmMS {
@@ -128,21 +129,4 @@ func tickAlarmPending(db *sql.DB) bool {
 	}
 	shown, _ := meta(db, "tick_alarm_shown")
 	return shown != want
-}
-
-// nowMS liest FAB_NOW wie fablib.clock: Millisekunden oder ISO-Zeit.
-func nowMS() (int64, bool) {
-	raw := strings.TrimSpace(os.Getenv("FAB_NOW"))
-	if raw == "" {
-		return time.Now().UnixMilli(), true
-	}
-	if value, err := strconv.ParseInt(raw, 10, 64); err == nil {
-		return value, true
-	}
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999", "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
-		if parsed, err := time.ParseInLocation(layout, raw, time.Local); err == nil {
-			return parsed.UnixMilli(), true
-		}
-	}
-	return 0, false
 }

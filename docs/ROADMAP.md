@@ -1,8 +1,9 @@
 # Umzug von `fab` (Python) nach `heddle` (Go)
 
-Regel: Ein Befehl gilt als übernommen, wenn `make conformance` für alle Tests
-grün ist, die ihn als Prozess aufrufen. Bis dahin gibt heddle ihn – oder nur
-die noch fehlenden Optionen – an die Python-CLI weiter.
+Regel: Ein Befehl gilt als übernommen, wenn `make conformance` für die ganze
+Suite grün ist und die Ausgabe gegen die echte Ablage byte-gleich zu `fab`
+ist. Bis dahin gibt heddle ihn – oder nur die noch fehlenden Optionen – an die
+Python-CLI weiter.
 
 Vertrag: `docs/contract/commands.json` (96 Befehle mit Argumenten) und
 `docs/contract/schema.sql` (SQLite, Schema 4).
@@ -10,22 +11,42 @@ Vertrag: `docs/contract/commands.json` (96 Befehle mit Argumenten) und
 ## Phase 0 – Gerüst ✅
 
 - Weitergabe an die Python-CLI (`internal/fallback`), strenger Options-Parser:
-  unbekannte Optionen, Abkürzungen und `-h` gehen an Python.
+  unbekannte Optionen, Abkürzungen, `-h` und ein abschließendes `--` gehen an
+  Python.
 - Datenbankzugang (`internal/store`): nur Schema 4, keine Altdateien, sonst
   Weitergabe; `FAB_TEST_GUARD` wie in der Python-CLI.
-- Nativ: `version` (heddle-eigene Version), `list` (Text, `--status`, `--tree`).
+- Nebenwirkungen jedes `fab`-Aufrufs (`internal/hooks`): Steht launchd-Wächter
+  oder Wächter-Alarm an, übernimmt Python den ganzen Aufruf.
+- `--version` meldet heddle; `version` bleibt Vertrag der Python-CLI.
 - Konformität: `scripts/conformance.sh` lässt die Python-Testsuite mit
   `FAB_BIN=bin/heddle` laufen.
 
 ## Phase 1 – Lesende Befehle
 
-`list --json/--team`, `show`, `inbox`, `roster`, `fabric list`, `team list`,
-`blueprint list`, `agents`, `prompt list/show`, `template list/show`, `repos`,
-`repo show`, `runs`, `run show`, `flow list/runs`, `autopilot status/log`,
-`alarm status`, `commands`, `stats`, `report`, `context`, `diff`.
+Übernommen:
 
-Voraussetzung: Roster-Normalisierung (Teams, Fabrics, Blaupausen) und das
-Index-Lesemodell (`index.entry`, Kosten, Liegezeiten) in Go.
+- [x] `list` (Text, `--status`, `--tree`, `--json`)
+- [x] `show` (Text, `--json`) – Kosten aus omp-/Claude-Logs, Liegezeiten
+- [x] `inbox` (Text, `--json`)
+- [x] `runs`, `run show`
+- [x] `autopilot status`, `autopilot log`, `alarm status`
+- [x] `roster`, `agents`
+- [x] `fabric list`, `team list`, `blueprint list`
+- [x] `prompt list/show`, `template list/show`
+
+Offen:
+
+- [ ] `list --team`, `inbox --team` (Roster ist da, Verknüpfung fehlt)
+- [ ] `repos`, `repo show`, `flow list/runs`, `commands`, `stats`, `report`,
+  `context`, `diff`
+
+Technische Schulden aus Phase 1:
+
+- Zwei JSON-Encoder im Python-Format (`internal/pyjson`, `internal/roster/json.go`)
+  → einer mit geordnetem Wert und roher Zahlenform.
+- Zwei Fehler-Adapter (`asUserError`, `rosterUserError`) → einer.
+- Prüfung „Altdatei-Import steht an“ (`roster.LegacyImportPending`) zentral in
+  `store.Open`.
 
 ## Phase 2 – Konfiguration schreiben
 
@@ -44,9 +65,9 @@ Index-Lesemodell (`index.entry`, Kosten, Liegezeiten) in Go.
 `pause/resume`, `verify`, `run rerun`, `verdict`, `handover`, `accept`
 (Git-Abläufe), `preview …`, `map`, `issue list`, `alarm ack`, `backup`.
 
-Dazu die Nebenwirkungen jedes `fab`-Aufrufs: launchd-Wächter anlegen
-(`_ensure_tick_agent`) und Tick-Alarm veröffentlichen (`_publish_tick_alarm`).
-Erst danach kann heddle `fab` im Alltag ersetzen.
+Dazu die Nebenwirkungen jedes Aufrufs selbst schreiben: launchd-Wächter
+anlegen und Wächter-Alarm veröffentlichen. Erst danach kann heddle `fab` im
+Alltag ersetzen.
 
 ## Phase 5 – Ablösung
 

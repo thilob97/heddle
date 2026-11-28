@@ -10,11 +10,10 @@ import (
 
 func init() { register("list", cmdList) }
 
-// cmdList: `list [--status S] [--tree]`. `--team` und `--json` brauchen
-// Roster-Normalisierung bzw. das Index-Lesemodell und bleiben vorerst bei
-// der Python-CLI.
+// cmdList: `list [--status S] [--tree] [--json]`. `--team` braucht die
+// Roster-Normalisierung eines anderen Pakets und bleibt bei der Python-CLI.
 func cmdList(args []string, env Env) error {
-	p, err := parse(args, spec{switches: []string{"--tree"}, values: []string{"--status"}})
+	p, err := parse(args, spec{switches: []string{"--tree", "--json"}, values: []string{"--status"}})
 	if err != nil || len(p.rest) > 0 {
 		return errDelegate
 	}
@@ -33,6 +32,9 @@ func cmdList(args []string, env Env) error {
 	}
 	if filter {
 		tickets = slices.DeleteFunc(tickets, func(t store.Ticket) bool { return t.Status != status })
+	}
+	if p.switches["--json"] {
+		return listJSON(db, tickets, env)
 	}
 	if p.switches["--tree"] {
 		fmt.Fprintln(env.Stdout, ticketTree(tickets))

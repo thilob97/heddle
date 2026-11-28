@@ -30,6 +30,11 @@ func parse(args []string, s spec) (parsed, error) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
+			// argparse behält ein abschließendes `--` als unbekanntes Argument
+			// (Exit 2); diese Meldung gehört der Python-CLI.
+			if i+1 >= len(args) {
+				return parsed{}, errDelegate
+			}
 			out.rest = append(out.rest, args[i+1:]...)
 			break
 		}

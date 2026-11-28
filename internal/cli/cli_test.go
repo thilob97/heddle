@@ -44,3 +44,17 @@ func TestTicketTreeRueckeKinderEinUndHaengtWaisenAn(t *testing.T) {
 		t.Fatalf("ticketTree = %q", lines)
 	}
 }
+
+func TestDecideKurzformWirdPropose(t *testing.T) {
+	got := normalizeArgv([]string{"decide", "T-1", "--from", "zap", "Satz"})
+	want := []string{"decide", "propose", "T-1", "--from", "zap", "Satz"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("normalizeArgv = %q", got)
+	}
+	if got := normalizeArgv([]string{"decide", "list"}); got[1] != "list" {
+		t.Fatalf("Unteraktion umgeschrieben: %q", got)
+	}
+	if got := normalizeArgv([]string{"decide"}); len(got) != 2 || got[1] != "propose" {
+		t.Fatalf("leeres decide = %q", got)
+	}
+}

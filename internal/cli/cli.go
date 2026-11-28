@@ -71,6 +71,7 @@ func Run(args []string, env Env) int {
 		fmt.Fprintln(env.Stdout, Version())
 		return 0
 	}
+	args = normalizeArgv(args)
 	if len(args) > 0 {
 		if command, ok := commands[args[0]]; ok {
 			// Wie `fab main()`: Wächter anlegen und den Wächter-Alarm
@@ -108,3 +109,20 @@ func Run(args []string, env Env) int {
 
 // DefaultEnv nutzt die Standardausgaben des Prozesses.
 func DefaultEnv() Env { return Env{Stdout: os.Stdout, Stderr: os.Stderr} }
+
+// normalizeArgv entspricht dem `decide`-Teil von cli._normalize_argv:
+// `decide T-1 …` ist die Kurzform für `decide propose T-1 …`. Die
+// Weitergabe an die Python-CLI behält die ursprüngliche Form nicht; das ist
+// gleichwertig, weil Python dieselbe Umschreibung vornimmt.
+func normalizeArgv(args []string) []string {
+	if len(args) == 0 || args[0] != "decide" {
+		return args
+	}
+	if len(args) > 1 {
+		switch args[1] {
+		case "propose", "confirm", "reject", "list", "-h", "--help":
+			return args
+		}
+	}
+	return append([]string{"decide", "propose"}, args[1:]...)
+}

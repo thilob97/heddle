@@ -1,6 +1,5 @@
-// `verdict`: das Urteil des Prüfers auf den HEAD schreiben. Nativ nur, wenn
-// niemand geweckt werden müsste (Urteil pass ohne Zuständigen); jedes Urteil,
-// das jemanden weckt, bleibt bei der Python-CLI.
+// `verdict`: das Urteil des Prüfers auf den HEAD schreiben und je nach Stand
+// den Zuständigen oder den Orchestrator wecken.
 package cli
 
 import (
@@ -12,15 +11,15 @@ import (
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
-	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
+	"github.com/thilob97/heddle/internal/wake"
 )
 
 func init() {
 	register("verdict", cmdVerdict)
 }
 
-// cmdVerdict entspricht cli.cmd_verdict auf dem Pfad ohne Wecken.
+// cmdVerdict entspricht cli.cmd_verdict.
 func cmdVerdict(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from", "--head"}})
 	if err != nil || len(p.rest) != 3 {
@@ -48,29 +47,28 @@ func cmdVerdict(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	// Python lädt den Roster vor der Sperre; Fehler bleiben seine.
-	if _, err := roster.Load(db); err != nil {
-		return rosterUserError(err)
-	}
-	shell, err := loadShell(db, id)
+	data, err := wake.LoadRoster(db)
 	if err != nil {
-		return err
+		return ticketError(err)
 	}
-	if shell.worktree == "" {
-		return UserError{fmt.Sprintf(
-			"%s: ohne Worktree gibt es keinen HEAD für das Urteil", shell.id)}
-	}
-	if state == "fail" || shell.assignee != "" {
-		// Dieses Urteil weckt den Zuständigen oder den Orchestrator.
-		return errDelegate
-	}
-	head, err := verdictHead(shell, p.values["--head"])
+	known, err := wake.KnownNames(data)
 	if err != nil {
-		return err
+		return ticketError(err)
 	}
-	// Ab hier schreibt der Befehl nur noch in die Ablage.
+	var results []wake.Result
+	var head string
 	err = db.Locked(func(tx *store.Tx) error {
-		fresh, err := lifecycle.LoadTicket(db, shell.id)
+		ticket, err := lifecycle.LoadTicket(db, id)
+		if err != nil {
+			return err
+		}
+		worktree := textField(ticket, "worktree")
+		if worktree == "" {
+			return UserError{fmt.Sprintf(
+				"%s: ohne Worktree gibt es keinen HEAD für das Urteil", id)}
+		}
+		head, err = verdictHead(&ticketShell{ticket: ticket, id: id, worktree: worktree},
+			p.values["--head"])
 		if err != nil {
 			return err
 		}
@@ -78,24 +76,83 @@ func cmdVerdict(args []string, env Env) error {
 		if err != nil {
 			return err
 		}
-		fresh.Set("verdict", pyjson.New().
+		ticket.Set("verdict", pyjson.New().
 			Set("state", state).
 			Set("by", actor).
 			Set("head", head).
 			Set("at", at).
 			Set("summary", summary))
-		if err := db.AppendEvent(tx, "verdict", shell.id, actor, "", state+": "+summary, ""); err != nil {
+		if err := db.AppendEvent(tx, "verdict", id, actor, "", state+": "+summary, ""); err != nil {
 			return err
 		}
-		if err := lifecycle.SaveTicket(db, tx, fresh, true); err != nil {
+		assignee := textField(ticket, "assignee")
+		if state == "fail" {
+			ticket.Set("status", "doing")
+			ticket = withoutKey(ticket, "stall")
+			waiting := ticketStringArray(ticket, "waiting")
+			kept := []string{}
+			for _, name := range waiting {
+				if strings.ToLower(name) != "mensch" {
+					kept = append(kept, name)
+				}
+			}
+			ticket.Set("waiting", ticketStringList(kept))
+			if err := lifecycle.AddCommentWithMentions(db, tx, ticket, actor, summary,
+				wake.Mentions(summary, known)); err != nil {
+				return err
+			}
+			reviewer := rosterString(data.Root(), "reviewer")
+			tail := ""
+			if assignee != "" {
+				tail = "Lies `fab show " + id + "`, behebe die Befunde, dann " +
+					"`fab verify " + id + " --from " + assignee + "`"
+				if reviewer != "" {
+					tail += " und @" + reviewer + " erneut erwähnen."
+				} else {
+					tail += "."
+				}
+			}
+			title := textField(ticket, "title")
+			messageFor := func(name string) (string, error) {
+				if name == "orchestrator" {
+					return lessonWakeText(id, title, "Urteil fail", actor, summary), nil
+				}
+				return "Ticket " + id + " „" + title + "“: Urteil fail von " +
+					actor + ": „" + prefixRunes(summary, 300) + "“. " + tail, nil
+			}
+			targets := []string{"orchestrator"}
+			if assignee != "" {
+				targets = []string{assignee, "orchestrator"}
+			}
+			results, err = wake.Process(db, tx, ticket, targets, actor, summary, data,
+				wake.Options{MessageFor: messageFor})
+			if err != nil {
+				return err
+			}
+		} else if assignee != "" {
+			title := textField(ticket, "title")
+			shortHead := short(head)
+			results, err = wake.Process(db, tx, ticket, []string{assignee}, actor, summary,
+				data, wake.Options{MessageFor: func(name string) (string, error) {
+					return "Ticket " + id + " „" + title + "“: Urteil pass auf HEAD " +
+						shortHead + " (von " + actor + "). Wenn deine Checks auf diesem " +
+						"HEAD grün sind, übergib mit `fab handover " + id + " --from " +
+						name + " \"…\"`.", nil
+				}})
+			if err != nil {
+				return err
+			}
+		}
+		if err := lifecycle.SaveTicket(db, tx, ticket, true); err != nil {
 			return err
 		}
-		return lifecycle.FinishIDs(db, tx, []string{shell.id})
+		return lifecycle.FinishIDs(db, tx, []string{id})
 	})
 	if err != nil {
-		return asUserError(err)
+		return ticketError(err)
 	}
-	fmt.Fprintf(env.Stdout, "%s: Urteil %s auf HEAD %s\n", shell.id, state, short(head))
+	printWakeResults(env, results)
+	fmt.Fprintf(env.Stdout, "%s: Urteil %s auf HEAD %s\n", id, state, short(head))
 	return nil
 }
 
@@ -151,4 +208,13 @@ func asExit(err error, target **exec.ExitError) bool {
 		return true
 	}
 	return false
+}
+
+// prefixRunes entspricht `text[:limit]` in Zeichen.
+func prefixRunes(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return string(runes[:limit])
 }

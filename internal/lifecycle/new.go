@@ -6,14 +6,17 @@ package lifecycle
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
@@ -26,13 +29,15 @@ var templateNameRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 // maxChildren entspricht store.MAX_CHILDREN.
 const maxChildren = 3
 
-// NewInput sind die Optionen von `new` für den Entwurfspfad.
+// NewInput sind die Optionen von `new`.
 type NewInput struct {
 	Sentence string
 	Repo     *string
 	Parent   *string
 	Template *string
 	From     string
+	// Issue ist die GitHub-Issue-Nummer aus `--issue`.
+	Issue *int64
 }
 
 // New entspricht dem Pfad von cli.cmd_new ohne Wecken.
@@ -49,7 +54,7 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 	if in.Template != nil {
 		template = strings.TrimSpace(*in.Template)
 	}
-	if sentence == "" {
+	if sentence == "" && in.Issue == nil {
 		return "", failf("Der Satz für das Ticket ist leer; Satz angeben oder --issue N")
 	}
 	author := in.From
@@ -74,6 +79,56 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 		}
 		title := truncateRunes(sentence, 80)
 		body := "## Auftrag\n" + sentence
+		createdText := sentence
+		var issueObject *pyjson.Object
+		if in.Issue != nil {
+			if err := gitflow.RequireGithubIssues(repo); err != nil {
+				return err
+			}
+			number := strconv.FormatInt(*in.Issue, 10)
+			found, err := gitflow.GhIssueView(repo, number)
+			if err != nil {
+				return err
+			}
+			foundState, _ := found.Get("state")
+			state := pyStrip(valueText(foundState))
+			if strings.ToUpper(state) != "OPEN" {
+				shown := state
+				if shown == "" {
+					shown = "—"
+				}
+				return failf("Issue #%s ist geschlossen (Status %s); Tickets entstehen nur aus offenen Issues",
+					number, shown)
+			}
+			issueNumber := *in.Issue
+			if value, ok := found.Get("number"); ok {
+				if parsed, ok := pythonIntValue(value); ok {
+					issueNumber = parsed
+				}
+			}
+			foundURL, _ := found.Get("url")
+			foundTitle, _ := found.Get("title")
+			foundBody, _ := found.Get("body")
+			url := valueText(foundURL)
+			issueTitle := valueText(foundTitle)
+			issueBody := pyStrip(valueText(foundBody))
+			parts := []string{}
+			if issueBody != "" {
+				parts = append(parts, issueBody)
+			}
+			if pyStrip(url) != "" {
+				parts = append(parts, "Issue: "+pyStrip(url))
+			}
+			body = strings.Join(parts, "\n\n")
+			title = issueTitle
+			issueObject = pyjson.New().
+				Set("number", issueNumber).
+				Set("url", url).
+				Set("title", issueTitle)
+			if createdText == "" {
+				createdText = fmt.Sprintf("#%d %s", issueNumber, issueTitle)
+			}
+		}
 		if template != "" {
 			text, err := templateShow(db, template)
 			if err != nil {
@@ -90,6 +145,9 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 		if err != nil {
 			return err
 		}
+		if issueObject != nil {
+			ticket.Set("issue", issueObject)
+		}
 		if parent != nil {
 			parentID, _ := parent.Get("id")
 			ticket.Set("parent", parentID)
@@ -99,7 +157,10 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 		if err := save(db, tx, ticket, true); err != nil {
 			return err
 		}
-		if err := db.AppendEvent(tx, "created", tid, author, "", sentence, ""); err != nil {
+		if createdText == "" {
+			createdText = sentence
+		}
+		if err := db.AppendEvent(tx, "created", tid, author, "", createdText, ""); err != nil {
 			return err
 		}
 		if after != nil {

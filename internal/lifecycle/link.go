@@ -20,9 +20,11 @@ type LinkInput struct {
 	Actor     string
 }
 
-// Link entspricht cli.cmd_link.
-func Link(db *store.DB, rawID string, in LinkInput) (string, error) {
+// Link entspricht cli.cmd_link. `unblocked` meldet, dass nach dem Entfernen
+// keine offene Blockade bleibt; der Aufrufer startet das Ticket dann.
+func Link(db *store.DB, rawID string, in LinkInput) (string, bool, error) {
 	var line string
+	unblocked := false
 	err := db.Locked(func(tx *store.Tx) error {
 		ticket, err := loadTicket(db, rawID)
 		if err != nil {
@@ -33,11 +35,12 @@ func Link(db *store.DB, rawID string, in LinkInput) (string, error) {
 			return err
 		}
 		if in.RemoveSet {
-			text, err := linkRemove(db, tx, ticket, id, in)
+			text, start, err := linkRemove(db, tx, ticket, id, in)
 			if err != nil {
 				return err
 			}
 			line = text
+			unblocked = start
 			return nil
 		}
 		text, err := linkAdd(db, tx, ticket, id, in)
@@ -48,9 +51,9 @@ func Link(db *store.DB, rawID string, in LinkInput) (string, error) {
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	return line, nil
+	return line, unblocked, nil
 }
 
 // blockedBy entspricht `ticket["blocked_by"]` als Liste von Zeichenketten.
@@ -71,18 +74,18 @@ func blockedBy(ticket *pyjson.Object) ([]string, error) {
 }
 
 // linkRemove entspricht dem --remove-Zweig von cmd_link.
-func linkRemove(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in LinkInput) (string, error) {
+func linkRemove(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in LinkInput) (string, bool, error) {
 	removals := make([]string, 0, len(in.Remove))
 	for _, raw := range in.Remove {
 		normalized, err := normalizeID(raw)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		removals = append(removals, normalized)
 	}
 	current, err := blockedBy(ticket)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	remaining := make([]string, 0, len(current))
 	for _, item := range current {
@@ -92,7 +95,7 @@ func linkRemove(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in
 		remaining = append(remaining, item)
 	}
 	if equalStrings(remaining, current) {
-		return "", failf("%s: nichts zu entfernen; blockiert durch %s", id, joinedOr(current, "nichts"))
+		return "", false, failf("%s: nichts zu entfernen; blockiert durch %s", id, joinedOr(current, "nichts"))
 	}
 	items := make(pyjson.Array, 0, len(remaining))
 	for _, item := range remaining {
@@ -101,24 +104,19 @@ func linkRemove(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in
 	ticket.Set("blocked_by", items)
 	if err := db.AppendEvent(tx, "config", id, in.Actor, "",
 		"nicht mehr blockiert durch "+strings.Join(removals, ", "), ""); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := save(db, tx, ticket, true); err != nil {
-		return "", err
+		return "", false, err
+	}
+	if err := finish(db, tx, []string{id}); err != nil {
+		return "", false, err
 	}
 	open, err := openBlockers(db, remaining)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	if len(open) == 0 {
-		// `_autostart` würde jetzt starten oder wecken; das übernimmt die
-		// Python-CLI (Transaktion verworfen, Aufruf vollständig wiederholt).
-		return "", errNoState
-	}
-	if err := finish(db, tx, []string{id}); err != nil {
-		return "", err
-	}
-	return id + ": blockiert durch " + joinedOr(remaining, "nichts"), nil
+	return id + ": blockiert durch " + joinedOr(remaining, "nichts"), len(open) == 0, nil
 }
 
 // linkAdd entspricht dem --blocked-by-Zweig von cmd_link.

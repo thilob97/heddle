@@ -15,6 +15,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/lifecycle"
+	"github.com/thilob97/heddle/internal/pipeline"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
@@ -132,6 +133,10 @@ func cmdHandover(args []string, env Env) error {
 	var mergeObj *pyjson.Object
 	var conflictFiles []string
 	mergeRed := false
+	mergeRef := ""
+	mergeTree := ""
+	mergeNote := ""
+	var mergeReport pipeline.Result
 	if !noChange && len(reasons) == 0 && repo != "" && base != "" && branch != "" {
 		changed, err := diffPaths(repo, base, branch)
 		if err != nil {
@@ -170,6 +175,8 @@ func cmdHandover(args []string, env Env) error {
 						"Merge-Stand mit %s konnte nicht geprüft werden: %v", base, err))
 				} else if report.State != "pass" {
 					mergeRed = true
+					mergeRef, mergeTree, mergeReport = ref, tree, report
+					mergeNote = mergeRedText(shell.ticket, base, ref, head, tree, report)
 					detail := report.Tail
 					if detail == "" {
 						detail = "keine Ausgabe"
@@ -188,12 +195,73 @@ func cmdHandover(args []string, env Env) error {
 		}
 	}
 	if len(reasons) > 0 {
-		// Ein Merge-Konflikt oder ein roter Merge-Stand weckt den Zuständigen;
-		// das bleibt der Python-CLI vorbehalten (Kommentar, Commit, Wecken).
 		if len(conflictFiles) > 0 || mergeRed {
-			return errDelegate
+			data, err := wake.LoadRoster(db)
+			if err != nil {
+				return ticketError(err)
+			}
+			known, err := wake.KnownNames(data)
+			if err != nil {
+				return ticketError(err)
+			}
+			assignee := shell.assignee
+			var text string
+			var messageFor wake.Options
+			if len(conflictFiles) > 0 {
+				conflict, err := wake.ConflictText(shell.ticket, base, conflictFiles)
+				if err != nil {
+					return err
+				}
+				text = conflict
+				messageFor = wake.Options{MessageFor: func(name string) (string, error) {
+					return wake.ConflictWakeText(shell.ticket, base, conflictFiles)
+				}}
+			} else {
+				_ = mergeRef
+				_ = mergeTree
+				text = mergeNote
+				msgBase := base
+				report := mergeReport
+				mergeMsg := func(name string) (string, error) {
+					title := textField(shell.ticket, "title")
+					tail := report.Tail
+					if len(tail) > 300 {
+						tail = prefixRunes(tail, 300)
+					}
+					return "Ticket " + shell.id + " „" + title + "“: Der " +
+						"Merge-Stand mit " + msgBase + " ist rot, obwohl der " +
+						"Branch grün ist. Bitte den Branch aktualisieren, " +
+						"`fab verify " + shell.id + "` und erneut " +
+						"`fab handover " + shell.id + "`." +
+						" " + tail, nil
+				}
+				messageFor = wake.Options{MessageFor: mergeMsg}
+			}
+			if err := commitHandoverComment(db, shell, actor, text, known, rev); err != nil {
+				return err
+			}
+			rev, err = ticketRevision(shell.ticket)
+			if err != nil {
+				return err
+			}
+			if assignee != "" {
+				var results []wake.Result
+				rev, err = runAfterCommit(db, shell.ticket, rev, func(tx *store.Tx) error {
+					value, err := wake.Process(db, tx, shell.ticket, []string{assignee},
+						actor, text, data, messageFor)
+					results = value
+					return err
+				})
+				if err != nil {
+					return ticketError(err)
+				}
+				printWakeResults(env, results)
+			}
+			shell.ticket = withoutKey(shell.ticket, "merge")
+			return UserError{fmt.Sprintf("%s: Übergabe verweigert:\n- %s",
+				shell.id, strings.Join(reasons, "\n- "))}
 		}
-		// Sonst schreibt ein reiner Gate-Fehler nichts.
+		// Ein reiner Gate-Fehler schreibt nichts.
 		if err := checkUnchanged(db, shell.id, rev); err != nil {
 			return err
 		}
@@ -482,6 +550,9 @@ func canonicalJSON(value any) (string, error) {
 }
 
 func objectText(object *pyjson.Object, key string) string {
+	if object == nil {
+		return ""
+	}
 	value, _ := object.Get(key)
 	text, _ := value.(string)
 	return text

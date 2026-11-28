@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -17,6 +18,7 @@ import (
 // Alarm-Kennzahlen wie fablib.alarm bzw. fablib.autopilot.
 const (
 	alarmAckKey    = "alarm_ack"
+	alarmAckLimit  = 100
 	tickAlarmMS    = 5 * 60 * 1000
 	autopilotKey   = "autopilot"
 	skipKey        = "autopilot_skip"
@@ -99,6 +101,93 @@ func AlarmStatus(db *store.DB, now int64) (*pyjson.Object, error) {
 		Set("active", len(alarms) > 0).
 		Set("count", len(alarms)).
 		Set("alarms", alarms), nil
+}
+
+// AckAlarms entspricht alarm.ack: alle aktuell abgeleiteten Alarme
+// quittieren und ihre IDs in Reihenfolge liefern. Der Meta-Schlüssel
+// `alarm_ack` ist kein Revisionsschlüssel; das Lesemodell schreibt der
+// Aufrufer.
+func AckAlarms(db *store.DB, tx *store.Tx) (pyjson.Array, error) {
+	now, err := clock.NowMS()
+	if err != nil {
+		return nil, err
+	}
+	derived, err := deriveAlarms(db, now)
+	if err != nil {
+		return nil, err
+	}
+	ids := pyjson.Array{}
+	for _, value := range derived {
+		ids = append(ids, pyStr(field(asObject(value), "id")))
+	}
+	if len(ids) == 0 {
+		return ids, nil
+	}
+	existing, err := ackedList(db)
+	if err != nil {
+		return nil, err
+	}
+	wanted := map[string]bool{}
+	for _, value := range ids {
+		wanted[pyStr(value)] = true
+	}
+	merged := []string{}
+	seen := map[string]bool{}
+	for _, item := range existing {
+		if wanted[item] || seen[item] {
+			continue
+		}
+		seen[item] = true
+		merged = append(merged, item)
+	}
+	for _, value := range ids {
+		item := pyStr(value)
+		if seen[item] {
+			continue
+		}
+		seen[item] = true
+		merged = append(merged, item)
+	}
+	if len(merged) > alarmAckLimit {
+		merged = merged[len(merged)-alarmAckLimit:]
+	}
+	mergedArray := make(pyjson.Array, 0, len(merged))
+	for _, item := range merged {
+		mergedArray = append(mergedArray, item)
+	}
+	encoded, err := pyjson.MarshalCompact(mergedArray)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(
+		"INSERT INTO meta(key,value) VALUES (?,?) "+
+			"ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+		alarmAckKey, string(encoded)); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+// ackedList entspricht alarm._acked_ids samt Reihenfolge.
+func ackedList(db *store.DB) ([]string, error) {
+	out := []string{}
+	raw, ok, err := db.MetaValue(alarmAckKey)
+	if err != nil {
+		return out, err
+	}
+	if !ok || raw == "" {
+		return out, nil
+	}
+	parsed, err := pyjson.Parse([]byte(raw))
+	if err != nil {
+		return out, nil
+	}
+	if array, ok := parsed.(pyjson.Array); ok {
+		for _, item := range array {
+			out = append(out, pyStr(item))
+		}
+	}
+	return out, nil
 }
 
 func ackedIDs(db *store.DB) (map[string]bool, error) {

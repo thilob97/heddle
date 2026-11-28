@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/thilob97/heddle/internal/clock"
@@ -52,7 +53,7 @@ func (db *DB) maybeDailyBackup() {
 	if tickets == 0 && events == 0 {
 		return
 	}
-	if err := db.backup(now); err != nil {
+	if _, err := db.backup(now); err != nil {
 		return
 	}
 	_, _ = db.SQL.Exec(
@@ -62,10 +63,10 @@ func (db *DB) maybeDailyBackup() {
 
 // backup entspricht store.backup: konsistente Kopie nach `backups/`, danach
 // die ältesten Sicherungen über `backupKeep` hinaus entfernen.
-func (db *DB) backup(now int64) error {
+func (db *DB) backup(now int64) (string, error) {
 	folder := BackupsDir(db.Home)
 	if err := os.MkdirAll(folder, 0o777); err != nil {
-		return err
+		return "", err
 	}
 	stamp := backupStamp(now)
 	target := filepath.Join(folder, "fabric-"+stamp+".db")
@@ -77,23 +78,33 @@ func (db *DB) backup(now int64) error {
 	}
 	tmp, err := os.CreateTemp(folder, ".fabric-*.tmp")
 	if err != nil {
-		return err
+		return "", err
 	}
 	tmpName := tmp.Name()
 	tmp.Close()
 	// `VACUUM INTO` verlangt ein noch nicht vorhandenes Ziel.
 	if err := os.Remove(tmpName); err != nil {
-		return err
+		return "", err
 	}
 	defer os.Remove(tmpName)
 	if _, err := db.SQL.Exec("VACUUM INTO ?", tmpName); err != nil {
-		return err
+		return "", err
 	}
 	if err := os.Rename(tmpName, target); err != nil {
-		return err
+		return "", err
 	}
 	pruneBackups(folder, backupKeep)
-	return nil
+	return target, nil
+}
+
+// BackupNow entspricht store.backup: eine Sicherung unter der zentralen Uhr
+// anlegen und ihren Pfad liefern.
+func (db *DB) BackupNow() (string, error) {
+	now, err := clock.NowMS()
+	if err != nil {
+		return "", err
+	}
+	return db.backup(now)
 }
 
 // backupStamp entspricht `strftime("%Y%m%d-%H%M%S-%f")` der lokalen Zeit.
@@ -102,9 +113,11 @@ func backupStamp(now int64) string {
 	return moment.Format("20060102-150405") + fmt.Sprintf("-%06d", (now%1000)*1000)
 }
 
-// backupFiles entspricht store.backup_files: nur `fabric-*.db`, in
-// Erzeugungsreihenfolge (gleicher Stempel: Basis, dann -2, -3, …).
-func backupFiles(folder string) []string {
+// BackupFiles entspricht store.backup_files: alle `fabric-*.db` im
+// Sicherungsordner, in Erzeugungsreihenfolge (gleicher Stempel: Basis, dann
+// -2, -3, …; fremde Namen nach Name).
+func BackupFiles(home string) []string {
+	folder := BackupsDir(home)
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return nil
@@ -121,17 +134,20 @@ func backupFiles(folder string) []string {
 			continue
 		}
 		name := entry.Name()
-		match := backupNameRE.FindStringSubmatch(name)
-		if match == nil {
+		if !strings.HasPrefix(name, "fabric-") || !strings.HasSuffix(name, ".db") {
 			continue
 		}
-		order := 1
-		if match[2] != "" {
-			order, _ = strconv.Atoi(match[2])
+		stamp, order := name, 0
+		if match := backupNameRE.FindStringSubmatch(name); match != nil {
+			stamp = match[1]
+			order = 1
+			if match[2] != "" {
+				order, _ = strconv.Atoi(match[2])
+			}
 		}
 		items = append(items, item{
 			path:  filepath.Join(folder, name),
-			stamp: match[1],
+			stamp: stamp,
 			order: order,
 			name:  name,
 		})
@@ -150,6 +166,12 @@ func backupFiles(folder string) []string {
 		paths[index] = item.path
 	}
 	return paths
+}
+
+// backupFiles entspricht store.backup_files für einen Ordner.
+func backupFiles(folder string) []string {
+	home := filepath.Dir(folder)
+	return BackupFiles(home)
 }
 
 // pruneBackups entspricht store.prune_backups.

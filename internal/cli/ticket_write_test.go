@@ -4,7 +4,6 @@ package cli
 
 import (
 	"database/sql"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -295,15 +294,20 @@ func TestLinkAddUndRemove(t *testing.T) {
 		!strings.Contains(err.Error(), "nichts zu entfernen") {
 		t.Fatalf("remove leer = %v", err)
 	}
-	// Ohne offene Blockade würde autostart starten: Weitergabe ohne Zustand.
+	// Ohne offene Blockade startet autostart; das Ticket ist noch Entwurf,
+	// also wird nur der Grund vermerkt.
 	if _, err := db.SQL.Exec("UPDATE tickets SET status='done' WHERE id=?", third); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := runWrite(t, cmdLink, second, "--remove", third, "--from", "mensch"); !errors.Is(err, errDelegate) {
-		t.Fatalf("autostart = %v", err)
+	stdout, stderr, err := runWrite(t, cmdLink, second, "--remove", third, "--from", "mensch")
+	if err != nil || stdout != second+": blockiert durch nichts\n" {
+		t.Fatalf("autostart remove = %q, %v", stdout, err)
 	}
-	if got := queryText(t, db, "SELECT json_extract(data,'$.blocked_by[0]') FROM tickets WHERE id=?", second); got != third {
-		t.Fatalf("Weitergabe hat geschrieben: %q", got)
+	if !strings.Contains(stderr, "automatisch nicht gestartet: Status draft") {
+		t.Fatalf("autostart stderr = %q", stderr)
+	}
+	if got := queryText(t, db, "SELECT json_extract(data,'$.blocked_by') FROM tickets WHERE id=?", second); got != "[]" {
+		t.Fatalf("blocked_by = %q", got)
 	}
 }
 
@@ -369,8 +373,16 @@ func TestLessonUndDecideVorschlaege(t *testing.T) {
 	if got := queryText(t, db, "SELECT json_extract(data,'$.lesson_proposals') FROM tickets WHERE id=?", tid); got != "null" && got != "[]" {
 		t.Fatalf("Vorschläge = %q", got)
 	}
-	if _, _, err := runWrite(t, cmdLesson, "confirm", tid, "L1", "--from", "zap"); !errors.Is(err, errDelegate) {
-		t.Fatalf("lesson confirm = %v", err)
+	if _, _, err := runWrite(t, cmdLesson, "confirm", tid, "L1", "--from", "zap"); err == nil ||
+		!strings.Contains(err.Error(), "gibt es nicht") {
+		t.Fatalf("lesson confirm ohne Vorschlag = %v", err)
+	}
+	if _, _, err := runWrite(t, cmdLesson, "propose", tid, "Noch eine Lehre.", "--from", "zap"); err != nil {
+		t.Fatalf("lesson propose zwei = %v", err)
+	}
+	stdout, _, err = runWrite(t, cmdLesson, "confirm", tid, "L1", "--from", "mensch")
+	if err != nil || !strings.Contains(stdout, "Lehre bestätigt in") {
+		t.Fatalf("lesson confirm = %q, %v", stdout, err)
 	}
 
 	stdout, _, err = runWrite(t, cmdDecide, "propose", tid, "Wir nehmen SQLite.",
@@ -387,19 +399,29 @@ func TestLessonUndDecideVorschlaege(t *testing.T) {
 	if err != nil || !strings.Contains(stdout, "Entscheidungs-Vorschlag D1 verworfen") {
 		t.Fatalf("decide reject = %q, %v", stdout, err)
 	}
-	if _, _, err := runWrite(t, cmdDecide, "confirm", tid, "D1", "--from", "mensch"); !errors.Is(err, errDelegate) {
-		t.Fatalf("decide confirm = %v", err)
+	if _, _, err := runWrite(t, cmdDecide, "confirm", tid, "D1", "--from", "mensch"); err == nil ||
+		!strings.Contains(err.Error(), "gibt es nicht") {
+		t.Fatalf("decide confirm ohne Vorschlag = %v", err)
 	}
-	if _, _, err := runWrite(t, cmdDecide, "propose", tid, "Direkt", "--from", "mensch"); !errors.Is(err, errDelegate) {
-		t.Fatalf("decide mensch = %v", err)
+	if _, _, err := runWrite(t, cmdDecide, "propose", tid, "Wir nehmen SQLite.",
+		"--reason", "Ein File.", "--from", "zap"); err != nil {
+		t.Fatalf("decide propose zwei = %v", err)
+	}
+	stdout, _, err = runWrite(t, cmdDecide, "confirm", tid, "D1", "--from", "mensch")
+	if err != nil || !strings.Contains(stdout, "Entscheidung bestätigt in") {
+		t.Fatalf("decide confirm = %q, %v", stdout, err)
+	}
+	stdout, _, err = runWrite(t, cmdDecide, "propose", tid, "Direkt.", "--from", "mensch")
+	if err != nil || !strings.Contains(stdout, "Entscheidung bestätigt in") {
+		t.Fatalf("decide mensch = %q, %v", stdout, err)
 	}
 }
 
 func TestTicketBefehleGebenWeckpfadeWeiter(t *testing.T) {
 	db, _, repo := prepareTicketDB(t)
-	for _, name := range []string{"drop", "close"} {
-		if _, registered := commands[name]; registered {
-			t.Fatalf("%s sollte der Python-CLI gehören", name)
+	for _, name := range []string{"drop", "close", "dispatch", "accept", "map", "issue"} {
+		if _, registered := commands[name]; !registered {
+			t.Fatalf("%s gehört jetzt heddle", name)
 		}
 	}
 	if _, registered := commands["reject"]; !registered {

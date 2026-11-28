@@ -11,7 +11,7 @@ import (
 	"os"
 
 	"github.com/thilob97/heddle/internal/fallback"
-	"github.com/thilob97/heddle/internal/hooks"
+	"github.com/thilob97/heddle/internal/ops"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -52,20 +52,10 @@ func register(name string, command Command) {
 	commands[name] = command
 }
 
-// openDB öffnet die Ablage für einen nativen Befehl. Stehen Nebenwirkungen
-// an, die nur die Python-CLI schreibt (launchd-Wächter, Wächter-Alarm),
-// übernimmt sie den ganzen Aufruf.
-func openDB() (*store.DB, error) {
-	db, err := store.Open()
-	if err != nil {
-		return nil, err
-	}
-	if hooks.Pending(db.SQL, db.Home, fallback.Path()) {
-		db.Close()
-		return nil, errDelegate
-	}
-	return db, nil
-}
+// openDB öffnet die Ablage für einen nativen Befehl. Die Nebenwirkungen
+// jedes Aufrufs (launchd-Wächter, Wächter-Alarm) hat Run vorher selbst
+// erledigt.
+func openDB() (*store.DB, error) { return store.Open() }
 
 // Run führt einen Aufruf aus und liefert den Exit-Code. `--version` meldet
 // heddle selbst; `version` bleibt Vertrag der Python-CLI („fab …“).
@@ -76,24 +66,29 @@ func Run(args []string, env Env) int {
 	}
 	if len(args) > 0 {
 		if command, ok := commands[args[0]]; ok {
-			err := command(args[1:], env)
-			switch {
-			case err == nil:
-				return 0
-			case errors.Is(err, errDelegate):
-				// weiter unten an die Python-CLI
-			default:
-				var user UserError
-				if errors.As(err, &user) {
-					fmt.Fprintf(env.Stderr, "Fehler: %s\n", user.Msg)
+			// Wie `fab main()`: Wächter anlegen und den Wächter-Alarm
+			// veröffentlichen, bevor der Befehl läuft. Müsste dafür erst die
+			// Python-CLI migrieren, übernimmt sie den ganzen Aufruf.
+			if !ops.Preflight(args) {
+				err := command(args[1:], env)
+				switch {
+				case err == nil:
+					return 0
+				case errors.Is(err, errDelegate):
+					// weiter unten an die Python-CLI
+				default:
+					var user UserError
+					if errors.As(err, &user) {
+						fmt.Fprintf(env.Stderr, "Fehler: %s\n", user.Msg)
+						return 1
+					}
+					var exit ExitError
+					if errors.As(err, &exit) {
+						return exit.Code
+					}
+					fmt.Fprintf(env.Stderr, "Fehler: %v\n", err)
 					return 1
 				}
-				var exit ExitError
-				if errors.As(err, &exit) {
-					return exit.Code
-				}
-				fmt.Fprintf(env.Stderr, "Fehler: %v\n", err)
-				return 1
 			}
 		}
 	}

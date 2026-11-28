@@ -142,18 +142,18 @@ func PlacementFor(db *store.DB, tx *store.Tx) (Placement, error) {
 		}
 	}
 	space := saved
-	created := false
 	if space == "" {
 		space, err = newID("sp")
 		if err != nil {
 			return Placement{}, err
 		}
-		created = true
 	}
 	if err := saveSpace(tx, space); err != nil {
 		return Placement{}, err
 	}
-	return Placement{Space: space, Tab: tab, NewSpace: created}, nil
+	// Kein gelisteter Space passt: Herdr legt ihn beim Übernehmen an, also
+	// wird er umbenannt (auch wenn die gemerkte ID weiterverwendet wird).
+	return Placement{Space: space, Tab: tab, NewSpace: true}, nil
 }
 
 // Labels entspricht herdr.labels.

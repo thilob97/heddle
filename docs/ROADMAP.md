@@ -80,11 +80,12 @@ beschrieben wird:
 - [x] `comment` (mit Erwähnungen: weckt wie Python)
 - [x] `decide propose` (Agent), `decide reject|list`, `lesson propose|discard`
 
-- [x] `new` mit Wecken (ohne `--issue`), `reject`
+- [x] `new` mit Wecken und `--issue`, `reject`
+- [x] `link --remove` mit Autostart, `decide propose --from mensch`,
+  `decide/lesson confirm` (schreiben und committen `.fabric/*.md`), `close`,
+  `drop`
 
-Weitergegeben bis Phase 4: `new --issue`, `link`-Autostart (legt Worktrees an),
-`decide propose --from mensch`, `decide/lesson confirm` (schreiben und
-committen `.fabric/*.md`), `close`, `drop`.
+Phase 3 ist vollständig.
 
 ## Phase 4 – Laufzeit
 
@@ -97,14 +98,27 @@ committen `.fabric/*.md`), `close`, `drop`.
 - [x] `verdict` und `handover`, solange niemand geweckt wird (grüner
   Merge-Stand)
 
-Offen: `verdict`/`handover` mit Wecken (Merge-Konflikt, roter Merge-Stand),
-`dispatch`, `tick`, `autopilot start/stop/resume`, `pause/resume`, `accept`
-(Git-Abläufe), `close`, `drop`, `preview …`, `map`, `issue list`,
-`alarm ack`, `backup`.
+- [x] `verdict`/`handover` mit Wecken (Merge-Konflikt, roter Merge-Stand)
+- [x] `dispatch`, `accept` (lokal und PR, `--pr-only`, wiederaufnehmbar),
+  `issue list`, `map`
+- [x] `pause`/`resume`, `autopilot start|stop|resume`, `alarm ack`, `backup`,
+  `tick --install|--uninstall`
+- [x] Nebenwirkungen jedes Aufrufs (launchd-Wächter anlegen, Wächter-Alarm
+  veröffentlichen) schreibt heddle selbst; die Plist zeigt bis Phase 5 weiter
+  auf die Python-CLI.
 
-Dazu die Nebenwirkungen jedes Aufrufs selbst schreiben: launchd-Wächter
-anlegen und Wächter-Alarm veröffentlichen. Erst danach kann heddle `fab` im
-Alltag ersetzen.
+Offen:
+
+- [ ] `tick` (der Lauf selbst: Regeln, Stillstand, Sessions, Autostart)
+- [ ] `preview start|shot|stop` als Befehl (eigenes Demo-Home/Core, Seeding,
+  Screenshot); `accept`/`close`/`drop` nutzen die native Vorschau-Abschaltung
+- [ ] `autopilot run` (die Schleife selbst), `migrate`
+
+Technische Schuld: Git-Helfer doppelt in `internal/cli` und `internal/gitflow`
+(→ ein `gitx`-Paket zusammen mit `internal/reports`).
+
+Erst wenn `tick` und `autopilot run` nativ sind, kann heddle `fab` im Alltag
+ersetzen.
 
 ## Phase 5 – Ablösung
 

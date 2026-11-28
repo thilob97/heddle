@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -78,8 +79,17 @@ func cmdNew(args []string, env Env) error {
 	if err != nil || len(p.rest) > 1 {
 		return errDelegate
 	}
-	if _, ok := p.values["--issue"]; ok {
-		return errDelegate
+	var issue *int64
+	if raw, ok := p.values["--issue"]; ok {
+		number, convErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+		if convErr != nil {
+			// argparse `type=int` meldet den Wortlaut der Python-CLI.
+			return errDelegate
+		}
+		issue = &number
+	}
+	if issue != nil && p.values["--template"] != "" {
+		return UserError{"--template und --issue schließen sich aus"}
 	}
 	sentence := ""
 	if len(p.rest) == 1 {
@@ -96,6 +106,7 @@ func cmdNew(args []string, env Env) error {
 		Parent:   optional(p, "--parent"),
 		Template: optional(p, "--template"),
 		From:     p.values["--from"],
+		Issue:    issue,
 	}
 	var line string
 	if p.switches["--no-wake"] {
@@ -228,7 +239,7 @@ func cmdLink(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	line, err := lifecycle.Link(db, options.rest[0], lifecycle.LinkInput{
+	line, unblocked, err := lifecycle.Link(db, options.rest[0], lifecycle.LinkInput{
 		BlockedBy: options.blockedBy,
 		Remove:    options.remove,
 		RemoveSet: options.removed,
@@ -238,6 +249,11 @@ func cmdLink(args []string, env Env) error {
 		return ticketError(err)
 	}
 	fmt.Fprintln(env.Stdout, line)
+	if unblocked {
+		if err := autostart(db, []string{options.rest[0]}, env); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -408,6 +424,26 @@ func cmdDecide(args []string, env Env) error {
 		}
 		fmt.Fprintln(env.Stdout, line)
 		return nil
+	case "confirm":
+		p, err := parseTicket(args[1:], spec{values: []string{"--from"}})
+		if err != nil || len(p.rest) != 2 || !present(p, "--from") {
+			return errDelegate
+		}
+		actor, err := writeActor(p)
+		if err != nil {
+			return err
+		}
+		db, err := openDB()
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		line, err := lifecycle.DecideConfirm(db, p.rest[0], p.rest[1], actor)
+		if err != nil {
+			return ticketError(err)
+		}
+		fmt.Fprintln(env.Stdout, line)
+		return nil
 	}
 	return errDelegate
 }
@@ -419,7 +455,7 @@ func cmdLesson(args []string, env Env) error {
 		return errDelegate
 	}
 	action := args[0]
-	if action != "propose" && action != "discard" {
+	if action != "propose" && action != "discard" && action != "confirm" {
 		return errDelegate
 	}
 	p, err := parseTicket(args[1:], spec{values: []string{"--from"}})
@@ -436,9 +472,12 @@ func cmdLesson(args []string, env Env) error {
 	}
 	defer db.Close()
 	var line string
-	if action == "propose" {
+	switch action {
+	case "propose":
 		line, err = lifecycle.LessonPropose(db, p.rest[0], actor, p.rest[1])
-	} else {
+	case "confirm":
+		line, err = lifecycle.LessonConfirm(db, p.rest[0], p.rest[1], actor)
+	default:
 		line, err = lifecycle.LessonDiscard(db, p.rest[0], p.rest[1], actor)
 	}
 	if err != nil {

@@ -115,6 +115,11 @@ func save(db *store.DB, tx *store.Tx, ticket *pyjson.Object, touch bool) error {
 	return store.WriteTicket(tx, id, ticket)
 }
 
+// WriteTicketModel entspricht store._write_model samt _ticket_model.
+func WriteTicketModel(db *store.DB, tx *store.Tx, tid, reviewer string) error {
+	return writeTicketModel(db, tx, tid, reviewer)
+}
+
 // finish entspricht dem Ende von store.locked: Lesemodell je geändertem
 // Ticket (nach Nummer), danach `index` und ein Schritt `meta.rev`.
 func finish(db *store.DB, tx *store.Tx, ids []string) error {

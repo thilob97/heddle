@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -75,6 +76,31 @@ func Toplevel(path string) string {
 		return ""
 	}
 	return strings.TrimSpace(stdout)
+}
+
+// MainToplevel entspricht git.main_toplevel: der Haupt-Checkout eines
+// verlinkten Worktrees, sonst die Git-Wurzel.
+func MainToplevel(path string) string {
+	top := Toplevel(path)
+	if top == "" {
+		return ""
+	}
+	stdout, _, code, err := git([]string{"rev-parse", "--path-format=absolute", "--git-common-dir"}, top)
+	if err != nil || code != 0 {
+		return top
+	}
+	common := strings.TrimSpace(stdout)
+	if common == "" {
+		return top
+	}
+	main := common
+	if filepath.Base(common) == ".git" {
+		main = filepath.Dir(common)
+	}
+	if isDir(main) && Toplevel(main) != "" {
+		return main
+	}
+	return top
 }
 
 // Head entspricht git.head.

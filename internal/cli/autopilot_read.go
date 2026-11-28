@@ -18,8 +18,8 @@ func init() {
 	register("alarm", cmdAlarm)
 }
 
-// cmdAutopilot: `autopilot status [--json]` und `autopilot log [--limit N]
-// [--json]`. Alle schreibenden Aktionen bleiben bei der Python-CLI.
+// cmdAutopilot: `autopilot status|log [--json]` sowie start|stop|resume. Die
+// Schleife (`autopilot run`) bleibt bei der Python-CLI.
 func cmdAutopilot(args []string, env Env) error {
 	if len(args) == 0 {
 		return errDelegate
@@ -45,6 +45,12 @@ func cmdAutopilot(args []string, env Env) error {
 			limit = number
 		}
 		return autopilotLog(env, p, limit)
+	case "start":
+		return autopilotStart(args[1:], env)
+	case "stop":
+		return autopilotStop(args[1:], env)
+	case "resume":
+		return autopilotResume(args[1:], env)
 	}
 	return errDelegate
 }
@@ -128,9 +134,15 @@ func autopilotLog(env Env, p parsed, limit int) error {
 	return nil
 }
 
-// cmdAlarm: `alarm status [--json]`. `ack` quittiert und bleibt bei Python.
+// cmdAlarm: `alarm status|ack [--json]`.
 func cmdAlarm(args []string, env Env) error {
-	if len(args) == 0 || args[0] != "status" {
+	if len(args) == 0 {
+		return errDelegate
+	}
+	if args[0] == "ack" {
+		return alarmAck(args[1:], env)
+	}
+	if args[0] != "status" {
 		return errDelegate
 	}
 	p, err := parse(args[1:], spec{switches: []string{"--json"}})

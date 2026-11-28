@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -227,7 +228,30 @@ func DecidePropose(db *store.DB, rawID, actor, value, reason string) (string, er
 		return "", failf("Eine Begründung ist ein Satz: kein leerer Text und kein Zeilenumbruch")
 	}
 	if actor == "mensch" {
-		return "", store.ErrDelegate
+		ticket, err := loadTicket(db, rawID)
+		if err != nil {
+			return "", err
+		}
+		id, err := ticketText(ticket, "id")
+		if err != nil {
+			return "", err
+		}
+		repo, err := stringOf(field(ticket, "repo"))
+		if err != nil {
+			return "", err
+		}
+		if repo == "" {
+			return "", failf("%s hat kein Repo; eine Entscheidung gehört in einen Checkout", id)
+		}
+		target, err := gitflow.AppendDecision(repo, id, sentence, trimmedReason, nil)
+		if err != nil {
+			return "", err
+		}
+		if err := AppendStandaloneEvent(db, "decision", id, actor, "",
+			"bestätigt: "+sentence, ""); err != nil {
+			return "", err
+		}
+		return rawID + ": Entscheidung bestätigt in " + target + ": " + sentence, nil
 	}
 	var line string
 	err := db.Locked(func(tx *store.Tx) error {

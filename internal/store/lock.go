@@ -69,6 +69,16 @@ func (t *Tx) QueryRow(query string, args ...any) *sql.Row {
 // festgeschriebenen Zeilen – wie in der Python-CLI, die eine Verbindung für
 // alles benutzt.
 func (db *DB) Locked(fn func(*Tx) error) error {
+	return db.lockWith(-1, fn)
+}
+
+// LockedTimeout entspricht `store.locked(timeout=…)`: dasselbe wie Locked,
+// aber mit einem eigenen Zeitlimit statt FAB_LOCK_TIMEOUT.
+func (db *DB) LockedTimeout(timeout time.Duration, fn func(*Tx) error) error {
+	return db.lockWith(timeout, fn)
+}
+
+func (db *DB) lockWith(timeout time.Duration, fn func(*Tx) error) error {
 	if err := os.MkdirAll(db.Home, 0o777); err != nil {
 		return err
 	}
@@ -77,7 +87,7 @@ func (db *DB) Locked(fn func(*Tx) error) error {
 		return err
 	}
 	defer handle.Close()
-	if err := acquireLock(handle, db.Home); err != nil {
+	if err := acquireLock(handle, db.Home, timeout); err != nil {
 		return err
 	}
 	defer syscall.Flock(int(handle.Fd()), syscall.LOCK_UN) //nolint:errcheck
@@ -107,8 +117,11 @@ func (db *DB) Locked(fn func(*Tx) error) error {
 
 // acquireLock entspricht store._acquire: nicht blockierendes flock mit
 // Zeitlimit und Halterinformation bei Erfolg.
-func acquireLock(handle *os.File, home string) error {
-	deadline := time.Now().Add(lockTimeout())
+func acquireLock(handle *os.File, home string, timeout time.Duration) error {
+	if timeout < 0 {
+		timeout = lockTimeout()
+	}
+	deadline := time.Now().Add(timeout)
 	for {
 		err := syscall.Flock(int(handle.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {

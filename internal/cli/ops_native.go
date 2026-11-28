@@ -1,0 +1,154 @@
+// `pause`, `resume`, `tick --install/--uninstall` und `backup` – die
+// verwaltenden Befehle aus internal/ops.
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/thilob97/heddle/internal/ops"
+	"github.com/thilob97/heddle/internal/pyjson"
+)
+
+func init() {
+	register("pause", cmdPause)
+	register("resume", cmdResume)
+	register("tick", cmdTick)
+	register("backup", cmdBackup)
+}
+
+// cmdPause entspricht cmd_pause.
+func cmdPause(args []string, env Env) error {
+	p, err := parse(args, spec{values: []string{"--from"}})
+	if err != nil || len(p.rest) > 0 {
+		return errDelegate
+	}
+	actor := strings.TrimSpace(p.values["--from"])
+	if actor == "" {
+		actor = "mensch"
+	}
+	db, err := openDB()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	lines, err := ops.Pause(db, actor)
+	if err != nil {
+		return wakeError(err)
+	}
+	for _, line := range lines {
+		fmt.Fprintln(env.Stdout, line)
+	}
+	fmt.Fprintln(env.Stdout, "Fabric pausiert. Fortsetzen mit fab resume.")
+	return nil
+}
+
+// cmdResume entspricht cmd_resume.
+func cmdResume(args []string, env Env) error {
+	p, err := parse(args, spec{values: []string{"--from"}})
+	if err != nil || len(p.rest) > 0 {
+		return errDelegate
+	}
+	actor := strings.TrimSpace(p.values["--from"])
+	if actor == "" {
+		actor = "mensch"
+	}
+	db, err := openDB()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	caught, err := ops.ResumeFabric(db, actor, func(line string) {
+		fmt.Fprintln(env.Stdout, line)
+	})
+	if err != nil {
+		return wakeError(err)
+	}
+	for _, result := range caught {
+		fmt.Fprintf(env.Stdout, "@%s: %s\n", result.Name, result.Line)
+	}
+	fmt.Fprintln(env.Stdout, "Fabric läuft. Autopilot bei Bedarf: fab autopilot start --until done")
+	return nil
+}
+
+// cmdTick bedient nur die launchd-Schalter; der Prüflauf selbst bleibt bei
+// der Python-CLI.
+func cmdTick(args []string, env Env) error {
+	p, err := parse(args, spec{switches: []string{"--dry-run", "--install", "--uninstall"}})
+	if err != nil || len(p.rest) > 0 {
+		return errDelegate
+	}
+	install := p.switches["--install"]
+	uninstall := p.switches["--uninstall"]
+	if install == uninstall {
+		// Ohne Schalter läuft `fab tick`; beide zugleich lehnt argparse ab.
+		return errDelegate
+	}
+	if p.switches["--dry-run"] {
+		return UserError{Msg: "--dry-run gilt nur für den Prüflauf, nicht für launchd"}
+	}
+	db, err := openDB()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if install {
+		path, ok, detail, err := ops.Install(db)
+		if err != nil {
+			return wakeError(err)
+		}
+		if path == "" {
+			fmt.Fprintln(env.Stdout, "Hinweis: "+detail)
+			return ExitError{Code: 1}
+		}
+		fmt.Fprintln(env.Stdout, "launchd-Auftrag installiert: "+path)
+		if strings.Contains(ops.ProgramPath(), "/worktrees/") {
+			fmt.Fprintln(env.Stdout,
+				"Hinweis: der Auftrag zeigt auf einen Worktree; für den "+
+					"Dauerbetrieb aus dem Haupt-Checkout installieren.")
+		}
+		if !ok {
+			fmt.Fprintln(env.Stdout, "Hinweis: launchctl bootstrap: "+detail)
+		}
+		return nil
+	}
+	path, ok, detail, err := ops.Uninstall(db, true)
+	if err != nil {
+		return wakeError(err)
+	}
+	fmt.Fprintln(env.Stdout, "launchd-Auftrag entfernt: "+path)
+	fmt.Fprintln(env.Stdout,
+		"Wächter aus: fab tick weckt und startet nichts mehr, auch nicht "+
+			"aus dem Fabric-Fenster; fab tick --install schaltet ihn wieder ein.")
+	if !ok {
+		fmt.Fprintln(env.Stdout, "Hinweis: launchctl bootout: "+detail)
+	}
+	return nil
+}
+
+// cmdBackup entspricht cmd_backup.
+func cmdBackup(args []string, env Env) error {
+	p, err := parse(args, spec{switches: []string{"--json"}})
+	if err != nil || len(p.rest) > 0 {
+		return errDelegate
+	}
+	db, err := openDB()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	path, files, err := ops.Backup(db)
+	if err != nil {
+		return UserError{Msg: err.Error()}
+	}
+	if p.switches["--json"] {
+		text, err := pyjson.Marshal(ops.BackupPayload(path, files))
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(env.Stdout, string(text))
+		return nil
+	}
+	fmt.Fprintf(env.Stdout, "%s · %d Sicherungen aufbewahrt\n", path, len(files))
+	return nil
+}

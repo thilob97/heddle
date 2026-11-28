@@ -128,7 +128,7 @@ func agentSessions(name string, live map[string]Value) ([]Value, error) {
 		))
 	}
 	sort.Slice(rows, func(left, right int) bool {
-		return rows[left].Obj.vals["name"].Text < rows[right].Obj.vals["name"].Text
+		return rows[left].Obj.At("name").Text < rows[right].Obj.At("name").Text
 	})
 	return rows, nil
 }

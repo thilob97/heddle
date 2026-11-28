@@ -1,23 +1,19 @@
-// Package roster liest den Roster aus fabric.db/config.roster und bildet die
-// Normalisierung der Python-CLI nach (fablib/teams.py, fablib/agents.py).
-//
-// Die Python-CLI gibt JSON mit json.dumps(..., ensure_ascii=False, indent=2)
-// aus; dabei bleiben Schlüsselreihenfolge und Zahlenform erhalten. Value
-// bildet das ab: Objekte behalten ihre Einfügereihenfolge, Zahlen ihre
-// Python-Schreibweise (Ganzzahl oder Gleitkomma).
-package roster
+// Das geordnete JSON-Wertmodell für Stellen, die Zahlen in ihrer
+// Python-Schreibweise durchreichen müssen (Roster, Team- und
+// Blaupausenfelder). Objekte behalten ihre Einfügereihenfolge, Zahlen ihre
+// rohe Form; geschrieben wird über denselben Encoder wie Marshal.
+package pyjson
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
 	"math/big"
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/store"
+	"github.com/thilob97/heddle/internal/delegate"
 )
 
 // Kind ist die Art eines JSON-Werts.
@@ -36,43 +32,46 @@ const (
 // Value ist ein JSON-Wert mit Python-Form.
 type Value struct {
 	Kind  Kind
-	Text  string  // Inhalt eines Strings oder Zahl in Python-Schreibweise
-	Flag  bool    // Wert eines Schalters
-	Items []Value // Elemente einer Liste
-	Obj   *Object // Felder eines Objekts
+	Text  string       // Inhalt eines Strings oder Zahl in Python-Schreibweise
+	Flag  bool         // Wert eines Schalters
+	Items []Value      // Elemente einer Liste
+	Obj   *ValueObject // Felder eines Objekts
 }
 
-// Object ist ein JSON-Objekt in Einfügereihenfolge.
-type Object struct {
+// ValueObject ist ein JSON-Objekt in Einfügereihenfolge.
+type ValueObject struct {
 	keys []string
 	vals map[string]Value
 }
 
-// NewObject liefert ein leeres Objekt.
-func NewObject() *Object { return &Object{vals: map[string]Value{}} }
+// NewValueObject liefert ein leeres Objekt.
+func NewValueObject() *ValueObject { return &ValueObject{vals: map[string]Value{}} }
 
 // Len zählt die Felder.
-func (o *Object) Len() int { return len(o.keys) }
+func (o *ValueObject) Len() int { return len(o.keys) }
 
 // Keys liefert die Feldnamen in Einfügereihenfolge.
-func (o *Object) Keys() []string { return o.keys }
+func (o *ValueObject) Keys() []string { return o.keys }
 
 // Get liest ein Feld; das zweite Ergebnis meldet, ob es existiert.
-func (o *Object) Get(key string) (Value, bool) {
+func (o *ValueObject) Get(key string) (Value, bool) {
 	value, ok := o.vals[key]
 	return value, ok
 }
 
 // GetOr liest ein Feld wie `dict.get`: fehlt es, kommt null.
-func (o *Object) GetOr(key string) Value {
+func (o *ValueObject) GetOr(key string) Value {
 	if value, ok := o.vals[key]; ok {
 		return value
 	}
 	return Value{Kind: NullKind}
 }
 
+// At liest ein Feld ohne Existenzprüfung; fehlt es, kommt null.
+func (o *ValueObject) At(key string) Value { return o.vals[key] }
+
 // Set schreibt ein Feld; ein vorhandener Schlüssel behält seine Position.
-func (o *Object) Set(key string, value Value) {
+func (o *ValueObject) Set(key string, value Value) {
 	if _, ok := o.vals[key]; !ok {
 		o.keys = append(o.keys, key)
 	}
@@ -80,8 +79,8 @@ func (o *Object) Set(key string, value Value) {
 }
 
 // Clone kopiert das Objekt flach wie `dict(entry)`.
-func (o *Object) Clone() *Object {
-	copied := &Object{keys: append([]string(nil), o.keys...), vals: make(map[string]Value, len(o.vals))}
+func (o *ValueObject) Clone() *ValueObject {
+	copied := &ValueObject{keys: append([]string(nil), o.keys...), vals: make(map[string]Value, len(o.vals))}
 	for key, value := range o.vals {
 		copied.vals[key] = value
 	}
@@ -109,11 +108,11 @@ func List(items []Value) Value {
 }
 
 // ObjectValue verpackt ein Objekt als Wert.
-func ObjectValue(object *Object) Value { return Value{Kind: ObjectKind, Obj: object} }
+func ObjectValue(object *ValueObject) Value { return Value{Kind: ObjectKind, Obj: object} }
 
 // Fields baut ein Objekt aus Schlüssel/Wert-Paaren.
 func Fields(pairs ...any) Value {
-	object := NewObject()
+	object := NewValueObject()
 	for index := 0; index+1 < len(pairs); index += 2 {
 		object.Set(pairs[index].(string), pairs[index+1].(Value))
 	}
@@ -158,7 +157,7 @@ func (v Value) PyStr() (string, error) {
 	case NullKind:
 		return "None", nil
 	}
-	return "", store.ErrDelegate
+	return "", delegate.Err
 }
 
 // Truthy entspricht der Wahrheitsprüfung von Python.
@@ -211,7 +210,7 @@ func decodeValue(decoder *json.Decoder) (Value, error) {
 	case json.Delim:
 		switch raw {
 		case '{':
-			object := NewObject()
+			object := NewValueObject()
 			for decoder.More() {
 				keyToken, err := decoder.Token()
 				if err != nil {
@@ -271,54 +270,16 @@ func numberFromText(text string) (Value, error) {
 	if err != nil && !errors.Is(err, strconv.ErrRange) {
 		return Value{}, err
 	}
-	return Value{Kind: NumberKind, Text: pyFloat(value)}, nil
-}
-
-// pyFloat formatiert wie Pythons repr(): Festkomma für kleine Exponenten,
-// sonst wissenschaftlich mit mindestens zweistelligem Exponenten.
-func pyFloat(value float64) string {
-	switch {
-	case math.IsInf(value, 1):
-		return "Infinity"
-	case math.IsInf(value, -1):
-		return "-Infinity"
-	case math.IsNaN(value):
-		return "NaN"
-	}
-	// "d.dddde±xx": kürzeste Darstellung, die wieder denselben Wert ergibt.
-	scientific := strconv.FormatFloat(value, 'e', -1, 64)
-	mantissa, exponentText, _ := strings.Cut(scientific, "e")
-	exponent, _ := strconv.Atoi(exponentText)
-	negative := strings.HasPrefix(mantissa, "-")
-	mantissa = strings.TrimPrefix(mantissa, "-")
-	digits := strings.Replace(mantissa, ".", "", 1)
-	if exponent >= -4 && exponent < 16 {
-		point := exponent + 1
-		var fixed string
-		switch {
-		case point <= 0:
-			fixed = "0." + strings.Repeat("0", -point) + digits
-		case point >= len(digits):
-			fixed = digits + strings.Repeat("0", point-len(digits)) + ".0"
-		default:
-			fixed = digits[:point] + "." + digits[point:]
-		}
-		if negative {
-			fixed = "-" + fixed
-		}
-		return fixed
-	}
-	if negative {
-		mantissa = "-" + mantissa
-	}
-	return mantissa + "e" + exponentText
+	return Value{Kind: NumberKind, Text: Float(value)}, nil
 }
 
 // Dump formatiert wie json.dumps(value, ensure_ascii=False, indent=2).
 func Dump(value Value) []byte {
-	var buffer bytes.Buffer
-	writeValue(&buffer, value, 0)
-	return buffer.Bytes()
+	data, err := Marshal(value)
+	if err != nil {
+		return nil
+	}
+	return data
 }
 
 // WriteJSON schreibt Dump mit abschließendem Zeilenumbruch wie `print`.
@@ -327,90 +288,35 @@ func WriteJSON(writer io.Writer, value Value) error {
 	return err
 }
 
-func writeValue(buffer *bytes.Buffer, value Value, depth int) {
-	switch value.Kind {
+// asAny bildet den geordneten Wert auf das Wertmodell von Marshal ab; Zahlen
+// bleiben als RawNumber in ihrer rohen Python-Form erhalten.
+func (v Value) asAny() any {
+	switch v.Kind {
 	case BoolKind:
-		if value.Flag {
-			buffer.WriteString("true")
-		} else {
-			buffer.WriteString("false")
-		}
+		return v.Flag
 	case NumberKind:
-		buffer.WriteString(value.Text)
+		return RawNumber(v.Text)
 	case StringKind:
-		writeString(buffer, value.Text)
+		return v.Text
 	case ArrayKind:
-		if len(value.Items) == 0 {
-			buffer.WriteString("[]")
-			return
+		items := make(Array, 0, len(v.Items))
+		for _, item := range v.Items {
+			items = append(items, item.asAny())
 		}
-		buffer.WriteString("[\n")
-		for index, item := range value.Items {
-			writeIndent(buffer, depth+1)
-			writeValue(buffer, item, depth+1)
-			if index < len(value.Items)-1 {
-				buffer.WriteByte(',')
-			}
-			buffer.WriteByte('\n')
-		}
-		writeIndent(buffer, depth)
-		buffer.WriteByte(']')
+		return items
 	case ObjectKind:
-		if value.Obj == nil || value.Obj.Len() == 0 {
-			buffer.WriteString("{}")
-			return
+		if v.Obj == nil {
+			return New()
 		}
-		buffer.WriteString("{\n")
-		for index, key := range value.Obj.keys {
-			writeIndent(buffer, depth+1)
-			writeString(buffer, key)
-			buffer.WriteString(": ")
-			writeValue(buffer, value.Obj.vals[key], depth+1)
-			if index < value.Obj.Len()-1 {
-				buffer.WriteByte(',')
-			}
-			buffer.WriteByte('\n')
-		}
-		writeIndent(buffer, depth)
-		buffer.WriteByte('}')
-	default:
-		buffer.WriteString("null")
+		return v.Obj.asAny()
 	}
+	return nil
 }
 
-func writeIndent(buffer *bytes.Buffer, depth int) {
-	buffer.WriteString(strings.Repeat("  ", depth))
-}
-
-// writeString maskiert wie json.dumps(..., ensure_ascii=False): nur
-// Anführungszeichen, Backslash und Steuerzeichen, alles andere roh.
-func writeString(buffer *bytes.Buffer, text string) {
-	buffer.WriteByte('"')
-	for _, runeValue := range text {
-		switch runeValue {
-		case '"':
-			buffer.WriteString(`\"`)
-		case '\\':
-			buffer.WriteString(`\\`)
-		case '\n':
-			buffer.WriteString(`\n`)
-		case '\r':
-			buffer.WriteString(`\r`)
-		case '\t':
-			buffer.WriteString(`\t`)
-		case '\b':
-			buffer.WriteString(`\b`)
-		case '\f':
-			buffer.WriteString(`\f`)
-		default:
-			if runeValue < 0x20 {
-				buffer.WriteString(`\u00`)
-				buffer.WriteByte("0123456789abcdef"[runeValue>>4])
-				buffer.WriteByte("0123456789abcdef"[runeValue&0xf])
-				continue
-			}
-			buffer.WriteRune(runeValue)
-		}
+func (o *ValueObject) asAny() *Object {
+	out := New()
+	for _, key := range o.keys {
+		out.Set(key, o.vals[key].asAny())
 	}
-	buffer.WriteByte('"')
+	return out
 }

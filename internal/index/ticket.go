@@ -67,6 +67,10 @@ func Ticket(row *store.TicketData) (*pyjson.Object, error) {
 
 	sessions := pyjson.Array{}
 	for _, raw := range row.Sessions {
+		if raw == "" {
+			sessions = append(sessions, pyjson.New())
+			continue
+		}
 		parsed, err := pyjson.Parse([]byte(raw))
 		if err != nil {
 			continue

@@ -34,16 +34,18 @@ Vertrag: `docs/contract/commands.json` (96 Befehle mit Argumenten) und
 - [x] `fabric list`, `team list`, `blueprint list`
 - [x] `prompt list/show`, `template list/show`
 
-Offen:
+- [x] `list --team`, `inbox --team`
+- [x] `repos` (`--add`), `repo show`, `flow list/runs`, `commands`
+- [x] `stats`, `report`, `context`, `diff`
 
-- [ ] `list --team`, `inbox --team` (Roster ist da, Verknüpfung fehlt)
-- [ ] `repos`, `repo show`, `flow list/runs`, `commands`, `stats`, `report`,
-  `context`, `diff`
+Phase 1 ist vollständig. Dazu schon nativ: `index` (Lesemodell `index` und
+`meta.rev`, gleiche Schreibsperre wie Python: `flock` auf `<FAB_HOME>/lock`).
 
 Technische Schulden aus Phase 1:
 
-- Zwei JSON-Encoder im Python-Format (`internal/pyjson`, `internal/roster/json.go`)
-  → einer mit geordnetem Wert und roher Zahlenform.
+- `internal/reports` bündelt Git-, Repo-, Kontext- und Auswertungslogik; ein
+  eigenes `gitx` lohnt, sobald die Git-Abläufe aus Phase 4 dazukommen.
+
 - Zwei Fehler-Adapter (`asUserError`, `rosterUserError`) → einer.
 - Prüfung „Altdatei-Import steht an“ (`roster.LegacyImportPending`) zentral in
   `store.Open`.
@@ -57,7 +59,8 @@ Technische Schulden aus Phase 1:
 ## Phase 3 – Ticket-Lebenszyklus
 
 `new`, `edit`, `status`, `assign`, `link`, `comment`, `attach`, `decide …`,
-`lesson …`, `close`, `drop`, `reject`, `index`.
+`lesson …`, `close`, `drop`, `reject`. Schreibprimitive (Sperre, Transaktion,
+`read_models`, `meta.rev`) liegen in `internal/store/{lock,write}.go`.
 
 ## Phase 4 – Laufzeit
 

@@ -1,0 +1,237 @@
+// Exklusive Sperre auf `<FAB_HOME>/lock` wie store.locked/_flock der
+// Python-CLI: Beide Fassungen schließen sich damit gegenseitig aus. Die
+// Sperre hält nur kurze Zustandsänderungen; gelesen wird ohne sie.
+package store
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// LockTimeoutDefault ist das Zeitlimit aus store.LOCK_TIMEOUT_DEFAULT.
+const LockTimeoutDefault = 30.0
+
+// LockError meldet eine Sperre, die ein anderer Prozess hält.
+type LockError struct{ Msg string }
+
+func (e *LockError) Error() string { return e.Msg }
+
+// lockTimeout entspricht store._lock_timeout: Sekunden aus FAB_LOCK_TIMEOUT,
+// sonst der Standard; negative und unlesbare Werte fallen zurück.
+func lockTimeout() time.Duration {
+	raw := os.Getenv("FAB_LOCK_TIMEOUT")
+	if strings.TrimSpace(raw) == "" {
+		return time.Duration(LockTimeoutDefault * float64(time.Second))
+	}
+	value, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil || !(value >= 0) {
+		return time.Duration(LockTimeoutDefault * float64(time.Second))
+	}
+	return time.Duration(value * float64(time.Second))
+}
+
+// Tx ist die laufende Schreibtransaktion unter der Sperre. Lesen darf
+// daneben über *DB laufen (WAL); geschrieben wird nur über Tx.
+type Tx struct {
+	conn *sql.Conn
+	ctx  context.Context
+}
+
+// Exec führt eine Anweisung in der Transaktion aus.
+func (t *Tx) Exec(query string, args ...any) (sql.Result, error) {
+	return t.conn.ExecContext(t.ctx, query, args...)
+}
+
+// QueryRow liest eine Zeile in der Transaktion.
+func (t *Tx) QueryRow(query string, args ...any) *sql.Row {
+	return t.conn.QueryRowContext(t.ctx, query, args...)
+}
+
+// Locked entspricht store.locked: exklusiver flock, danach eine Transaktion
+// (`BEGIN IMMEDIATE`), die mit Erfolg festgeschrieben und sonst verworfen
+// wird. `fn` baut die Nutzlast und schreibt sie über die Transaktion.
+func (db *DB) Locked(fn func(*Tx) error) error {
+	if err := os.MkdirAll(db.Home, 0o777); err != nil {
+		return err
+	}
+	handle, err := os.OpenFile(filepath.Join(db.Home, "lock"), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o666)
+	if err != nil {
+		return err
+	}
+	defer handle.Close()
+	if err := acquireLock(handle, db.Home); err != nil {
+		return err
+	}
+	defer syscall.Flock(int(handle.Fd()), syscall.LOCK_UN) //nolint:errcheck
+	defer clearHolder(db.Home)
+
+	ctx := context.Background()
+	conn, err := db.SQL.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	tx := &Tx{conn: conn, ctx: ctx}
+	if err := fn(tx); err != nil {
+		_, _ = conn.ExecContext(ctx, "ROLLBACK")
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		_, _ = conn.ExecContext(ctx, "ROLLBACK")
+		return err
+	}
+	return nil
+}
+
+// acquireLock entspricht store._acquire: nicht blockierendes flock mit
+// Zeitlimit und Halterinformation bei Erfolg.
+func acquireLock(handle *os.File, home string) error {
+	deadline := time.Now().Add(lockTimeout())
+	for {
+		err := syscall.Flock(int(handle.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return writeHolder(home)
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
+			return err
+		}
+		if !time.Now().Before(deadline) {
+			return &LockError{Msg: lockBusyText(home)}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// lockHolder ist der Inhalt von `lock.holder`.
+type lockHolder struct {
+	PID        int     `json:"pid"`
+	Command    string  `json:"command"`
+	Started    float64 `json:"started"`
+	HasStarted bool    `json:"-"`
+}
+
+func holderPath(home string) string { return filepath.Join(home, "lock.holder") }
+
+// holderCommand entspricht store._holder_command: der ganze Aufruf, gekürzt.
+func holderCommand() string {
+	command := strings.TrimSpace(strings.Join(os.Args, " "))
+	if command == "" {
+		return "fab"
+	}
+	runes := []rune(command)
+	if len(runes) > 120 {
+		return string(runes[:120])
+	}
+	return command
+}
+
+// writeHolder legt die Halterinformation atomar neben die Sperre.
+func writeHolder(home string) error {
+	payload := lockHolder{
+		PID:     os.Getpid(),
+		Command: holderCommand(),
+		Started: float64(time.Now().UnixNano()) / 1e9,
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	fd, err := os.CreateTemp(home, ".fab-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := fd.Name()
+	defer os.Remove(tmp)
+	if _, err := fd.Write(data); err != nil {
+		fd.Close()
+		return err
+	}
+	if err := fd.Sync(); err != nil {
+		fd.Close()
+		return err
+	}
+	if err := fd.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, holderPath(home))
+}
+
+// clearHolder entfernt die Halterinformation wie store._clear_holder.
+func clearHolder(home string) {
+	_ = os.Remove(holderPath(home))
+}
+
+// readHolder liest die Halterinformation; unlesbare oder unvollständige
+// Dateien zählen wie in Python als „unbekannt“.
+func readHolder(home string) (lockHolder, bool) {
+	raw, err := os.ReadFile(holderPath(home))
+	if err != nil {
+		return lockHolder{}, false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var data map[string]any
+	if err := decoder.Decode(&data); err != nil {
+		return lockHolder{}, false
+	}
+	pidNumber, ok := data["pid"].(json.Number)
+	if !ok {
+		return lockHolder{}, false
+	}
+	pid, err := pidNumber.Int64()
+	if err != nil {
+		return lockHolder{}, false
+	}
+	command, _ := data["command"].(string)
+	if command == "" {
+		command = "fab"
+	}
+	holder := lockHolder{PID: int(pid), Command: command}
+	switch started := data["started"].(type) {
+	case json.Number:
+		if value, err := started.Float64(); err == nil {
+			holder.Started, holder.HasStarted = value, true
+		}
+	case string:
+		if value, err := strconv.ParseFloat(strings.TrimSpace(started), 64); err == nil {
+			holder.Started, holder.HasStarted = value, true
+		}
+	case bool:
+		holder.HasStarted = true
+		if started {
+			holder.Started = 1
+		}
+	}
+	return holder, true
+}
+
+// lockBusyText entspricht store._lock_busy_text samt Halter und Alter.
+func lockBusyText(home string) string {
+	holder, ok := readHolder(home)
+	if !ok {
+		return "fabric-Lock gesperrt (Halter unbekannt)"
+	}
+	age := 0
+	if holder.HasStarted {
+		now := float64(time.Now().UnixNano()) / 1e9
+		if delta := int(now - holder.Started); delta > 0 {
+			age = delta
+		}
+	}
+	return fmt.Sprintf("fabric-Lock gesperrt von PID %d (%s) seit %d s",
+		holder.PID, holder.Command, age)
+}

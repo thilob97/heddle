@@ -6,18 +6,15 @@ import (
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/roster"
 )
 
 func init() { register("inbox", cmdInbox) }
 
-// cmdInbox: `inbox [--json]` – wie cli.cmd_inbox. `--team` filtert über den
-// Roster und bleibt bis zu dessen Übernahme bei der Python-CLI.
+// cmdInbox: `inbox [--team NAME] [--json]` – wie cli.cmd_inbox.
 func cmdInbox(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}, values: []string{"--team"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
-	}
-	if _, ok := p.values["--team"]; ok {
 		return errDelegate
 	}
 	db, err := openDB()
@@ -32,6 +29,32 @@ func cmdInbox(args []string, env Env) error {
 	entries, err := index.Inbox(db, now)
 	if err != nil {
 		return err
+	}
+	if team, ok := p.values["--team"]; ok {
+		data, err := roster.Load(db)
+		if err != nil {
+			return rosterUserError(err)
+		}
+		if err := checkTeam(data, team); err != nil {
+			return err
+		}
+		names, err := teamNamesByTicket(db, data)
+		if err != nil {
+			return err
+		}
+		kept := make(pyjson.Array, 0, len(entries))
+		for _, value := range entries {
+			entry, ok := value.(*pyjson.Object)
+			if !ok {
+				continue
+			}
+			id, ok := entryTicketID(entry)
+			if !ok || names[id] != team {
+				continue
+			}
+			kept = append(kept, entry)
+		}
+		entries = kept
 	}
 	if p.switches["--json"] {
 		text, err := pyjson.MarshalString(entries)

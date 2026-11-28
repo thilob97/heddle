@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/thilob97/heddle/internal/delegate"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -22,7 +24,7 @@ const SchemaVersion = 4
 const DefaultHome = "~/.config/herdr-app/data/fabric"
 
 // ErrDelegate: Diese Ablage soll die Python-CLI bedienen.
-var ErrDelegate = errors.New("an die Python-CLI übergeben")
+var ErrDelegate = delegate.Err
 
 // Altdateien, die nur die Python-Migration übernimmt.
 var legacyNames = []string{"index.json", "tickets", "autopilot.json", "autopilot.log", "tick-off", "attachments", "events.jsonl"}

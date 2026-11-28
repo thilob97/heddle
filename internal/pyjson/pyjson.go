@@ -27,6 +27,10 @@ type Object struct {
 // Array ist eine JSON-Liste.
 type Array []any
 
+// RawNumber ist eine Zahl in bereits fertiger Python-Schreibweise. Das Roster
+// reicht Zahlen aus seinem JSON so durch, ohne sie neu zu formatieren.
+type RawNumber string
+
 // New erzeugt ein leeres Objekt.
 func New() *Object { return &Object{vals: map[string]any{}} }
 
@@ -158,7 +162,7 @@ func parseValue(dec *json.Decoder) (any, error) {
 // indent=2)` – ohne abschließenden Zeilenumbruch.
 func Marshal(value any) ([]byte, error) {
 	var out bytes.Buffer
-	if err := encode(&out, value, 0); err != nil {
+	if err := encode(&out, value, 0, false); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
@@ -173,12 +177,32 @@ func MarshalString(value any) (string, error) {
 	return string(data), nil
 }
 
+// MarshalCompact schreibt wie `json.dumps(value, ensure_ascii=False)`: ohne
+// Einrückung, mit den Trennzeichen ", " und ": ".
+func MarshalCompact(value any) ([]byte, error) {
+	var out bytes.Buffer
+	if err := encode(&out, value, 0, true); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// MarshalLine ist MarshalCompact mit abschließendem Zeilenumbruch wie
+// store._json_line (`json.dumps(...) + "\n"`).
+func MarshalLine(value any) (string, error) {
+	data, err := MarshalCompact(value)
+	if err != nil {
+		return "", err
+	}
+	return string(data) + "\n", nil
+}
+
 func indent(out *bytes.Buffer, depth int) {
 	out.WriteByte('\n')
 	out.WriteString(strings.Repeat("  ", depth))
 }
 
-func encode(out *bytes.Buffer, value any, depth int) error {
+func encode(out *bytes.Buffer, value any, depth int, compact bool) error {
 	switch typed := value.(type) {
 	case nil:
 		out.WriteString("null")
@@ -190,6 +214,8 @@ func encode(out *bytes.Buffer, value any, depth int) error {
 		}
 	case string:
 		writeString(out, typed)
+	case RawNumber:
+		out.WriteString(string(typed))
 	case int:
 		out.WriteString(strconv.Itoa(typed))
 	case int64:
@@ -200,6 +226,18 @@ func encode(out *bytes.Buffer, value any, depth int) error {
 		out.WriteString(strconv.FormatUint(typed, 10))
 	case float64:
 		out.WriteString(Float(typed))
+	case Value:
+		if err := encode(out, typed.asAny(), depth, compact); err != nil {
+			return err
+		}
+	case *ValueObject:
+		if typed == nil {
+			out.WriteString("null")
+			return nil
+		}
+		if err := encode(out, typed.asAny(), depth, compact); err != nil {
+			return err
+		}
 	case *Object:
 		if typed == nil || typed.Len() == 0 {
 			out.WriteString("{}")
@@ -209,15 +247,22 @@ func encode(out *bytes.Buffer, value any, depth int) error {
 		for index, key := range typed.keys {
 			if index > 0 {
 				out.WriteByte(',')
+				if compact {
+					out.WriteByte(' ')
+				}
 			}
-			indent(out, depth+1)
+			if !compact {
+				indent(out, depth+1)
+			}
 			writeString(out, key)
 			out.WriteString(": ")
-			if err := encode(out, typed.vals[key], depth+1); err != nil {
+			if err := encode(out, typed.vals[key], depth+1, compact); err != nil {
 				return err
 			}
 		}
-		indent(out, depth)
+		if !compact {
+			indent(out, depth)
+		}
 		out.WriteByte('}')
 	case Array:
 		if len(typed) == 0 {
@@ -228,16 +273,23 @@ func encode(out *bytes.Buffer, value any, depth int) error {
 		for index, item := range typed {
 			if index > 0 {
 				out.WriteByte(',')
+				if compact {
+					out.WriteByte(' ')
+				}
 			}
-			indent(out, depth+1)
-			if err := encode(out, item, depth+1); err != nil {
+			if !compact {
+				indent(out, depth+1)
+			}
+			if err := encode(out, item, depth+1, compact); err != nil {
 				return err
 			}
 		}
-		indent(out, depth)
+		if !compact {
+			indent(out, depth)
+		}
 		out.WriteByte(']')
 	case []any:
-		if err := encode(out, Array(typed), depth); err != nil {
+		if err := encode(out, Array(typed), depth, compact); err != nil {
 			return err
 		}
 	default:

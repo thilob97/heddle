@@ -5,15 +5,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
 func init() { register("list", cmdList) }
 
-// cmdList: `list [--status S] [--tree] [--json]`. `--team` braucht die
-// Roster-Normalisierung eines anderen Pakets und bleibt bei der Python-CLI.
+// cmdList: `list [--status S] [--team NAME] [--tree] [--json]`.
 func cmdList(args []string, env Env) error {
-	p, err := parse(args, spec{switches: []string{"--tree", "--json"}, values: []string{"--status"}})
+	p, err := parse(args, spec{switches: []string{"--tree", "--json"},
+		values: []string{"--status", "--team"}})
 	if err != nil || len(p.rest) > 0 {
 		return errDelegate
 	}
@@ -32,6 +33,22 @@ func cmdList(args []string, env Env) error {
 	}
 	if filter {
 		tickets = slices.DeleteFunc(tickets, func(t store.Ticket) bool { return t.Status != status })
+	}
+	if team, ok := p.values["--team"]; ok {
+		data, err := roster.Load(db)
+		if err != nil {
+			return rosterUserError(err)
+		}
+		if err := checkTeam(data, team); err != nil {
+			return err
+		}
+		names, err := teamNamesByTicket(db, data)
+		if err != nil {
+			return err
+		}
+		tickets = slices.DeleteFunc(tickets, func(t store.Ticket) bool {
+			return names[t.ID] != team
+		})
 	}
 	if p.switches["--json"] {
 		return listJSON(db, tickets, env)

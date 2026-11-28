@@ -233,15 +233,15 @@ func TemplateEntries(db *store.DB) ([]Value, error) {
 		))
 	}
 	sort.SliceStable(rows, func(left, right int) bool {
-		leftRank, leftIndex := templateRank(rows[left].Obj.vals["name"].Text)
-		rightRank, rightIndex := templateRank(rows[right].Obj.vals["name"].Text)
+		leftRank, leftIndex := templateRank(rows[left].Obj.At("name").Text)
+		rightRank, rightIndex := templateRank(rows[right].Obj.At("name").Text)
 		if leftRank != rightRank {
 			return leftRank < rightRank
 		}
 		if leftIndex != rightIndex {
 			return leftIndex < rightIndex
 		}
-		return rows[left].Obj.vals["name"].Text < rows[right].Obj.vals["name"].Text
+		return rows[left].Obj.At("name").Text < rows[right].Obj.At("name").Text
 	})
 	return rows, nil
 }
@@ -280,7 +280,7 @@ func TemplateShow(db *store.DB, name string) (string, error) {
 	}
 	known := make([]string, len(rows))
 	for index, row := range rows {
-		known[index] = row.Obj.vals["name"].Text
+		known[index] = row.Obj.At("name").Text
 	}
 	return "", failf("Unbekannte Vorlage „%s“; vorhanden: %s", value, strings.Join(known, ", "))
 }

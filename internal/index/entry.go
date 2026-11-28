@@ -20,7 +20,7 @@ func Entry(ticket, waits *pyjson.Object, team, fabric string) *pyjson.Object {
 			Set("author", field(last, "author")).
 			Set("at", field(last, "at")).
 			Set("text", pySlice(field(last, "text"), 500)).
-			Set("mentions", arrayOrEmpty(field(last, "mentions")))
+			Set("mentions", listOrEmpty(field(last, "mentions")))
 	}
 	sessions := pyjson.Array{}
 	for _, value := range asArray(field(ticket, "sessions")) {
@@ -40,8 +40,8 @@ func Entry(ticket, waits *pyjson.Object, team, fabric string) *pyjson.Object {
 		Set("branch", field(ticket, "branch")).
 		Set("updated_at", field(ticket, "updated_at")).
 		Set("comment_count", len(comments)).
-		Set("waiting", arrayOrEmpty(field(ticket, "waiting"))).
-		Set("blocked_by", arrayOrEmpty(field(ticket, "blocked_by"))).
+		Set("waiting", listOrEmpty(field(ticket, "waiting"))).
+		Set("blocked_by", listOrEmpty(field(ticket, "blocked_by"))).
 		Set("checks", stateOf(fieldObject(ticket, "checks"))).
 		Set("verdict", stateOf(fieldObject(ticket, "verdict"))).
 		Set("stall", stallEntry(ticket)).
@@ -54,11 +54,30 @@ func Entry(ticket, waits *pyjson.Object, team, fabric string) *pyjson.Object {
 		Set("waits", waits)
 }
 
-func arrayOrEmpty(value any) pyjson.Array {
-	if array := asArray(value); array != nil {
-		return pyjson.Array(array)
+// listOrEmpty entspricht `list(value or [])`: Listen bleiben, Texte werden zu
+// Zeichen, Objekte zu Schlüsseln, leere Werte zu einer leeren Liste.
+func listOrEmpty(value any) pyjson.Array {
+	items := pyjson.Array{}
+	if !truthy(value) {
+		return items
 	}
-	return pyjson.Array{}
+	switch typed := value.(type) {
+	case pyjson.Array:
+		return typed
+	case []any:
+		return pyjson.Array(typed)
+	case string:
+		for _, runeValue := range typed {
+			items = append(items, string(runeValue))
+		}
+		return items
+	case *pyjson.Object:
+		for _, key := range typed.Keys() {
+			items = append(items, key)
+		}
+		return items
+	}
+	return items
 }
 
 func stateOf(object *pyjson.Object) any {

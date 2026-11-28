@@ -12,4 +12,7 @@ mkdir -p "$HOME"
 python3 "$repo/fabric/fab" commands --json > "$root/docs/contract/commands.json"
 python3 "$repo/fabric/fab" index > /dev/null
 sqlite3 "$FAB_HOME/fabric.db" .schema > "$root/docs/contract/schema.sql"
+# go:embed darf nicht aus docs/ lesen; der Katalog liegt deshalb als Kopie
+# neben dem Code (TestCatalogMatchesContract prüft die Gleichheit).
+cp "$root/docs/contract/commands.json" "$root/internal/contract/commands.json"
 echo "docs/contract aktualisiert ($(python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1]))))' "$root/docs/contract/commands.json") Befehle)"

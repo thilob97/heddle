@@ -28,6 +28,16 @@ type inboxEntry struct {
 
 // Inbox baut die Inbox-Liste in der Reihenfolge von fablib.index._inbox.
 func Inbox(db *store.DB, now int64) (pyjson.Array, error) {
+	alarms, err := Alarms(db, now)
+	if err != nil {
+		return nil, err
+	}
+	return inboxWithAlarms(db, now, alarms)
+}
+
+// inboxWithAlarms baut die Inbox mit bereits abgeleiteten Alarmen, wie
+// index.build sie an _inbox übergibt.
+func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array, error) {
 	stalledRows, err := db.StalledTickets()
 	if err != nil {
 		return nil, err
@@ -45,10 +55,6 @@ func Inbox(db *store.DB, now int64) (pyjson.Array, error) {
 		return nil, err
 	}
 	approvalRows, err := db.PausedFlowRuns()
-	if err != nil {
-		return nil, err
-	}
-	alarms, err := Alarms(db, now)
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/thilob97/heddle/internal/pyjson"
 )
 
 func mustDecode(t *testing.T, raw string) Value {
@@ -54,12 +56,12 @@ func TestPyFloatWieRepr(t *testing.T) {
 		1.234e5: "123400.0",
 	}
 	for value, want := range cases {
-		if got := pyFloat(value); got != want {
-			t.Errorf("pyFloat(%v) = %q, will %q", value, got, want)
+		if got := pyjson.Float(value); got != want {
+			t.Errorf("Float(%v) = %q, will %q", value, got, want)
 		}
 	}
-	if got := pyFloat(-1e16); got != "-1e+16" {
-		t.Errorf("pyFloat(-1e16) = %q", got)
+	if got := pyjson.Float(-1e16); got != "-1e+16" {
+		t.Errorf("Float(-1e16) = %q", got)
 	}
 }
 

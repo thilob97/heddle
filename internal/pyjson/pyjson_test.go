@@ -94,3 +94,60 @@ func TestReprWiePython(t *testing.T) {
 		}
 	}
 }
+
+func TestMarshalCompactWieJsonDumps(t *testing.T) {
+	object := New().
+		Set("a", int64(1)).
+		Set("b", Array{int64(1), New().Set("c", int64(2))}).
+		Set("d", New()).
+		Set("e", Array{}).
+		Set("u", "ä\t\"x\" \\").
+		Set("f", 2.0).
+		Set("r", RawNumber("1e+16"))
+	want := `{"a": 1, "b": [1, {"c": 2}], "d": {}, "e": [], "u": "ä\t\"x\" \\", "f": 2.0, "r": 1e+16}`
+	got, err := MarshalCompact(object)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Fatalf("MarshalCompact =\n%s\nwill\n%s", got, want)
+	}
+}
+
+func TestMarshalLineHaengtZeilenumbruchAn(t *testing.T) {
+	line, err := MarshalLine(New().Set("a", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line != "{\"a\": 1}\n" {
+		t.Fatalf("MarshalLine = %q", line)
+	}
+}
+
+func TestOrderedValueUeberDenEinenEncoder(t *testing.T) {
+	value, err := Decode([]byte(`{"a": 2.0, "b": 10, "c": [1e16, "ä"], "d": {"e": null}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "{\n" +
+		"  \"a\": 2.0,\n" +
+		"  \"b\": 10,\n" +
+		"  \"c\": [\n" +
+		"    1e+16,\n" +
+		"    \"ä\"\n" +
+		"  ],\n" +
+		"  \"d\": {\n" +
+		"    \"e\": null\n" +
+		"  }\n" +
+		"}"
+	if got := string(Dump(value)); got != want {
+		t.Fatalf("Dump =\n%s\nwill\n%s", got, want)
+	}
+	compact, err := MarshalCompact(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(compact) != `{"a": 2.0, "b": 10, "c": [1e+16, "ä"], "d": {"e": null}}` {
+		t.Fatalf("MarshalCompact = %s", compact)
+	}
+}

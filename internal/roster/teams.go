@@ -165,8 +165,8 @@ func (d *Data) EnsureFabrics() error {
 	} else {
 		// `standard` nach vorn, die übrigen in Roster-Reihenfolge.
 		sort.SliceStable(entries, func(left, right int) bool {
-			return entries[left].Obj.vals["name"].Text == DefaultFabric &&
-				entries[right].Obj.vals["name"].Text != DefaultFabric
+			return entries[left].Obj.At("name").Text == DefaultFabric &&
+				entries[right].Obj.At("name").Text != DefaultFabric
 		})
 	}
 	d.root.Set("fabrics", List(entries))

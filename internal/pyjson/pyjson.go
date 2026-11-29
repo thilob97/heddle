@@ -432,3 +432,69 @@ func Repr(text string) string {
 	out.WriteString(quote)
 	return out.String()
 }
+
+// SyntaxErrorMessage bildet den Wortlaut von json.JSONDecodeError für
+// Syntaxfehler, die Go als *json.SyntaxError meldet. Ein leerer Text heißt:
+// Fall unbekannt; dann übernimmt die Python-CLI die Meldung.
+func SyntaxErrorMessage(data []byte, err error) string {
+	if err == nil {
+		return ""
+	}
+	// Der Decoder verliert die genaue Fehlerstelle; json.Unmarshal nennt sie.
+	var probe any
+	var syntax *json.SyntaxError
+	if !errors.As(json.Unmarshal(data, &probe), &syntax) {
+		return ""
+	}
+	text := syntax.Error()
+	var message string
+	switch {
+	case strings.Contains(text, "looking for beginning of value"):
+		message = "Expecting value"
+	case strings.Contains(text, "looking for beginning of object key string"):
+		message = "Expecting property name enclosed in double quotes"
+	case strings.Contains(text, "after object key:value pair"):
+		message = "Expecting ',' delimiter"
+	case strings.Contains(text, "after object key"):
+		message = "Expecting ':' delimiter"
+	case strings.Contains(text, "after array element"):
+		message = "Expecting ',' delimiter"
+	case strings.Contains(text, "after top-level value"):
+		message = "Extra data"
+	case strings.Contains(text, "in string escape code"):
+		message = `Invalid \escape`
+	case strings.Contains(text, "in string literal"):
+		message = "Invalid control character at"
+	default:
+		return ""
+	}
+	offset := int(syntax.Offset) - 1
+	if strings.Contains(text, "in string escape code") {
+		offset--
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > len(data) {
+		offset = len(data)
+	}
+	line, column, char := jsonPosition(data[:offset])
+	return fmt.Sprintf("%s: line %d column %d (char %d)", message, line, column, char)
+}
+
+// jsonPosition zählt Zeile, Spalte und Zeichen wie Pythons Decoder.
+func jsonPosition(data []byte) (line, column, char int) {
+	line, column = 1, 1
+	for index := 0; index < len(data); {
+		r, size := utf8.DecodeRune(data[index:])
+		if r == '\n' {
+			line++
+			column = 1
+		} else {
+			column++
+		}
+		index += size
+		char++
+	}
+	return line, column, char
+}

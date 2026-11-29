@@ -1,4 +1,4 @@
-.PHONY: build test conformance contract install
+.PHONY: build test conformance acceptance contract install
 
 PREFIX ?= $(HOME)/.local
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo unbekannt)
@@ -32,6 +32,9 @@ test:
 
 conformance:
 	./scripts/conformance.sh
+
+acceptance:
+	./scripts/acceptance.sh
 
 contract:
 	./scripts/sync-contract.sh

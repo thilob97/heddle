@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -17,6 +18,10 @@ const EnvPath = "HEDDLE_FALLBACK"
 
 // DefaultPath ist der Ort der Python-CLI in der heutigen Herdr-Konfiguration.
 const DefaultPath = "~/.config/herdr-app/fabric/fab"
+
+// EnvLog protokolliert jede Weitergabe als eine Zeile (nur zur Messung, wie
+// viele Aufrufe noch bei Python landen).
+const EnvLog = "HEDDLE_FALLBACK_LOG"
 
 // Path liefert den Pfad zur Python-CLI; `~` wird aufgelöst.
 func Path() string {
@@ -40,6 +45,7 @@ func expand(path string) string {
 // Umgebung und Exit-Code gehören danach vollständig der Python-CLI.
 // Kehrt nur bei einem Fehler zurück.
 func Exec(args []string) error {
+	logExec(args)
 	path := Path()
 	info, err := os.Stat(path)
 	if err != nil {
@@ -54,6 +60,20 @@ func Exec(args []string) error {
 		return err
 	}
 	return syscall.Exec(python, argv, os.Environ())
+}
+
+// logExec schreibt argv nach $HEDDLE_FALLBACK_LOG, ohne den Aufruf zu stören.
+func logExec(args []string) {
+	name := os.Getenv(EnvLog)
+	if name == "" {
+		return
+	}
+	file, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	file.WriteString(strings.Join(args, " ") + "\n")
 }
 
 func lookPython() (string, error) {

@@ -30,11 +30,7 @@ func parse(args []string, s spec) (parsed, error) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
-			// argparse behält ein abschließendes `--` als unbekanntes Argument
-			// (Exit 2); diese Meldung gehört der Python-CLI.
-			if i+1 >= len(args) {
-				return parsed{}, errDelegate
-			}
+			// Ein abschließendes `--` verschluckt argparse im Positional.
 			out.rest = append(out.rest, args[i+1:]...)
 			break
 		}
@@ -48,7 +44,10 @@ func parse(args []string, s spec) (parsed, error) {
 			out.switches[name] = true
 		case isValue(name) && hasValue:
 			out.values[name] = value
-		case isValue(name) && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-"):
+		case isValue(name) && i+1 < len(args):
+			// argparse hat den Aufruf bereits geprüft: Ein Wert darf mit `-`
+			// beginnen (etwa ein negativer Text); ein echter Optionsrest wäre
+			// vorher als Fehler beendet worden.
 			out.values[name] = args[i+1]
 			i++
 		default:

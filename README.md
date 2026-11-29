@@ -32,7 +32,9 @@ Welche Befehle schon nativ laufen, steht in `docs/ROADMAP.md`.
 ```sh
 make build          # bin/heddle
 make test           # go vet + go test
-make conformance    # Python-Testsuite gegen bin/heddle (FAB_REPO=…)
+make acceptance     # Abnahmesuite tests/acceptance gegen bin/heddle
+make conformance    # Python-Suite aus herdr-config gegen bin/heddle (bis zur Umbenennung)
+make install        # sauberen, getaggten Stand nach ~/.local/bin/heddle
 make contract       # docs/contract/ aus der Python-CLI neu erzeugen
 ```
 

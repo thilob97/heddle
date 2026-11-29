@@ -70,22 +70,16 @@ func cmdDispatch(args []string, env Env) error {
 	}
 	var result dispatchResult
 	var persistErr error
-	err = db.Locked(func(tx *store.Tx) error {
-		current, err := lifecycle.LoadTicket(db, id)
-		if err != nil {
-			return err
-		}
-		value, err := dispatchTicket(db, tx, current, agent, actor, data)
-		if err != nil {
-			persistErr = err
-			return nil
-		}
-		result = value
-		return nil
-	})
+	value, err := dispatchTicket(db, ticket, agent, actor, data)
 	if err != nil {
-		return ticketError(err)
+		var persist persistError
+		if errors.As(err, &persist) {
+			persistErr = persist
+		} else {
+			return UserError{err.Error()}
+		}
 	}
+	result = value
 	printWakeResults(env, result.wake)
 	if persistErr != nil {
 		return UserError{persistErr.Error()}
@@ -121,10 +115,16 @@ type persistError struct{ msg string }
 
 func (e persistError) Error() string { return e.msg }
 
-// dispatchTicket entspricht cli._dispatch innerhalb einer Transaktion.
-func dispatchTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
+// dispatchTicket entspricht cli._dispatch: prüft ohne lange Store-Sperre,
+// committet wie _commit per Revision (CAS). hc und git laufen außerhalb der
+// Sperre; nur die kurzen Schreibschritte sperren.
+func dispatchTicket(db *store.DB, ticket *pyjson.Object,
 	agentName, actor string, data *roster.Data) (dispatchResult, error) {
 	id, err := lifecycle.TicketText(ticket, "id")
+	if err != nil {
+		return dispatchResult{}, err
+	}
+	rev, err := ticketRevision(ticket)
 	if err != nil {
 		return dispatchResult{}, err
 	}
@@ -163,9 +163,17 @@ func dispatchTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
 		return dispatchResult{}, fmt.Errorf("Agenten nicht prüfbar: %s", hcErrorText(liveErr))
 	}
 	// Beendete Sessions zuerst festhalten: „läuft schon“ gilt nur für eine
-	// lebende Session, sonst startet der Lauf unten neu.
-	if _, _, err := sessions.Report(db, tx, []*pyjson.Object{ticket}, live, nil, false); err != nil {
+	// lebende Session, sonst startet der Lauf unten neu. Wie in Python werden
+	// die Ereignisse nur vorgemerkt und mit dem nächsten Commit geschrieben.
+	_, _, sessionEvents, err := sessions.Collect([]*pyjson.Object{ticket}, live, nil, false)
+	if err != nil {
 		return dispatchResult{}, err
+	}
+	events := make([]ticketEvent, 0, len(sessionEvents)+1)
+	for _, event := range sessionEvents {
+		events = append(events, ticketEvent{kind: event.Kind, ticket: event.Ticket,
+			actor: event.Actor, target: event.Target, text: event.Text,
+			reason: event.Reason})
 	}
 	terminal := hc.TerminalName(agentName, id, &teamName)
 	candidates := []string{terminal}
@@ -188,21 +196,36 @@ func dispatchTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
 			liveAddress(live[runningName])); err != nil {
 			return dispatchResult{}, err
 		}
-		results, err := wake.Process(db, tx, ticket, []string{agentName}, actor,
-			"Arbeite an "+id+" weiter.", data, wake.Options{})
+		var results []wake.Result
+		var persistErr error
+		err := db.Locked(func(tx *store.Tx) error {
+			var err error
+			results, err = wake.Process(db, tx, ticket, []string{agentName}, actor,
+				"Arbeite an "+id+" weiter.", data, wake.Options{})
+			if err != nil {
+				return err
+			}
+			if textField(ticket, "status") != "doing" {
+				ticket.Set("status", "doing")
+			}
+			ticket = withoutKey(ticket, "stall")
+			for _, event := range events {
+				if err := db.AppendEvent(tx, event.kind, event.ticket, event.actor,
+					event.target, event.text, event.reason); err != nil {
+					return err
+				}
+			}
+			if err := db.AppendEvent(tx, "dispatch", id, actor, agentName,
+				"lief schon: "+runningName, ""); err != nil {
+				return err
+			}
+			return saveDispatchTicket(db, tx, ticket)
+		})
 		if err != nil {
-			return dispatchResult{}, err
+			persistErr = err
 		}
-		if textField(ticket, "status") != "doing" {
-			ticket.Set("status", "doing")
-		}
-		ticket = withoutKey(ticket, "stall")
-		if err := db.AppendEvent(tx, "dispatch", id, actor, agentName,
-			"lief schon: "+runningName, ""); err != nil {
-			return dispatchResult{}, err
-		}
-		if err := saveDispatchTicket(db, tx, ticket); err != nil {
-			return dispatchResult{}, err
+		if persistErr != nil {
+			return dispatchResult{}, persistErr
 		}
 		return dispatchResult{agent: agentName, terminal: runningName,
 			already: true, dispatched: true, wake: results}, nil
@@ -229,19 +252,20 @@ func dispatchTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
 	ticket.Set("branch", branch)
 	ticket.Set("worktree", folder)
 	ticket.Set("assignee", agentName)
-	if err := saveDispatchTicket(db, tx, ticket); err != nil {
+	// Wie cli._dispatch: Zustand vor dem Start committen, dann erst den
+	// Agenten starten (hc run) – ohne Store-Sperre.
+	rev, err = commitTicketEvents(db, ticket, rev, &events)
+	if err != nil {
 		return dispatchResult{}, err
 	}
-	started, err := wake.StartAgent(db, tx, data, ticket, agentName)
+	started, err := wake.StartAgent(db, nil, data, ticket, agentName)
 	if err != nil {
 		return dispatchResult{}, err
 	}
 	if started.Result != "gestartet" {
-		if err := db.AppendEvent(tx, "dispatch", id, actor, agentName,
-			"Start fehlgeschlagen: "+started.Result, ""); err != nil {
-			return dispatchResult{}, err
-		}
-		if err := saveDispatchTicket(db, tx, ticket); err != nil {
+		stageEvent(&events, "dispatch", id, actor, agentName,
+			"Start fehlgeschlagen: "+started.Result, "")
+		if _, err := commitTicketEvents(db, ticket, rev, &events); err != nil {
 			return dispatchResult{}, err
 		}
 		detail := started.Error
@@ -261,10 +285,8 @@ func dispatchTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
 	if started.Warning != "" {
 		detail += " · " + started.Warning
 	}
-	if err := db.AppendEvent(tx, "dispatch", id, actor, agentName, detail, ""); err != nil {
-		return dispatchResult{}, err
-	}
-	if err := saveDispatchTicket(db, tx, ticket); err != nil {
+	stageEvent(&events, "dispatch", id, actor, agentName, detail, "")
+	if _, err := commitTicketEvents(db, ticket, rev, &events); err != nil {
 		return dispatchResult{}, err
 	}
 	return dispatchResult{agent: agentName, terminal: deref(started.Terminal),
@@ -410,24 +432,41 @@ func slug(text string, limit int) string {
 // fremden Zeichen; hier fällt das Zeichen weg).
 func mustSlug(text string) string { return slug(text, 50) }
 
-// autostartNote entspricht cli._autostart_note innerhalb der laufenden
-// Transaktion.
-func autostartNote(db *store.DB, tx *store.Tx, ticket *pyjson.Object, reason string, env Env) error {
+// autostartNote entspricht cli._autostart_note samt _commit: Grund am Ticket
+// festhalten und melden, mit Revisionsprüfung (CAS).
+func autostartNote(db *store.DB, ticket *pyjson.Object, rev, reason string, env Env) error {
 	id := textField(ticket, "id")
 	text := "automatisch nicht gestartet: " + reason
-	if err := db.AppendEvent(tx, "dispatch", id, "fab",
-		textField(ticket, "assignee"), text, ""); err != nil {
-		return err
-	}
-	if err := saveDispatchTicket(db, tx, ticket); err != nil {
+	events := []ticketEvent{}
+	stageEvent(&events, "dispatch", id, "fab", textField(ticket, "assignee"), text, "")
+	if _, err := commitTicketEvents(db, ticket, rev, &events); err != nil {
 		return err
 	}
 	fmt.Fprintf(env.Stderr, "%s: %s\n", id, text)
 	return nil
 }
 
+// recordAutostartFailure entspricht dem except-Zweig von cli._autostart:
+// Grund am frischen Ticket festhalten, der Aufrufer gilt trotzdem als Erfolg.
+func recordAutostartFailure(db *store.DB, id string, cause error, env Env) {
+	text := "automatisch nicht gestartet: " + cause.Error()
+	_ = db.Locked(func(tx *store.Tx) error {
+		fresh, err := lifecycle.LoadTicket(db, id)
+		if err != nil {
+			return err
+		}
+		if err := db.AppendEvent(tx, "dispatch", id, "fab",
+			textField(fresh, "assignee"), text, ""); err != nil {
+			return err
+		}
+		return saveDispatchTicket(db, tx, fresh)
+	})
+	fmt.Fprintf(env.Stderr, "%s: %s\n", id, text)
+}
+
 // autostart entspricht cli._autostart: Tickets starten, die durch den Wegfall
-// einer Blockade startbereit sind. Fehler bleiben beim Ticket.
+// einer Blockade startbereit sind. Fehler bleiben beim Ticket; die Arbeit
+// läuft wie in _dispatch ohne lange Store-Sperre.
 func autostart(db *store.DB, ids []string, env Env) error {
 	data, err := wake.LoadRoster(db)
 	if err != nil {
@@ -444,61 +483,35 @@ func autostart(db *store.DB, ids []string, env Env) error {
 			continue
 		}
 		id := textField(ticket, "id")
-		var result dispatchResult
-		var dispatchErr error
-		lockedErr := db.Locked(func(tx *store.Tx) error {
-			fresh, err := lifecycle.LoadTicket(db, id)
-			if err != nil {
-				return err
+		status := textField(ticket, "status")
+		reason := ""
+		if status != "todo" {
+			if status == "draft" {
+				reason = "Status draft"
 			}
-			ticket = fresh
-			status := textField(ticket, "status")
-			if status != "todo" {
-				if status == "draft" {
-					return autostartNote(db, tx, ticket, "Status draft", env)
-				}
-				return nil
-			}
-			if textField(ticket, "assignee") == "" {
-				return autostartNote(db, tx, ticket, "kein Zuständiger", env)
-			}
-			if textField(ticket, "repo") == "" {
-				return autostartNote(db, tx, ticket, "kein Repo", env)
-			}
-			if !hasCriteria(textField(ticket, "body")) {
-				return autostartNote(db, tx, ticket, "keine Abnahmekriterien", env)
-			}
-			value, err := dispatchTicket(db, tx, ticket, textField(ticket, "assignee"), "fab", data)
-			if err != nil {
-				dispatchErr = err
-				return nil
-			}
-			result = value
-			return nil
-		})
-		if lockedErr != nil {
-			return ticketError(lockedErr)
+		} else if textField(ticket, "assignee") == "" {
+			reason = "kein Zuständiger"
+		} else if textField(ticket, "repo") == "" {
+			reason = "kein Repo"
+		} else if !hasCriteria(textField(ticket, "body")) {
+			reason = "keine Abnahmekriterien"
 		}
-		if lockedErr == nil && dispatchErr == nil && !result.dispatched {
+		if reason != "" {
+			rev, revErr := ticketRevision(ticket)
+			if revErr != nil {
+				recordAutostartFailure(db, id, revErr, env)
+			} else if err := autostartNote(db, ticket, rev, reason, env); err != nil {
+				recordAutostartFailure(db, id, err, env)
+			}
 			continue
 		}
+		if status != "todo" {
+			continue
+		}
+		result, dispatchErr := dispatchTicket(db, ticket,
+			textField(ticket, "assignee"), "fab", data)
 		if dispatchErr != nil {
-			text := "automatisch nicht gestartet: " + dispatchErr.Error()
-			_ = db.Locked(func(tx *store.Tx) error {
-				fresh, err := lifecycle.LoadTicket(db, id)
-				if err != nil {
-					return err
-				}
-				if err := db.AppendEvent(tx, "dispatch", id, "fab",
-					textField(fresh, "assignee"), text, ""); err != nil {
-					return err
-				}
-				if err := saveDispatchTicket(db, tx, fresh); err != nil {
-					return err
-				}
-				return nil
-			})
-			fmt.Fprintf(env.Stderr, "%s: %s\n", id, text)
+			recordAutostartFailure(db, id, dispatchErr, env)
 			continue
 		}
 		printWakeResults(env, result.wake)

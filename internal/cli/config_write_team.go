@@ -2,7 +2,12 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"strings"
+	"syscall"
+	"unicode/utf8"
 
 	"github.com/thilob97/heddle/internal/config"
 )
@@ -61,7 +66,7 @@ func teamWrite(action string, args []string, env Env) error {
 		}
 		var brief *string
 		if path, ok := p.values["--brief-file"]; ok {
-			text, err := readTextFile(path)
+			text, err := readBriefFile(path)
 			if err != nil {
 				return err
 			}
@@ -105,4 +110,34 @@ func teamWrite(action string, args []string, env Env) error {
 	}
 	fmt.Fprintf(env.Stdout, "Team „%s“ entfernt\n", p.rest[0])
 	return nil
+}
+
+// readBriefFile liest --brief-file wie `open(path, encoding="utf-8").read()`
+// und meldet einen Lesefehler im Python-Wortlaut (OSError).
+func readBriefFile(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		var errno syscall.Errno
+		if errors.As(err, &errno) {
+			text := errno.Error()
+			if text != "" {
+				text = strings.ToUpper(text[:1]) + text[1:]
+			}
+			return "", UserError{Msg: fmt.Sprintf(
+				"Brief-Datei %s ist nicht lesbar: [Errno %d] %s: %s",
+				path, int(errno), text, pythonQuote(path))}
+		}
+		return "", errDelegate
+	}
+	if !utf8.Valid(data) {
+		return "", errDelegate
+	}
+	return string(data), nil
+}
+
+// pythonQuote bildet repr() für einen Pfad nach (einfache Anführungszeichen).
+func pythonQuote(text string) string {
+	text = strings.ReplaceAll(text, `\`, `\\`)
+	text = strings.ReplaceAll(text, "'", `\'`)
+	return "'" + text + "'"
 }

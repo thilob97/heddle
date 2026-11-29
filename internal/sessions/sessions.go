@@ -32,16 +32,48 @@ type Item struct {
 	Line    string
 }
 
+// Event ist ein noch nicht geschriebenes `session_ended`-Ereignis. Python
+// sammelt es in `store.deferred_events()`, damit ein CAS-Konflikt es verwirft.
+type Event struct {
+	Kind   string
+	Ticket string
+	Actor  string
+	Target string
+	Text   string
+	Reason string
+}
+
 // Report entspricht sessions.report: (ende je Ticket, geänderte Ticket-IDs).
 // `lines` nimmt lesbare Zeilen auf; im Trockenlauf wird nichts geschrieben.
 func Report(db *store.DB, tx *store.Tx, tickets []*pyjson.Object, live map[string]pyjson.Value,
 	lines *[]string, dry bool) (map[string][]Item, map[string]bool, error) {
+	ended, changed, events, err := Collect(tickets, live, lines, dry)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !dry {
+		for _, event := range events {
+			if err := db.AppendEvent(tx, event.Kind, event.Ticket, event.Actor,
+				event.Target, event.Text, event.Reason); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return ended, changed, nil
+}
+
+// Collect entspricht sessions.report ohne Schreibzugriff: Ereignisse kommen
+// zurück, das Ticket wird nur im Speicher geändert. So kann der Aufrufer erst
+// extern arbeiten (hc) und dann zusammen mit dem Ticket committen.
+func Collect(tickets []*pyjson.Object, live map[string]pyjson.Value,
+	lines *[]string, dry bool) (map[string][]Item, map[string]bool, []Event, error) {
 	if lines == nil {
 		lines = &[]string{}
 	}
+	events := []Event{}
 	rows, err := hc.Ls(true)
 	if err != nil {
-		return map[string][]Item{}, map[string]bool{}, nil
+		return map[string][]Item{}, map[string]bool{}, events, nil
 	}
 	byAddress, byName := indexRows(rows)
 	ended := map[string][]Item{}
@@ -52,13 +84,13 @@ func Report(db *store.DB, tx *store.Tx, tickets []*pyjson.Object, live map[strin
 		if !contains(openStatuses, text) {
 			continue
 		}
-		found, dirty, err := ticketSessions(db, tx, ticket, live, byAddress, byName, lines, dry)
+		found, dirty, err := ticketSessions(ticket, live, byAddress, byName, lines, dry, &events)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		id, err := ticketID(ticket)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if len(found) > 0 {
 			ended[id] = found
@@ -67,7 +99,7 @@ func Report(db *store.DB, tx *store.Tx, tickets []*pyjson.Object, live map[strin
 			changed[id] = true
 		}
 	}
-	return ended, changed, nil
+	return ended, changed, events, nil
 }
 
 // indexRows entspricht sessions._index.
@@ -93,9 +125,9 @@ func indexRows(rows []pyjson.Value) (map[string]pyjson.Value, map[string][]pyjso
 }
 
 // ticketSessions entspricht sessions._ticket: (Treffer, geändert?).
-func ticketSessions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, live map[string]pyjson.Value,
+func ticketSessions(ticket *pyjson.Object, live map[string]pyjson.Value,
 	byAddress map[string]pyjson.Value, byName map[string][]pyjson.Value,
-	lines *[]string, dry bool) ([]Item, bool, error) {
+	lines *[]string, dry bool, events *[]Event) ([]Item, bool, error) {
 	found := []Item{}
 	dirty := false
 	id, err := ticketID(ticket)
@@ -133,11 +165,11 @@ func ticketSessions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, live map[
 			if state := row.Obj.GetOr("state"); state.Kind != pyjson.StringKind || state.Text != "finished" {
 				continue
 			}
-			item, err = finished(db, tx, ticket, id, session, name, row, lines, dry)
+			item, err = finished(ticket, id, session, name, row, lines, dry, events)
 		} else if !alreadyTrue(session, "seen_live") {
-			item, err = missing(db, tx, id, session, name, lines, dry)
+			item, err = missing(id, session, name, lines, dry, events)
 		} else {
-			item, err = vanished(db, tx, id, session, name, lines, dry)
+			item, err = vanished(id, session, name, lines, dry, events)
 		}
 		if err != nil {
 			return nil, false, err
@@ -175,8 +207,8 @@ func rowOf(session *pyjson.Object, byAddress map[string]pyjson.Value,
 }
 
 // finished entspricht sessions._finished.
-func finished(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, session *pyjson.Object,
-	name string, row pyjson.Value, lines *[]string, dry bool) (*Item, error) {
+func finished(ticket *pyjson.Object, id string, session *pyjson.Object,
+	name string, row pyjson.Value, lines *[]string, dry bool, events *[]Event) (*Item, error) {
 	address := row.Obj.GetOr("address")
 	terminal := ""
 	if address.Kind == pyjson.StringKind {
@@ -228,9 +260,8 @@ func finished(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, sess
 		return &Item{Session: session, Summary: summary}, nil
 	}
 	text := Clip(tail)
-	if err := db.AppendEvent(tx, "session_ended", id, "fab", name, text, summary); err != nil {
-		return nil, err
-	}
+	*events = append(*events, Event{Kind: "session_ended", Ticket: id, Actor: "fab",
+		Target: name, Text: text, Reason: summary})
 	at := finishedValue
 	if !at.Truthy() {
 		now, err := clock.NowMS()
@@ -250,29 +281,28 @@ func finished(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, sess
 }
 
 // missing entspricht sessions._missing.
-func missing(db *store.DB, tx *store.Tx, id string, session *pyjson.Object,
-	name string, lines *[]string, dry bool) (*Item, error) {
+func missing(id string, session *pyjson.Object,
+	name string, lines *[]string, dry bool, events *[]Event) (*Item, error) {
 	summary := "Fehlstart: Session nie sichtbar"
-	return markEnded(db, tx, id, session, name, summary, lines, dry, true)
+	return markEnded(id, session, name, summary, lines, dry, true, events)
 }
 
 // vanished entspricht sessions._vanished.
-func vanished(db *store.DB, tx *store.Tx, id string, session *pyjson.Object,
-	name string, lines *[]string, dry bool) (*Item, error) {
+func vanished(id string, session *pyjson.Object,
+	name string, lines *[]string, dry bool, events *[]Event) (*Item, error) {
 	summary := "Verschwunden ohne Abschlusszeile"
-	return markEnded(db, tx, id, session, name, summary, lines, dry, false)
+	return markEnded(id, session, name, summary, lines, dry, false, events)
 }
 
 // markEnded schreibt das session_ended-Ereignis und den Vermerk.
-func markEnded(db *store.DB, tx *store.Tx, id string, session *pyjson.Object, name, summary string,
-	lines *[]string, dry, missing bool) (*Item, error) {
+func markEnded(id string, session *pyjson.Object, name, summary string,
+	lines *[]string, dry, missing bool, events *[]Event) (*Item, error) {
 	if dry {
 		*lines = append(*lines, id+": geplant: session_ended für "+name+" – "+summary)
 		return &Item{Session: session, Summary: summary}, nil
 	}
-	if err := db.AppendEvent(tx, "session_ended", id, "fab", name, "", summary); err != nil {
-		return nil, err
-	}
+	*events = append(*events, Event{Kind: "session_ended", Ticket: id, Actor: "fab",
+		Target: name, Reason: summary})
 	now, err := clock.NowMS()
 	if err != nil {
 		return nil, err

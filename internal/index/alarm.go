@@ -434,8 +434,7 @@ func orchestratorAlarms(db *store.DB) (pyjson.Array, error) {
 	if roster == nil {
 		return nil, store.ErrDelegate
 	}
-	if len(asArray(field(roster, "teams"))) == 0 &&
-		(asArray(field(roster, "agents")) != nil || asArray(field(roster, "blueprints")) != nil) {
+	if migratesOnLoad(roster) {
 		// Legacy-Roster: agents.load migriert beim Laden und schreibt.
 		return nil, store.ErrDelegate
 	}

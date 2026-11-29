@@ -7,6 +7,15 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
+// migratesOnLoad entspricht teams.migrate: Nur ohne `teams`-Liste und mit
+// `agents`- oder `blueprints`-Liste schreibt agents.load beim Laden um.
+func migratesOnLoad(roster *pyjson.Object) bool {
+	if roster == nil || arrayType(field(roster, "teams")) {
+		return false
+	}
+	return arrayType(field(roster, "agents")) || arrayType(field(roster, "blueprints"))
+}
+
 // rosterConfigKey ist der Schlüssel des Rosters in `config`.
 const rosterConfigKey = "roster"
 
@@ -40,8 +49,9 @@ func Reviewer(db *store.DB) (string, error) {
 			break
 		}
 	} else {
-		// Legacy-Roster mit Agenten migriert die Python-CLI beim Laden.
-		if asArray(field(roster, "agents")) != nil || asArray(field(roster, "blueprints")) != nil {
+		// Legacy-Roster mit Agenten migriert die Python-CLI beim Laden. Ein
+		// `teams` als Liste (auch leer) ist bereits die neue Form.
+		if migratesOnLoad(roster) {
 			return "", store.ErrDelegate
 		}
 		reviewer = strOrEmpty(field(roster, "reviewer"))

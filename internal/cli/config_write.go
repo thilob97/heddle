@@ -4,9 +4,7 @@
 package cli
 
 import (
-	"os"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/thilob97/heddle/internal/roster"
 )
@@ -85,7 +83,7 @@ func parseRepos(args []string, s spec) (parsed, []string, error) {
 			out.switches[name] = true
 		case isValue(name) && hasValue:
 			out.values[name] = value
-		case isValue(name) && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-"):
+		case isValue(name) && i+1 < len(args):
 			out.values[name] = args[i+1]
 			i++
 		default:
@@ -105,19 +103,6 @@ func containsName(items []string, wanted string) bool {
 		}
 	}
 	return false
-}
-
-// readTextFile liest eine UTF-8-Datei für --text-file/--brief-file. Fehler
-// und ungültiges UTF-8 übernimmt die Python-CLI, damit ihre Meldung bleibt.
-func readTextFile(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", errDelegate
-	}
-	if !utf8.Valid(data) {
-		return "", errDelegate
-	}
-	return string(data), nil
 }
 
 // teamMemberNames entspricht der Mitgliederausgabe von `team add`.

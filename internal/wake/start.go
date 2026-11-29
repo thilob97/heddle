@@ -68,7 +68,22 @@ func startVisible(db *store.DB, tx *store.Tx, name, cwd string, argv []string,
 	prompt *string, labels [][2]string, tabName string) (pyjson.Value, string, error) {
 	warning := ""
 	var place *hc.Placement
-	if placement, err := hc.PlacementFor(db, tx); err != nil {
+	placement := func() (hc.Placement, error) {
+		if tx != nil {
+			return hc.PlacementFor(db, tx)
+		}
+		var found hc.Placement
+		err := db.Locked(func(inner *store.Tx) error {
+			value, err := hc.PlacementFor(db, inner)
+			if err != nil {
+				return err
+			}
+			found = value
+			return nil
+		})
+		return found, err
+	}
+	if placement, err := placement(); err != nil {
 		warning = "Herdr-Seitenleiste: " + err.Error()
 	} else {
 		place = &placement

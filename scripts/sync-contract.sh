@@ -16,3 +16,8 @@ sqlite3 "$FAB_HOME/fabric.db" .schema > "$root/docs/contract/schema.sql"
 # neben dem Code (TestCatalogMatchesContract prüft die Gleichheit).
 cp "$root/docs/contract/commands.json" "$root/internal/contract/commands.json"
 echo "docs/contract aktualisiert ($(python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1]))))' "$root/docs/contract/commands.json") Befehle)"
+# argparse-Baum (prog, Beschreibung, Aktionen, Unterbefehle) für die native
+# Hilfe und die Fehlermeldungen.
+python3 "$root/scripts/export-argparse.py" "$root/docs/contract/parser.json"
+cp "$root/docs/contract/parser.json" "$root/internal/contract/parser.json"
+echo "docs/contract/parser.json aktualisiert"

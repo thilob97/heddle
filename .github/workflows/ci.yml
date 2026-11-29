@@ -12,3 +12,12 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./cmd/heddle
+  acceptance:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Abnahmesuite gegen bin/heddle
+        run: ./scripts/acceptance.sh

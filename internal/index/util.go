@@ -18,6 +18,16 @@ func asObject(value any) *pyjson.Object {
 }
 
 // asArray liefert den Wert nur, wenn er eine JSON-Liste ist.
+// arrayType meldet, ob der Wert eine JSON-Liste ist – auch eine leere.
+// `asArray` allein unterscheidet [] nicht von nil, Python aber schon.
+func arrayType(value any) bool {
+	switch value.(type) {
+	case pyjson.Array, []any:
+		return true
+	}
+	return false
+}
+
 func asArray(value any) []any {
 	switch typed := value.(type) {
 	case pyjson.Array:

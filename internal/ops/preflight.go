@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thilob97/heddle/internal/bootstrap"
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/config"
 	"github.com/thilob97/heddle/internal/store"
@@ -29,19 +30,37 @@ func Preflight(args []string) bool {
 	if len(args) == 0 {
 		return false
 	}
-	db, err := store.Open()
-	if err != nil {
-		// Keine bedienbare Ablage: der Befehl gibt ohnehin an die Python-CLI
-		// weiter, die sie anlegt und die Nebenwirkungen selbst erledigt.
+	// Wie fablib.cli.main: `_ensure_tick_agent` berührt die Ablage nicht,
+	// wenn der Autostart aus ist; `_publish_tick_alarm` entfällt bei
+	// `migrate` und `--dry-run`. Erst wenn wirklich etwas zu tun ist, wird
+	// die Ablage angelegt (und damit auch migriert).
+	ensure := !skipEnsure(args) && AutostartEnabled()
+	publish := !skipPublish(args)
+	if !ensure && !publish {
 		return false
 	}
+	db, err := store.Open()
+	if err != nil {
+		// Wie fablib.cli.main: eine fehlende Ablage zuerst anlegen/migrieren,
+		// dann die Nebenwirkungen ausführen. Ohne diesen Schritt bliebe der
+		// launchd-Auftrag beim ersten Aufruf in einem frischen FAB_HOME aus.
+		if ensureErr := bootstrap.Ensure(); ensureErr != nil {
+			// Nicht bedienbar: der Befehl scheitert gleich selbst, bevor
+			// Nebenwirkungen entstehen.
+			return false
+		}
+		db, err = store.Open()
+		if err != nil {
+			return false
+		}
+	}
 	defer db.Close()
-	if !skipEnsure(args) {
+	if ensure {
 		if _, err := EnsureInstalled(db); errors.Is(err, store.ErrDelegate) {
 			return true
 		}
 	}
-	if !skipPublish(args) {
+	if publish {
 		if err := publishTickAlarm(db); errors.Is(err, store.ErrDelegate) {
 			return true
 		}

@@ -364,6 +364,9 @@ func CheckContextLimitText(raw string) (int, error) {
 func ParseArgv(raw, what string) ([]string, error) {
 	value, err := pyjson.Decode([]byte(raw))
 	if err != nil {
+		if message := pyjson.SyntaxErrorMessage([]byte(raw), err); message != "" {
+			return nil, failf("%s ist kein gültiges JSON: %s", what, message)
+		}
 		return nil, store.ErrDelegate
 	}
 	if !value.IsList() || len(value.Items) == 0 {
@@ -391,6 +394,9 @@ func ParseArgv(raw, what string) ([]string, error) {
 func ParseMembers(raw, what string) ([]Value, error) {
 	value, err := pyjson.Decode([]byte(raw))
 	if err != nil {
+		if message := pyjson.SyntaxErrorMessage([]byte(raw), err); message != "" {
+			return nil, failf("%s ist kein gültiges JSON: %s", what, message)
+		}
 		return nil, store.ErrDelegate
 	}
 	if !value.IsList() {

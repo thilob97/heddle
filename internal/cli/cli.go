@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
+	"github.com/thilob97/heddle/internal/argparse"
 	"github.com/thilob97/heddle/internal/bootstrap"
 	"github.com/thilob97/heddle/internal/fallback"
 	"github.com/thilob97/heddle/internal/ops"
@@ -72,6 +74,12 @@ func Run(args []string, env Env) int {
 		return 0
 	}
 	args = normalizeArgv(args)
+	// Hilfe und Bedienfehler entscheidet argparse: Wortlaut, Umbruch und
+	// Exit-Code (0 bzw. 2) sind die der Python-CLI. Erst danach läuft der
+	// native Befehl; gültige Aufrufe bleiben unverändert.
+	if _, decision := argparse.Parse(args); decision != nil {
+		return decision.WriteTo(env.Stdout, env.Stderr, argparse.ColumnsFor(env.Stdout))
+	}
 	if len(args) > 0 {
 		if command, ok := commands[args[0]]; ok {
 			// Wie `fab main()`: Wächter anlegen und den Wächter-Alarm
@@ -110,19 +118,51 @@ func Run(args []string, env Env) int {
 // DefaultEnv nutzt die Standardausgaben des Prozesses.
 func DefaultEnv() Env { return Env{Stdout: os.Stdout, Stderr: os.Stderr} }
 
-// normalizeArgv entspricht dem `decide`-Teil von cli._normalize_argv:
-// `decide T-1 …` ist die Kurzform für `decide propose T-1 …`. Die
-// Weitergabe an die Python-CLI behält die ursprüngliche Form nicht; das ist
-// gleichwertig, weil Python dieselbe Umschreibung vornimmt.
+// normalizeArgv entspricht cli._normalize_argv: `decide T-1 …` ist die
+// Kurzform für `decide propose T-1 …`; bei `wake` rücken Optionen vor die
+// Positionals, damit argparse einen Text mit führendem `-` hinter `--`
+// weiterhin dem optionalen TEXT zuordnet.
 func normalizeArgv(args []string) []string {
-	if len(args) == 0 || args[0] != "decide" {
+	if len(args) == 0 {
 		return args
 	}
-	if len(args) > 1 {
-		switch args[1] {
-		case "propose", "confirm", "reject", "list", "-h", "--help":
-			return args
+	if args[0] == "decide" {
+		if len(args) > 1 {
+			switch args[1] {
+			case "propose", "confirm", "reject", "list", "-h", "--help":
+				return args
+			}
+		}
+		return append([]string{"decide", "propose"}, args[1:]...)
+	}
+	if args[0] != "wake" {
+		return args
+	}
+	body := append([]string(nil), args[1:]...)
+	var tail []string
+	for index, token := range body {
+		if token == "--" {
+			body, tail = body[:index], body[index:]
+			break
 		}
 	}
-	return append([]string{"decide", "propose"}, args[1:]...)
+	var positionals, options []string
+	for index := 0; index < len(body); {
+		token := body[index]
+		switch {
+		case token == "--from":
+			end := min(index+2, len(body))
+			options = append(options, body[index:end]...)
+			index += 2
+		case strings.HasPrefix(token, "--from=") || token == "-h" || token == "--help" || token == "--retry":
+			options = append(options, token)
+			index++
+		default:
+			positionals = append(positionals, token)
+			index++
+		}
+	}
+	normalized := append([]string{"wake"}, options...)
+	normalized = append(normalized, positionals...)
+	return append(normalized, tail...)
 }

@@ -1,7 +1,7 @@
 # Umzug von `fab` (Python) nach `heddle` (Go)
 
-Regel: Ein Befehl gilt als übernommen, wenn `make conformance` für die ganze
-Suite grün ist und die Ausgabe gegen die echte Ablage byte-gleich zu `fab`
+Regel: Ein Befehl gilt als übernommen, wenn `make conformance` (bis zur
+Umbenennung) und `make acceptance` für die ganze Suite grün sind und die Ausgabe gegen die echte Ablage byte-gleich zu `fab`
 ist. Bis dahin gibt heddle ihn – oder nur die noch fehlenden Optionen – an die
 Python-CLI weiter.
 
@@ -65,9 +65,8 @@ Lesemodelle neu und legt wie Python das tägliche Backup an.
   wie Python); `repo test` bleibt bei der Python-CLI, braucht `pipeline.run`
   aus Phase 4
 
-Bewusst weitergegeben: JSON-Syntaxfehler in `--argv-json`/`--members-json`
-(Pythons `JSONDecodeError`-Text), fehlende Pflichtoptionen (argparse-Wortlaut),
-unlesbare `--brief-file`, kaputtes Roster-JSON.
+Inzwischen ebenfalls nativ: argparse-Wortlaut, unlesbare `--brief-file`,
+`JSONDecodeError`-Text für `--argv-json`/`--members-json`.
 
 ## Phase 3 – Ticket-Lebenszyklus
 
@@ -118,14 +117,20 @@ Phase 4 ist vollständig: Jeder Befehl des Vertrags läuft nativ.
 Technische Schuld: Git-Helfer doppelt in `internal/cli` und `internal/gitflow`
 (→ ein `gitx`-Paket zusammen mit `internal/reports`).
 
-Weiter an die Python-CLI gehen nur noch argparse-Formen (`-h`, abgekürzte
-oder fehlende Optionen, unbekannte Argumente) und wenige Fehlertexte, deren
-Wortlaut aus Python-Bibliotheken stammt (JSON-Syntaxfehler in Eingaben).
+Weiter an die Python-CLI gehen nur noch `version` und seltene Sonderfälle
+(einzelne JSON-Syntaxfehlerklassen, kaputtes Roster-JSON in der Datenbank,
+einige `nargs="+"`-Formen mit abgekürzten Optionen).
 
 ## Phase 5 – Ablösung
 
-- argparse-Hilfe und -Fehlermeldungen in Go nachbilden; JSON-Syntaxfehler im
-  Python-Wortlaut; danach Weitergabe (`internal/fallback`) entfernen.
+- [x] argparse nativ (`internal/argparse`: Python-3.11-Parser, Hilfe,
+  `textwrap`, Terminalbreite; Vertrag `docs/contract/parser.json`). 116 Hilfen
+  × 3 Breiten und 39 Fehlerfälle gleich zur Python-CLI.
+- [x] Eigene Abnahmesuite `tests/acceptance/` (`make acceptance`): die
+  CLI-Tests der Python-Suite, immer gegen `bin/heddle`, ohne Weitergabe;
+  `fablib` nur noch als eingefrorenes Orakel zum Seeden. Reine
+  Python-In-Process-Tests sind entfallen (siehe `tests/acceptance/README.md`).
+- [ ] Weitergabe (`internal/fallback`) entfernen; `version` nativ.
 - [x] Stufe 1: heddle ist sein eigenes Programm. launchd-Plist,
   `autopilot start` und Workflow-`fab`-Aktionen zeigen auf das laufende
   heddle (`internal/selfpath`); Wächter-Autostart wie in Python nur außerhalb
@@ -133,7 +138,7 @@ Wortlaut aus Python-Bibliotheken stammt (JSON-Syntaxfehler in Eingaben).
   nach `~/.local/bin/heddle`; `~/.local/bin/fab` zeigt darauf.
 - [ ] Noch über PATH `fab`: Autopilot-Schleife (`fab …`), Vorschau-Seeding
   (`fab new`) → mit der Umbenennung auf `heddle`.
-- Mods rufen `heddle` statt `${appHome()}/fabric/fab`.
+- [x] Mods rufen `${home()}/.local/bin/heddle`.
 - Umgebungsvariablen `FAB_*` → `HEDDLE_*`, Datenordner nach
   `~/.local/share/heddle` (mit Umzug).
 - Python-CLI aus `herdr-config` entfernen.

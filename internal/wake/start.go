@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
@@ -331,7 +332,7 @@ func isClaude(argv []string) bool {
 
 // claudePath entspricht claude.config_path.
 func claudePath() string {
-	raw := os.Getenv("HEDDLE_CLAUDE_JSON")
+	raw := envconfig.Get("HEDDLE_CLAUDE_JSON")
 	if raw == "" {
 		raw = "~/.claude.json"
 	}

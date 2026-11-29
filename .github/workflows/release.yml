@@ -21,6 +21,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # dist/ enthält tar.gz, deb, rpm und checksums.txt.
           gh release create "${GITHUB_REF_NAME}" dist/* \
             --title "${GITHUB_REF_NAME}" --generate-notes
   install:
@@ -41,3 +42,37 @@ jobs:
           sh ./install.sh --version "${GITHUB_REF_NAME}" \
             --dir "$HOME/.local/bin" --no-watcher
           "$HOME/.local/bin/heddle" --version | grep -F "${GITHUB_REF_NAME}"
+  formula:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prüfsummen aus dem Release laden
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release download "${GITHUB_REF_NAME}" --pattern checksums.txt
+          --dir "${RUNNER_TEMP}"
+      - name: Tap auschecken
+        uses: actions/checkout@v4
+        with:
+          repository: thilob97/homebrew-heddle
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          path: tap
+      - name: Formel schreiben
+        run: >
+          ./scripts/update-formula.sh --version "${GITHUB_REF_NAME}"
+          --checksums "${RUNNER_TEMP}/checksums.txt"
+          --formula tap/Formula/heddle.rb
+      - name: Formel in den Tap pushen
+        working-directory: tap
+        run: |
+          git config user.name "heddle release"
+          git config user.email "thilo.b@rth.pm"
+          git add Formula/heddle.rb
+          if git diff --cached --quiet; then
+            echo "Formel ist aktuell."
+            exit 0
+          fi
+          git commit -m "heddle ${GITHUB_REF_NAME}"
+          git push origin HEAD:main

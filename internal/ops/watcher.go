@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -115,13 +116,21 @@ func WatcherInstalled() bool {
 	return platform.installed()
 }
 
-// ProgramPath ist der Pfad des laufenden heddle: auf ihn zeigt der
-// Dauerauftrag.
-func ProgramPath() string { return selfpath.Executable() }
+// ProgramPath ist der dauerhafte Pfad des laufenden heddle: auf ihn zeigt der
+// Dauerauftrag. Bei einer Homebrew-Installation ist das der
+// versionierungsfreie `<prefix>/opt/heddle/bin/heddle`, sonst der aufgelöste
+// Pfad; ein `brew upgrade` entfernt das Cellar-Verzeichnis der alten Version.
+func ProgramPath() string { return selfpath.Stable(selfpath.Executable()) }
 
-// StandardHome entspricht tick.standard_home: der Datenort ohne HEDDLE_HOME,
-// denn der Wächter startet ohne die Shell-Umgebung.
-func StandardHome() string { return abs(expandUser(store.DefaultHome)) }
+// StandardHome entspricht tick.standard_home: der Datenort, den der Wächter
+// ohne die Shell-Umgebung liest – der Dateiwert `home`, sonst der eingebaute
+// Standard (`~/.local/share/heddle`).
+func StandardHome() string {
+	if value, ok := envconfig.Standard("HEDDLE_HOME"); ok {
+		return abs(expandUser(value))
+	}
+	return abs(expandUser(store.DefaultHome))
+}
 
 // InstalledPath ist der Ort, an den `make install` heddle legt
 // (`~/.local/bin/heddle`), mit aufgelösten Symlinks.
@@ -142,7 +151,7 @@ func InstalledPath() string {
 // Worktrees, `go run`) würden sonst einen Dauerauftrag auf sich selbst
 // einrichten. Auf Systemen ohne Wächter bleibt der Autostart aus.
 func AutostartEnabled() bool {
-	raw := strings.ToLower(strings.TrimSpace(os.Getenv(autostartEnv)))
+	raw := strings.ToLower(strings.TrimSpace(envconfig.Get(autostartEnv)))
 	if contains(offValues, raw) {
 		return false
 	}
@@ -152,7 +161,31 @@ func AutostartEnabled() bool {
 	if contains(onValues, raw) {
 		return true
 	}
-	return ProgramPath() == InstalledPath()
+	return autostartPath(ProgramPath())
+}
+
+// autostartPath meldet, ob ein Programm an einem der Orte liegt, an denen eine
+// Paket-Installation heddle ablegt: `~/.local/bin/heddle` (Installer,
+// `make install`), `<prefix>/opt/heddle/bin/heddle` (Homebrew; jedes Präfix,
+// z. B. /opt/homebrew, /usr/local, /home/linuxbrew/.linuxbrew) und
+// `/usr/bin/heddle` (deb/rpm). Entwicklungs-Builds (`bin/heddle`, Worktrees,
+// `go run`) richten so keinen Dauerauftrag auf sich selbst ein.
+func autostartPath(path string) bool {
+	if path == "" {
+		return false
+	}
+	if installed := InstalledPath(); installed != "" && path == installed {
+		return true
+	}
+	if path == "/usr/bin/heddle" {
+		return true
+	}
+	bin := filepath.Dir(path)
+	return filepath.IsAbs(path) &&
+		filepath.Base(path) == "heddle" &&
+		filepath.Base(bin) == "bin" &&
+		filepath.Base(filepath.Dir(bin)) == "heddle" &&
+		filepath.Base(filepath.Dir(filepath.Dir(bin))) == "opt"
 }
 
 // TickDisabled entspricht store.tick_disabled: Marke `meta.tick_off`.

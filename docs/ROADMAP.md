@@ -168,3 +168,14 @@ Phase 5 ist abgeschlossen.
   hinter derselben Schnittstelle wie launchd; Pause/Resume, Autostart und
   Alarm plattformneutral.
 - [x] Abnahmesuite läuft auch unter Linux (CI-Job `acceptance-linux`).
+- [x] Konfigurationsdatei `~/.config/heddle/config.toml` (`HEDDLE_CONFIG`,
+  `XDG_CONFIG_HOME`) für alle Betriebs-Variablen; `HEDDLE_*` hat Vorrang.
+  `heddle config path|show|init` (`internal/envconfig`).
+- [x] `.deb`/`.rpm` (nfpm) für amd64/arm64 in jedem Release, Programm unter
+  `/usr/bin/heddle`.
+- [x] Homebrew-Tap `thilob97/homebrew-heddle` (privat, Download über
+  `HOMEBREW_GITHUB_API_TOKEN`); der Release-Workflow schreibt die Formel per
+  Deploy-Key fort.
+- [x] Fester Programmpfad für den Wächter (Homebrew: `opt/heddle/bin/heddle`
+  statt Cellar-Version); Autostart aus `~/.local/bin`, Homebrew und
+  `/usr/bin`.

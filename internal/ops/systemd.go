@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -21,7 +22,7 @@ const (
 // `$HEDDLE_SYSTEMD_USER_DIR`, sonst `$XDG_CONFIG_HOME/systemd/user`, sonst
 // `~/.config/systemd/user`.
 func systemdUserDir() string {
-	raw := strings.TrimSpace(os.Getenv(systemdUserEnv))
+	raw := strings.TrimSpace(envconfig.Get(systemdUserEnv))
 	if raw != "" {
 		return abs(expandUser(raw))
 	}

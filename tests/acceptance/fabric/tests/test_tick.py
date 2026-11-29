@@ -2,6 +2,7 @@
 import json
 import os
 import plistlib
+import shutil
 import subprocess
 import sys
 import types
@@ -1273,6 +1274,77 @@ class TickCase(FabricCase):
         self.assertTrue(
             os.path.isfile(os.path.join(unit_dir, "heddle-tick.service"))
         )
+
+    # -- Homebrew: Binary im Cellar, Auftrag auf dem opt-Pfad
+
+    def homebrew_binary(self):
+        """Simuliert eine Homebrew-Installation: Binary im Cellar, Link in opt/."""
+        prefix = os.path.join(self.tmp, "homebrew")
+        cellar = os.path.join(prefix, "Cellar", "heddle", "0.3.0", "bin")
+        os.makedirs(cellar, exist_ok=True)
+        binary = os.path.join(cellar, "heddle")
+        shutil.copy2(program_path(), binary)
+        os.chmod(binary, 0o755)
+        opt = os.path.join(prefix, "opt", "heddle", "bin")
+        os.makedirs(opt, exist_ok=True)
+        os.symlink(binary, os.path.join(opt, "heddle"))
+        return binary, os.path.join(opt, "heddle")
+
+    def run_binary(self, binary, *args, env=None):
+        """Wie `cli`, aber mit einem bestimmten heddle (z. B. der Cellar-Kopie)."""
+        self._sync_config()
+        merged = dict(self.env)
+        merged.update(env or {})
+        result = subprocess.run(
+            [binary, *args],
+            cwd=self.tmp,
+            env=merged,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_auftrag_zeigt_bei_homebrew_auf_opt(self):
+        binary, opt = self.homebrew_binary()
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        self.run_binary(
+            binary,
+            "list",
+            "--json",
+            env={
+                "HEDDLE_TICK_AUTOSTART": "",
+                "HEDDLE_HOME": self.standard_home(),
+                "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+                "HEDDLE_TICK_NO_SYSTEMCTL": "1",
+            },
+        )
+        service = os.path.join(unit_dir, "heddle-tick.service")
+        self.assertTrue(os.path.isfile(service))
+        self.assertIn("ExecStart=" + opt + " tick", self._read(service))
+        self.assertNotIn("Cellar", self._read(service))
+
+    @unittest.skipUnless(DARWIN, "launchd nur auf macOS")
+    def test_plist_zeigt_bei_homebrew_auf_opt(self):
+        binary, opt = self.homebrew_binary()
+        agents = os.path.join(self.tmp, "LaunchAgents")
+        self.run_binary(
+            binary,
+            "list",
+            "--json",
+            env={
+                "HEDDLE_TICK_AUTOSTART": "",
+                "HEDDLE_HOME": self.standard_home(),
+                "HEDDLE_LAUNCH_AGENTS_DIR": agents,
+                "HEDDLE_TICK_NO_LAUNCHCTL": "1",
+            },
+        )
+        plist = os.path.join(agents, "dev.heddle.tick.plist")
+        self.assertTrue(os.path.isfile(plist))
+        with open(plist, "rb") as handle:
+            data = plistlib.load(handle)
+        self.assertEqual(data["ProgramArguments"], [opt, "tick"])
 
     # -- Alarm bei ausbleibendem Tick
 

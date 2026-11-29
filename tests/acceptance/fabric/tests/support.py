@@ -228,6 +228,7 @@ class FabricCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.home = os.path.join(self.tmp, "data")
         self.fake_home = os.path.join(self.tmp, "home")
+        self.config_file = os.path.join(self.tmp, "config.toml")
         self.roster_dir = os.path.join(self.tmp, "fabric")
         self.bin = os.path.join(self.tmp, "bin")
         self.tmpdir = os.path.join(self.tmp, "tmp")
@@ -271,9 +272,13 @@ class FabricCase(unittest.TestCase):
         self._write(stub, STUB_HERDR)
         os.chmod(stub, 0o755)
         self.env = dict(os.environ)
+        # Nie die echte Konfiguration lesen: eigener Pfad, kein XDG-Verzeichnis.
+        self.env.pop("XDG_CONFIG_HOME", None)
+        self.env.pop("HEDDLE_CONFIG", None)
         self.env.update(
             HOME=self.fake_home,
             HEDDLE_HOME=self.home,
+            HEDDLE_CONFIG=self.config_file,
             HEDDLE_CLAUDE_JSON=self.claude_json,
             HC_LOG=self.hc_log,
             HC_LS=self.ls_json,

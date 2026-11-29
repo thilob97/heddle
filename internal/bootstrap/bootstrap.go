@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -50,7 +51,7 @@ const LegacyRosterDir = "~/.config/herdr-app/fabric"
 // rosterDir entspricht store._legacy_roster_dir: `HEDDLE_ROSTER` oder der
 // Ordner der alten Python-CLI (`<repo>/fabric`).
 func rosterDir() string {
-	if raw := os.Getenv("HEDDLE_ROSTER"); raw != "" {
+	if raw := envconfig.Get("HEDDLE_ROSTER"); raw != "" {
 		return filepath.Dir(expandUser(raw))
 	}
 	return expandUser(LegacyRosterDir)

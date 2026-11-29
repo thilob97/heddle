@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/thilob97/heddle/internal/envconfig"
 )
 
 // SchemaVersion ist die Version (`PRAGMA user_version`), die heddle versteht.
@@ -23,7 +25,7 @@ const DefaultHome = "~/.local/share/heddle"
 // Home liefert den Datenordner. In Tests (HEDDLE_TEST_GUARD) muss HEDDLE_HOME
 // unter einem Temp-Ordner liegen: dort laufen nie die echten Daten.
 func Home() (string, error) {
-	raw := os.Getenv("HEDDLE_HOME")
+	raw := envconfig.Get("HEDDLE_HOME")
 	if os.Getenv("HEDDLE_TEST_GUARD") != "" {
 		if raw == "" {
 			return "", errors.New("Test ohne HEDDLE_HOME: Fabric-Tests brauchen ein temporäres HEDDLE_HOME unter dem Temp-Ordner")

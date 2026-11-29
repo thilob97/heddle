@@ -1,0 +1,32 @@
+# Beschreibung der Linux-Pakete für nfpm (deb und rpm). `make dist` kopiert
+# diese Datei neben die gebaute Binary und ruft nfpm je Architektur auf;
+# `contents` und `scripts` löst nfpm relativ zum Arbeitsverzeichnis auf.
+# Version und Architektur kommen aus der Umgebung.
+name: heddle
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${NFPM_VERSION}
+release: "1"
+section: utils
+priority: optional
+maintainer: Thilo <thilo.b@rth.pm>
+vendor: thilob97
+homepage: https://github.com/thilob97/heddle
+license: Proprietary
+description: |
+  Ticket-System für agentische Arbeit.
+  .
+  heddle verteilt Tickets an Agenten, prüft Ergebnisse und meldet
+  Stillstand. Alle Daten liegen in einer SQLite-Datenbank unter
+  ~/.local/share/heddle (bzw. HEDDLE_HOME).
+  .
+  Das Paket legt nur /usr/bin/heddle ab. Den Wächter (launchd bzw.
+  systemd-User-Timer) richtet jede Benutzerin selbst ein:
+    heddle tick --install
+contents:
+  - src: ./heddle
+    dst: /usr/bin/heddle
+    file_info:
+      mode: 0755
+scripts:
+  postinstall: ./postinstall.sh

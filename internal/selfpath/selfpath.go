@@ -24,3 +24,28 @@ func Executable() string {
 	}
 	return path
 }
+
+// Stable liefert den dauerhaften Pfad eines installierten Programms. Homebrew
+// legt jede Version unter `<prefix>/Cellar/heddle/<version>/bin/heddle` ab und
+// verlinkt sie als `<prefix>/opt/heddle/bin/heddle`; `brew upgrade` entfernt
+// das Cellar-Verzeichnis der alten Version. Ein Dauerauftrag auf den
+// Cellar-Pfad liefe danach ins Leere, deshalb zeigt er auf den
+// versionierungsfreien `opt`-Pfad. Jeder andere Pfad bleibt unverändert.
+func Stable(path string) string {
+	clean := filepath.Clean(path)
+	if !filepath.IsAbs(clean) || filepath.Base(clean) != "heddle" {
+		return clean
+	}
+	// <prefix>/Cellar/heddle/<version>/bin/heddle
+	bin := filepath.Dir(clean)
+	version := filepath.Dir(bin)
+	formula := filepath.Dir(version)
+	cellar := filepath.Dir(formula)
+	prefix := filepath.Dir(cellar)
+	if filepath.Base(bin) != "bin" ||
+		filepath.Base(formula) != "heddle" ||
+		filepath.Base(cellar) != "Cellar" {
+		return clean
+	}
+	return filepath.Join(prefix, "opt", "heddle", "bin", "heddle")
+}

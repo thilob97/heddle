@@ -27,16 +27,18 @@ install:
 	mv -f "$$tmp" "$(PREFIX)/bin/heddle"
 	@echo "installiert: $(PREFIX)/bin/heddle ($(VERSION))"
 
-# Baut die Release-Artefakte (darwin/linux × amd64/arm64) nach dist/ und
-# schreibt dist/checksums.txt. Verlangt einen exakt getaggten, sauberen Stand;
-# FORCE=1 erzwingt, DIST_VERSION=<tag> setzt die Version (nur mit FORCE=1).
+# Baut die Release-Artefakte (darwin/linux × amd64/arm64 als tar.gz, dazu
+# deb/rpm für Linux) nach dist/ und schreibt dist/checksums.txt. Verlangt
+# einen exakt getaggten, sauberen Stand; FORCE=1 erzwingt, DIST_VERSION=<tag>
+# setzt die Version (nur mit FORCE=1).
 dist:
 	@DIST_VERSION="$(DIST_VERSION)" FORCE="$(FORCE)" ./scripts/dist.sh
 
 test:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && false)
 	go vet ./...
-	go test ./...
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	HEDDLE_CONFIG="$$tmp/config.toml" XDG_CONFIG_HOME="$$tmp/xdg" go test ./...
 
 acceptance:
 	./scripts/acceptance.sh

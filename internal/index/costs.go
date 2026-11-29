@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -353,7 +354,7 @@ func contains(values []string, want string) bool {
 }
 
 func rootFromEnv(name, fallback string) string {
-	raw := strings.TrimSpace(os.Getenv(name))
+	raw := strings.TrimSpace(envconfig.Get(name))
 	if raw == "" {
 		raw = fallback
 	}

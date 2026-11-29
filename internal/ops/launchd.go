@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -23,7 +24,7 @@ const launchAgentsEnv = "HEDDLE_LAUNCH_AGENTS_DIR"
 
 // LaunchAgentsDir entspricht tick.launch_agents_dir.
 func LaunchAgentsDir() string {
-	raw := strings.TrimSpace(os.Getenv(launchAgentsEnv))
+	raw := strings.TrimSpace(envconfig.Get(launchAgentsEnv))
 	if raw == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {

@@ -1,7 +1,13 @@
 #!/bin/sh
 # Baut die Release-Artefakte nach dist/: vier Plattformen als
 # heddle_<tag>_<os>_<arch>.tar.gz (nur die Datei heddle im Archivwurzel-
-# verzeichnis) plus checksums.txt im Format von sha256sum.
+# verzeichnis), dazu für Linux amd64/arm64 je ein deb und rpm als
+# heddle_<tag-ohne-v>_<arch>.deb|.rpm sowie checksums.txt im Format von
+# sha256sum über alle Artefakte.
+#
+# Die Pakete beschreibt packaging/nfpm.yaml; nfpm (goreleaser/nfpm) wird
+# gepinnt aus dem Modul-Cache gebaut. NFPM=<pfad> nutzt ein vorhandenes
+# Binärprogramm, etwa für einen Lauf ohne Netz.
 #
 # Verlangt einen exakt getaggten und sauberen Stand. FORCE=1 lockert beides;
 # DIST_VERSION=<tag> setzt die Version ausdrücklich (nur mit FORCE=1).
@@ -50,8 +56,18 @@ stamp=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M.%S 2>/dev/
 
 ldflags="-X $pkg.buildVersion=$version -X $pkg.buildDate=$date -X $pkg.buildCommit=$commit"
 
+# Paketversion ohne führendes `v`; `-` wird zu `~`, damit Vorabversionen in
+# deb und rpm vor der Freigabe sortieren.
+pkgver=${version#v}
+pkgversion=$(printf '%s' "$pkgver" | tr '-' '~')
+nfpm=${NFPM:-}
+nfpm_version=v2.46.0
+
 rm -rf dist
 mkdir -p dist
+
+pkgstage=$(mktemp -d "${TMPDIR:-/tmp}/heddle-pkg.XXXXXX")
+trap 'rm -rf "$pkgstage"' EXIT HUP INT TERM
 
 for target in $targets; do
 	os=${target%/*}
@@ -78,13 +94,42 @@ for target in $targets; do
 	fi
 	# gzip -n lässt Zeitstempel und Dateinamen aus dem gzip-Header weg.
 	gzip -n -c "$stage/archive.tar" >"dist/$asset"
+	if [ "$os" = linux ]; then
+		mkdir -p "$pkgstage/$arch"
+		cp "$binary" "$pkgstage/$arch/heddle"
+	fi
 	rm -rf "$stage"
 	echo "dist/$asset"
 done
 
+if [ -z "$nfpm" ]; then
+	GOBIN=$pkgstage go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$nfpm_version"
+	nfpm=$pkgstage/nfpm
+else
+	# nfpm läuft im Arbeitsverzeichnis der Pakete; ein relativer Pfad bräche.
+	nfpm=$(CDPATH='' cd -- "$(dirname -- "$nfpm")" && pwd)/$(basename -- "$nfpm")
+fi
+
+for arch in amd64 arm64; do
+	work=$pkgstage/$arch
+	cp packaging/nfpm.yaml packaging/postinstall.sh "$work/"
+	for packager in deb rpm; do
+		asset=heddle_${pkgver}_${arch}.${packager}
+		# nfpm löst `contents`/`scripts` relativ zum Arbeitsverzeichnis auf.
+		(
+			cd "$work"
+			NFPM_ARCH=$arch NFPM_VERSION=$pkgversion SOURCE_DATE_EPOCH=$epoch \
+				"$nfpm" package --config nfpm.yaml --packager "$packager" \
+				--target "$root/dist/$asset"
+		)
+		echo "dist/$asset"
+	done
+done
+
 (
 	cd dist
-	for asset in heddle_*.tar.gz; do
+	for asset in heddle_*.tar.gz heddle_*.deb heddle_*.rpm; do
+		[ -f "$asset" ] || continue
 		if command -v sha256sum >/dev/null 2>&1; then
 			sha256sum "$asset"
 		else

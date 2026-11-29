@@ -11,6 +11,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/argparse"
 	"github.com/thilob97/heddle/internal/bootstrap"
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/ops"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -88,6 +89,14 @@ func Run(args []string, env Env) int {
 	if !ok {
 		fmt.Fprintf(env.Stderr, "Fehler: unbekannter Befehl: %s\n", args[0])
 		return 2
+	}
+	// Eine kaputte Konfigurationsdatei bricht jeden Befehl ab, bevor er
+	// schreibt. `config path` und die Hilfe brauchen die Datei nicht.
+	if !(args[0] == "config" && len(args) > 1 && args[1] == "path") {
+		if err := envconfig.Load(); err != nil {
+			fmt.Fprintf(env.Stderr, "Fehler: %v\n", err)
+			return 1
+		}
 	}
 	// Wie `heddle main()`: Wächter anlegen und den Wächter-Alarm
 	// veröffentlichen, bevor der Befehl läuft.

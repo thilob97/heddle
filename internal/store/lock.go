@@ -16,6 +16,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/thilob97/heddle/internal/envconfig"
 )
 
 // LockTimeoutDefault ist das Zeitlimit aus store.LOCK_TIMEOUT_DEFAULT.
@@ -29,7 +31,7 @@ func (e *LockError) Error() string { return e.Msg }
 // lockTimeout entspricht store._lock_timeout: Sekunden aus HEDDLE_LOCK_TIMEOUT,
 // sonst der Standard; negative und unlesbare Werte fallen zurück.
 func lockTimeout() time.Duration {
-	raw := os.Getenv("HEDDLE_LOCK_TIMEOUT")
+	raw := envconfig.Get("HEDDLE_LOCK_TIMEOUT")
 	if strings.TrimSpace(raw) == "" {
 		return time.Duration(LockTimeoutDefault * float64(time.Second))
 	}

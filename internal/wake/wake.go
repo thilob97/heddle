@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pyjson"
@@ -589,8 +589,8 @@ func hasText(tx *store.Tx, ticket, text string) (bool, error) {
 
 // retryDelay entspricht wake.retry_delay.
 func retryDelay() float64 {
-	raw, ok := os.LookupEnv("HEDDLE_WAKE_RETRY_DELAY")
-	if !ok {
+	raw := envconfig.Get("HEDDLE_WAKE_RETRY_DELAY")
+	if raw == "" {
 		return retryDelayDefault
 	}
 	value, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)

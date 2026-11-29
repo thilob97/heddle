@@ -28,6 +28,11 @@ Version, Build-Datum und Commit aus den Build-Angaben.
 
 ### Installation
 
+Es gibt drei Wege: Installer, Homebrew und deb/rpm-Pakete. Betreibe immer nur
+einen davon – sonst greifen PATH und Wächter auf verschiedene Stände zu.
+
+#### Installer (macOS und Linux)
+
 Der Installer richtet heddle unter macOS und Linux (amd64 und arm64) ohne Go
 ein: er lädt das passende Release-Archiv, prüft die SHA-256-Summe und legt die
 Datei atomar nach `~/.local/bin/heddle`. Danach richtet er den Wächter ein
@@ -56,20 +61,73 @@ sh install.sh --dir ~/bin --no-watcher
 sh install.sh --from-dir dist # offline aus einem gebauten make dist
 ```
 
+#### Homebrew (macOS und Linux)
+
+Der Tap und die Release-Assets sind privat; Homebrew braucht ein Token mit
+Lesezugriff. Einmalig:
+
+```sh
+gh auth login                      # falls noch nicht geschehen
+gh auth setup-git                  # git-Zugang für den Tap-Klon
+export HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)
+brew tap thilob97/heddle
+brew trust thilob97/heddle         # Homebrew 7: fremden Tap einmal freigeben
+brew install heddle
+```
+
+Das Token muss in jeder Shell gesetzt sein, in der `brew install`,
+`brew upgrade` oder `brew fetch` läuft: die Formel lädt die Assets über die
+GitHub-API. Sie installiert nach `<prefix>/bin/heddle` (arm64 und intel) und
+zeigt im Wächter auf `<prefix>/opt/heddle/bin/heddle`, damit ein Upgrade nicht
+ins Leere läuft.
+
+#### deb und rpm (Linux)
+
+Die Pakete für amd64 und arm64 liegen am Release; der Tag bestimmt den
+Dateinamen (ohne führendes `v`):
+
+```sh
+tag=v0.4.0                                  # Tag des Releases
+gh release download "$tag" --repo thilob97/heddle \
+  --pattern "heddle_${tag#v}_amd64.deb" --dir /tmp
+sudo dpkg -i "/tmp/heddle_${tag#v}_amd64.deb"          # Debian/Ubuntu
+# oder: sudo rpm -i --nosignature "/tmp/heddle_${tag#v}_amd64.rpm"
+
+heddle tick --install                      # Wächter als Benutzerin einrichten
+```
+
+Die Pakete installieren nur `/usr/bin/heddle`; den Wächter richtet jede
+Benutzerin selbst ein (der Hinweis erscheint bei der Installation). Sie sind
+nicht GPG-signiert: Fedoras rpm verlangt deshalb `--nosignature` (dnf:
+`--nogpgcheck`), Debian/Ubuntu installieren ohne Signaturprüfung des Pakets.
+
 ### Update
 
-Derselbe Befehl: der Installer ersetzt die Datei atomar und richtet den
-Wächter neu ein.
+- Installer: derselbe Befehl. Er ersetzt die Datei atomar und richtet den
+  Wächter neu ein.
+- Homebrew: `brew upgrade heddle`. Der Wächter zeigt auf
+  `<prefix>/opt/heddle/bin/heddle` und läuft nach dem Upgrade weiter.
+- deb/rpm: das neue Paket mit `sudo dpkg -i …` bzw.
+  `sudo rpm -U --nosignature …` einspielen; der Wächter bleibt eingerichtet.
 
 ### Deinstallation
 
+Zuerst den Wächter entfernen (der Installer erledigt das selbst):
+
 ```sh
-sh install.sh --uninstall
+heddle tick --uninstall
 ```
 
-entfernt den Wächter (über `heddle tick --uninstall`) und
-`~/.local/bin/heddle`. Die Daten bleiben erhalten unter
-`~/.local/share/heddle` (bzw. `$HEDDLE_HOME`).
+Danach je nach Weg:
+
+```sh
+sh install.sh --uninstall      # Installer: entfernt ~/.local/bin/heddle
+brew uninstall heddle          # Homebrew
+sudo dpkg -r heddle            # deb; rpm: sudo rpm -e heddle
+```
+
+Die Daten bleiben in allen Fällen erhalten unter `~/.local/share/heddle`
+(bzw. `$HEDDLE_HOME`).
 
 ### Datenordner
 
@@ -96,23 +154,57 @@ Minute nach dem Anmelden und danach jede Minute. Fehlt `systemctl` oder die
 User-Session, bleiben die Unit-Dateien liegen und heddle nennt den Fehler als
 Hinweis.
 
-Fehlt der Auftrag, legt ihn jeder Aufruf des installierten heddle
-(`~/.local/bin/heddle`) selbst an; Entwicklungs-Builds tun das nicht.
+Fehlt der Auftrag, legt ihn jeder Aufruf eines installierten heddle selbst an
+(`~/.local/bin/heddle`, Homebrew `<prefix>/opt/heddle/bin/heddle` oder
+`/usr/bin/heddle` aus deb/rpm); Entwicklungs-Builds tun das nicht. Der Auftrag
+zeigt auf den dauerhaften Programmpfad: bei Homebrew auf
+`<prefix>/opt/heddle/bin/heddle`, nicht auf die Version unter `Cellar`, damit
+ein `brew upgrade` ihn nicht ins Leere laufen lässt.
 `HEDDLE_TICK_AUTOSTART=0|1` erzwingt aus bzw. an,
 `HEDDLE_TICK_NO_LAUNCHCTL=1` bzw. `HEDDLE_TICK_NO_SYSTEMCTL=1` verhindert die
 jeweiligen Aufrufe (Tests).
 
-### Umgebungsvariablen
+### Konfiguration
 
-Alle Variablen heißen `HEDDLE_*`; alte `FAB_*` werden nicht mehr gelesen.
-Wichtig: `HEDDLE_HOME`, `HEDDLE_LOCK_TIMEOUT`, `HEDDLE_NOW`,
-`HEDDLE_TICK_AUTOSTART`, `HEDDLE_TICK_NO_LAUNCHCTL`,
-`HEDDLE_TICK_NO_SYSTEMCTL`, `HEDDLE_LAUNCH_AGENTS_DIR`, `HEDDLE_SYSTEMD_USER_DIR`, `HEDDLE_ROSTER`, `HEDDLE_PREVIEW_ROOT`,
-`HEDDLE_PREVIEW_ID`, `HEDDLE_VERIFY_STALL`, `HEDDLE_VERIFY_WAIT`,
-`HEDDLE_WAKE_RETRY_DELAY`, `HEDDLE_CLAUDE_JSON`, `HEDDLE_CLAUDE_PROJECTS`,
-`HEDDLE_OMP_SESSIONS`; für Tests zusätzlich `HEDDLE_TEST_GUARD`,
-`HEDDLE_TEST_ROOT`, `HEDDLE_TEST_JOBS`, `HEDDLE_TEST_STARTED`,
-`HEDDLE_TEST_RELEASE`.
+Alles, was früher nur über Umgebungsvariablen ging, steht in
+`~/.config/heddle/config.toml` (bzw. `$XDG_CONFIG_HOME/heddle/config.toml`;
+`$HEDDLE_CONFIG` nennt die Datei direkt). Jeder Schlüssel ist der
+kleingeschriebene Variablenname ohne `HEDDLE_`. Eine gesetzte, nichtleere
+Umgebungsvariable schlägt die Datei, die Datei schlägt den eingebauten
+Standard. Pfade dürfen mit `~` beginnen. Unbekannte Schlüssel, falsche Typen
+und kaputtes TOML brechen jeden Befehl mit `Fehler: <pfad>: <grund>` ab;
+`heddle config path`, `--help` und `--version` funktionieren weiterhin.
+
+| Schlüssel | Umgebungsvariable | Standard |
+|---|---|---|
+| `home` | `HEDDLE_HOME` | `~/.local/share/heddle` |
+| `lock_timeout` | `HEDDLE_LOCK_TIMEOUT` | `30` (Sekunden) |
+| `tick_autostart` | `HEDDLE_TICK_AUTOSTART` | `auto` (`on`/`off` oder `true`/`false`) |
+| `launch_agents_dir` | `HEDDLE_LAUNCH_AGENTS_DIR` | `~/Library/LaunchAgents` |
+| `systemd_user_dir` | `HEDDLE_SYSTEMD_USER_DIR` | `${XDG_CONFIG_HOME:-~/.config}/systemd/user` |
+| `claude_json` | `HEDDLE_CLAUDE_JSON` | `~/.claude.json` |
+| `claude_projects` | `HEDDLE_CLAUDE_PROJECTS` | `~/.claude/projects` |
+| `omp_sessions` | `HEDDLE_OMP_SESSIONS` | `~/.omp/agent/sessions` |
+| `preview_root` | `HEDDLE_PREVIEW_ROOT` | `/tmp/heddle-preview` |
+| `verify_wait` | `HEDDLE_VERIFY_WAIT` | `1800` (Sekunden) |
+| `verify_stall` | `HEDDLE_VERIFY_STALL` | `600` (Sekunden) |
+| `wake_retry_delay` | `HEDDLE_WAKE_RETRY_DELAY` | `5` (Sekunden) |
+
+`heddle config path` nennt die Datei, `heddle config show` zeigt jeden
+wirksamen Wert mit Quelle (`env`, `datei`, `standard`; `--json` für die
+Fenster), `heddle config init` legt eine kommentierte Vorlage an (vorhandene
+Datei nur mit `--force` überschreiben). Der Standard-Home aus der Datei gilt
+auch für den Wächter: launchd-Plist und systemd-Unit backen ihn als
+`HEDDLE_HOME` ein.
+
+Reine Testschalter bleiben Umgebungsvariablen und stehen nicht in der Datei:
+`HEDDLE_TEST_GUARD`, `HEDDLE_TEST_ROOT`, `HEDDLE_TEST_JOBS`,
+`HEDDLE_TEST_STARTED`, `HEDDLE_TEST_RELEASE`, `HEDDLE_NOW`,
+`HEDDLE_TICK_NO_LAUNCHCTL`, `HEDDLE_TICK_NO_SYSTEMCTL` und
+`HEDDLE_PREVIEW_ID`. Auch `HEDDLE_ROSTER` (Pfad der Altdatei für die einmalige
+Übernahme) bleibt eine reine Umgebungsvariable. Alte `FAB_*`-Variablen werden
+nicht mehr gelesen. Roster, Prompts, Vorlagen und Einstellungen bleiben in der
+Datenbank.
 
 ## Entwickeln
 
@@ -121,7 +213,7 @@ make build          # bin/heddle
 make test           # go vet + go test
 make acceptance     # Abnahmesuite tests/acceptance gegen bin/heddle
 make install        # sauberen, getaggten Stand nach ~/.local/bin/heddle
-make dist           # Release-Artefakte für macOS/Linux nach dist/
+make dist           # tar.gz, deb, rpm und checksums.txt nach dist/
 make contract       # docs/contract/ aus heddle selbst erzeugen
 ```
 

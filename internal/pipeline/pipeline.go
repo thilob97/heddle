@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
@@ -133,7 +134,7 @@ func scriptPath(worktree string) string { return filepath.Join(worktree, VerifyS
 
 // stallSeconds entspricht pipeline.stall_seconds.
 func stallSeconds() float64 {
-	raw := strings.TrimSpace(os.Getenv("HEDDLE_VERIFY_STALL"))
+	raw := strings.TrimSpace(envconfig.Get("HEDDLE_VERIFY_STALL"))
 	if raw == "" {
 		return StallDefault
 	}

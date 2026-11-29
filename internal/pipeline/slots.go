@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -30,7 +31,7 @@ const (
 
 // waitTimeout entspricht verifyslots.wait_timeout.
 func waitTimeout() float64 {
-	raw := strings.TrimSpace(os.Getenv("HEDDLE_VERIFY_WAIT"))
+	raw := strings.TrimSpace(envconfig.Get("HEDDLE_VERIFY_WAIT"))
 	if raw == "" {
 		return WaitTimeoutDefault
 	}

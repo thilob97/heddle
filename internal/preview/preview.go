@@ -23,6 +23,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/thilob97/heddle/internal/envconfig"
 )
 
 // Werte aus fablib/preview.py.
@@ -40,7 +42,7 @@ var copyItems = []string{"settings.json", "keys.json", "layouts", "mods", "fabri
 
 // Root entspricht preview.root.
 func Root(ticketID string) string {
-	base := os.Getenv("HEDDLE_PREVIEW_ROOT")
+	base := envconfig.Get("HEDDLE_PREVIEW_ROOT")
 	if base == "" {
 		base = filepath.Join(string(filepath.Separator), "tmp", "heddle-preview")
 	}

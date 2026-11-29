@@ -32,15 +32,14 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
       - name: Installation aus dem Release prüfen
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           export HOME
           HOME=$(mktemp -d)
-          sh ./install.sh --version "${GITHUB_REF_NAME}" \
-            --dir "$HOME/.local/bin" --no-watcher
+          curl -fsSL \
+            "https://raw.githubusercontent.com/thilob97/heddle/${GITHUB_REF_NAME}/install.sh" |
+            sh -s -- --version "${GITHUB_REF_NAME}" \
+              --dir "$HOME/.local/bin" --no-watcher
           "$HOME/.local/bin/heddle" --version | grep -F "${GITHUB_REF_NAME}"
   formula:
     needs: release
@@ -48,11 +47,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Prüfsummen aus dem Release laden
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: >
-          gh release download "${GITHUB_REF_NAME}" --pattern checksums.txt
-          --dir "${RUNNER_TEMP}"
+          curl -fsSL -o "${RUNNER_TEMP}/checksums.txt"
+          "https://github.com/thilob97/heddle/releases/download/${GITHUB_REF_NAME}/checksums.txt"
       - name: Tap auschecken
         uses: actions/checkout@v4
         with:

@@ -34,52 +34,38 @@ einen davon – sonst greifen PATH und Wächter auf verschiedene Stände zu.
 #### Installer (macOS und Linux)
 
 Der Installer richtet heddle unter macOS und Linux (amd64 und arm64) ohne Go
-ein: er lädt das passende Release-Archiv, prüft die SHA-256-Summe und legt die
-Datei atomar nach `~/.local/bin/heddle`. Danach richtet er den Wächter ein
-(macOS: launchd, Linux: systemd-User-Timer). Ohne `--version` nimmt er das
-neueste Release; eine bestimmte Version: `… | sh -s -- --version v0.3.0`.
-
-Das Repository ist privat; der Installer braucht Zugriff auf die Releases.
-Mit angemeldetem `gh` (empfohlen):
+ein: er lädt das passende Release-Archiv von GitHub, prüft die SHA-256-Summe
+und legt die Datei atomar nach `~/.local/bin/heddle`. Danach richtet er den
+Wächter ein (macOS: launchd, Linux: systemd-User-Timer). Ohne `--version`
+nimmt er das neueste Release.
 
 ```sh
-gh api repos/thilob97/heddle/contents/install.sh -H "Accept: application/vnd.github.raw+json" | sh
+curl -fsSL https://raw.githubusercontent.com/thilob97/heddle/main/install.sh | sh
 ```
 
-Mit einem Token (`GITHUB_TOKEN` oder `GH_TOKEN`, Lesezugriff auf Releases):
+Eine bestimmte Version oder weitere Optionen:
 
 ```sh
-curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.raw+json" https://api.github.com/repos/thilob97/heddle/contents/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/thilob97/heddle/main/install.sh |
+  sh -s -- --version v0.4.0
 ```
 
-Einmal heruntergeladen und geprüft lässt sich `install.sh` auch direkt starten:
+Einmal heruntergeladen, lassen sich alle Optionen direkt nutzen:
 
 ```sh
-sh install.sh                 # neuestes Release nach ~/.local/bin/heddle
-sh install.sh --version v0.3.0
 sh install.sh --dir ~/bin --no-watcher
 sh install.sh --from-dir dist # offline aus einem gebauten make dist
 ```
 
 #### Homebrew (macOS und Linux)
 
-Der Tap und die Release-Assets sind privat; Homebrew braucht ein Token mit
-Lesezugriff. Einmalig:
-
 ```sh
-gh auth login                      # falls noch nicht geschehen
-gh auth setup-git                  # git-Zugang für den Tap-Klon
-export HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)
-brew tap thilob97/heddle
-brew trust thilob97/heddle         # Homebrew 7: fremden Tap einmal freigeben
-brew install heddle
+brew install thilob97/heddle/heddle
 ```
 
-Das Token muss in jeder Shell gesetzt sein, in der `brew install`,
-`brew upgrade` oder `brew fetch` läuft: die Formel lädt die Assets über die
-GitHub-API. Sie installiert nach `<prefix>/bin/heddle` (arm64 und intel) und
-zeigt im Wächter auf `<prefix>/opt/heddle/bin/heddle`, damit ein Upgrade nicht
-ins Leere läuft.
+Die Formel installiert nach `<prefix>/bin/heddle` (arm64 und intel) und zeigt
+im Wächter auf `<prefix>/opt/heddle/bin/heddle`, damit ein Upgrade nicht ins
+Leere läuft.
 
 #### deb und rpm (Linux)
 
@@ -88,10 +74,11 @@ Dateinamen (ohne führendes `v`):
 
 ```sh
 tag=v0.4.0                                  # Tag des Releases
-gh release download "$tag" --repo thilob97/heddle \
-  --pattern "heddle_${tag#v}_amd64.deb" --dir /tmp
-sudo dpkg -i "/tmp/heddle_${tag#v}_amd64.deb"          # Debian/Ubuntu
-# oder: sudo rpm -i --nosignature "/tmp/heddle_${tag#v}_amd64.rpm"
+base=https://github.com/thilob97/heddle/releases/download/$tag
+curl -LO "$base/heddle_${tag#v}_amd64.deb"
+sudo dpkg -i "heddle_${tag#v}_amd64.deb"          # Debian/Ubuntu
+# oder: curl -LO "$base/heddle_${tag#v}_amd64.rpm"
+#       sudo rpm -i --nosignature "heddle_${tag#v}_amd64.rpm"
 
 heddle tick --install                      # Wächter als Benutzerin einrichten
 ```

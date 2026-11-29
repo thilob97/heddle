@@ -1,23 +1,22 @@
 #!/bin/sh
 # Installer für heddle unter macOS und Linux.
 #
-# Lädt das passende Release-Archiv, prüft die SHA-256-Summe und legt die
-# ausführbare Datei atomar nach ~/.local/bin/heddle. Danach richtet er – außer
-# mit --no-watcher – den Wächter ein (macOS: launchd, Linux: systemd-Timer).
-# Ein erneuter Lauf ist das Update.
+# Lädt das passende Release-Archiv von GitHub, prüft die SHA-256-Summe und
+# legt die ausführbare Datei atomar nach ~/.local/bin/heddle. Danach richtet er
+# – außer mit --no-watcher – den Wächter ein (macOS: launchd, Linux:
+# systemd-Timer). Ein erneuter Lauf ist das Update.
 #
 #   sh install.sh [--version vX.Y.Z] [--dir DIR] [--from-dir DIR]
 #                 [--no-watcher] [--uninstall] [-h]
 set -eu
 
 repo=thilob97/heddle
-api=https://api.github.com/repos/$repo
+releases=https://github.com/$repo/releases
 version=""
 dir="$HOME/.local/bin"
 from_dir=""
 watcher=1
 uninstall=0
-token=${GITHUB_TOKEN:-${GH_TOKEN:-}}
 
 usage() {
 	cat <<'EOF'
@@ -36,11 +35,8 @@ Optionen:
                     die Daten bleiben erhalten
   -h, --help        Diese Hilfe
 
-Zugang zum privaten Repository: entweder `gh auth login` (bevorzugt) oder
-GITHUB_TOKEN/GH_TOKEN mit Lesezugriff auf Releases.
-
 Beispiele:
-  sh install.sh --version v0.2.2
+  sh install.sh --version v0.4.0
   sh install.sh --from-dir dist --no-watcher
   sh install.sh --uninstall
 EOF
@@ -59,34 +55,19 @@ note() {
 	printf '%s\n' "$*"
 }
 
-json_asset_id() {
-	printf '%s\n' "$1" | tr -d '\r\n' | tr '{' '\n' | awk -v want="$2" '
-		{ line = $0; gsub(/[[:space:]]/, "", line) }
-		index(line, "\"name\":\"" want "\"") {
-			if (match(line, /"id":[0-9]+/)) {
-				id = substr(line, RSTART, RLENGTH)
-				gsub(/[^0-9]/, "", id)
-				print id
-				exit
-			}
-		}'
-}
-
-auth_help() {
-	cat >&2 <<EOF
-Fehler: Das Repository $repo ist privat; der Installer braucht Zugang zu den Releases.
-  Mit GitHub CLI (empfohlen):
-    gh auth login
-  Oder mit einem Token mit Lesezugriff auf Releases:
-    GITHUB_TOKEN=... sh install.sh --version vX.Y.Z
-EOF
-	exit 1
+latest_tag() {
+	url=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+		"$releases/latest") || return 1
+	case $url in
+	*/releases/tag/*) printf '%s\n' "${url##*/}" ;;
+	*) return 1 ;;
+	esac
 }
 
 while [ $# -gt 0 ]; do
 	case $1 in
 	--version)
-		[ $# -ge 2 ] || fail "--version erwartet einen Tag wie v0.2.2"
+		[ $# -ge 2 ] || fail "--version erwartet einen Tag wie v0.4.0"
 		version=$2
 		shift 2
 		;;
@@ -173,10 +154,6 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-gh_ready() {
-	command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1
-}
-
 if [ -z "$version" ]; then
 	if [ -n "$from_dir" ]; then
 		set -- "$from_dir"/heddle_*_"${os}_${arch}".tar.gz
@@ -186,28 +163,16 @@ if [ -z "$version" ]; then
 		version=$(printf '%s\n' "$asset" |
 			sed -e 's/^heddle_//' -e "s/_${os}_${arch}\\.tar\\.gz\$//")
 		[ -n "$version" ] || fail "Version ließ sich nicht aus $asset lesen"
-	elif gh_ready; then
-		version=$(gh release view --repo "$repo" --json tagName --jq .tagName) ||
-			fail "neuestes Release ließ sich mit gh nicht ermitteln"
-	elif [ -n "$token" ]; then
-		json=$(curl -fsSL \
-			-H "Accept: application/vnd.github+json" \
-			-H "X-GitHub-Api-Version: 2022-11-28" \
-			-H "Authorization: Bearer $token" \
-			"$api/releases/latest") ||
-			fail "neuestes Release ließ sich nicht abfragen"
-		version=$(printf '%s\n' "$json" |
-			sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' |
-			head -n 1)
-		[ -n "$version" ] || fail "tag_name fehlte in der Release-Antwort"
 	else
-		auth_help
+		version=$(latest_tag) ||
+			fail "neuestes Release ließ sich nicht ermitteln"
+		[ -n "$version" ] || fail "neuestes Release ließ sich nicht ermitteln"
 	fi
 fi
 
 case $version in
 "" | */* | .*)
-	fail "--version erwartet einen Tag wie v0.2.2"
+	fail "--version erwartet einen Tag wie v0.4.0"
 	;;
 esac
 
@@ -219,34 +184,13 @@ if [ -n "$from_dir" ]; then
 	[ -f "$from_dir/$asset" ] || fail "Archiv fehlt: $from_dir/$asset"
 	[ -f "$from_dir/checksums.txt" ] || fail "Prüfsummen fehlen: $from_dir/checksums.txt"
 	cp "$from_dir/$asset" "$from_dir/checksums.txt" "$download/"
-elif gh_ready; then
-	gh release download "$version" --repo "$repo" \
-		--pattern "$asset" --pattern checksums.txt --dir "$download" --clobber ||
-		fail "Release $version ließ sich mit gh nicht laden"
 else
-	[ -n "$token" ] || auth_help
-	json=$(curl -fsSL \
-		-H "Accept: application/vnd.github+json" \
-		-H "X-GitHub-Api-Version: 2022-11-28" \
-		-H "Authorization: Bearer $token" \
-		"$api/releases/tags/$version") ||
-		fail "Release $version nicht gefunden (oder kein Zugriff)"
-	asset_id=$(json_asset_id "$json" "$asset")
-	sum_id=$(json_asset_id "$json" "checksums.txt")
-	[ -n "$asset_id" ] || fail "Release $version enthält $asset nicht"
-	[ -n "$sum_id" ] || fail "Release $version enthält checksums.txt nicht"
-	curl -fsSL \
-		-H "Authorization: Bearer $token" \
-		-H "Accept: application/octet-stream" \
-		-H "X-GitHub-Api-Version: 2022-11-28" \
-		"$api/releases/assets/$asset_id" -o "$download/$asset" ||
-		fail "Archiv $asset ließ sich nicht laden"
-	curl -fsSL \
-		-H "Authorization: Bearer $token" \
-		-H "Accept: application/octet-stream" \
-		-H "X-GitHub-Api-Version: 2022-11-28" \
-		"$api/releases/assets/$sum_id" -o "$download/checksums.txt" ||
-		fail "checksums.txt ließ sich nicht laden"
+	curl -fsSL --retry 3 -o "$download/$asset" \
+		"$releases/download/$version/$asset" ||
+		fail "Archiv $asset ließ sich nicht laden (Release $version?)"
+	curl -fsSL --retry 3 -o "$download/checksums.txt" \
+		"$releases/download/$version/checksums.txt" ||
+		fail "checksums.txt ließ sich nicht laden (Release $version?)"
 fi
 
 expected=$(awk -v want="$asset" '$2 == want { print $1; exit }' "$download/checksums.txt")

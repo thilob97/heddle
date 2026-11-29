@@ -159,8 +159,8 @@ Phase 5 ist abgeschlossen.
   (`scripts/dist.sh`) vier reproduzierbare Archive (macOS/Linux ×
   amd64/arm64, ohne CGO) plus `checksums.txt` und veröffentlicht sie; danach
   installiert eine Matrix (Ubuntu, macOS) das Release zur Probe.
-- [x] `install.sh`: System/Architektur erkennen, über `gh` oder
-  `GITHUB_TOKEN` laden (privates Repo), SHA-256 prüfen, atomar nach
+- [x] `install.sh`: System/Architektur erkennen, das Release-Archiv mit
+  `curl` von GitHub laden, SHA-256 prüfen, atomar nach
   `~/.local/bin/heddle`, Wächter einrichten; `--version`, `--dir`,
   `--from-dir` (offline), `--no-watcher`, `--uninstall`. Erneut ausführen =
   Update.
@@ -173,9 +173,8 @@ Phase 5 ist abgeschlossen.
   `heddle config path|show|init` (`internal/envconfig`).
 - [x] `.deb`/`.rpm` (nfpm) für amd64/arm64 in jedem Release, Programm unter
   `/usr/bin/heddle`.
-- [x] Homebrew-Tap `thilob97/homebrew-heddle` (privat, Download über
-  `HOMEBREW_GITHUB_API_TOKEN`); der Release-Workflow schreibt die Formel per
-  Deploy-Key fort.
+- [x] Homebrew-Tap `thilob97/homebrew-heddle` (öffentlich); der
+  Release-Workflow schreibt die Formel per Deploy-Key fort.
 - [x] Fester Programmpfad für den Wächter (Homebrew: `opt/heddle/bin/heddle`
   statt Cellar-Version); Autostart aus `~/.local/bin`, Homebrew und
   `/usr/bin`.

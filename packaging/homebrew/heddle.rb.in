@@ -1,25 +1,22 @@
 # Erzeugt von scripts/update-formula.sh im heddle-Repo (Vorlage:
 # packaging/homebrew/heddle.rb.in). Nicht von Hand ändern.
-require_relative "../lib/private_strategy"
 
 class Heddle < Formula
   desc "Ticket system for agentic work"
   homepage "https://github.com/thilob97/heddle"
   version "@@VERSION@@"
-  license :cannot_represent
+  license "MIT"
 
   on_macos do
     on_arm do
       url "https://github.com/thilob97/heddle/releases/download/@@TAG@@/" \
-          "heddle_@@TAG@@_darwin_arm64.tar.gz",
-          using: GitHubPrivateReleaseAssetDownloadStrategy
+          "heddle_@@TAG@@_darwin_arm64.tar.gz"
       sha256 "@@SHA256_DARWIN_ARM64@@"
     end
 
     on_intel do
       url "https://github.com/thilob97/heddle/releases/download/@@TAG@@/" \
-          "heddle_@@TAG@@_darwin_amd64.tar.gz",
-          using: GitHubPrivateReleaseAssetDownloadStrategy
+          "heddle_@@TAG@@_darwin_amd64.tar.gz"
       sha256 "@@SHA256_DARWIN_AMD64@@"
     end
   end
@@ -27,15 +24,13 @@ class Heddle < Formula
   on_linux do
     on_arm do
       url "https://github.com/thilob97/heddle/releases/download/@@TAG@@/" \
-          "heddle_@@TAG@@_linux_arm64.tar.gz",
-          using: GitHubPrivateReleaseAssetDownloadStrategy
+          "heddle_@@TAG@@_linux_arm64.tar.gz"
       sha256 "@@SHA256_LINUX_ARM64@@"
     end
 
     on_intel do
       url "https://github.com/thilob97/heddle/releases/download/@@TAG@@/" \
-          "heddle_@@TAG@@_linux_amd64.tar.gz",
-          using: GitHubPrivateReleaseAssetDownloadStrategy
+          "heddle_@@TAG@@_linux_amd64.tar.gz"
       sha256 "@@SHA256_LINUX_AMD64@@"
     end
   end
@@ -46,10 +41,6 @@ class Heddle < Formula
 
   def caveats
     <<~EOS
-      Der Tap ist privat; Homebrew braucht ein Token mit Lesezugriff auf die
-      Releases von thilob97/heddle:
-        export HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)
-
       Den Wächter richtet jede Benutzerin selbst ein:
         heddle tick --install
     EOS

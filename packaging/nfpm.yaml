@@ -12,7 +12,7 @@ priority: optional
 maintainer: Thilo <thilo.b@rth.pm>
 vendor: thilob97
 homepage: https://github.com/thilob97/heddle
-license: Proprietary
+license: MIT
 description: |
   Ticket-System für agentische Arbeit.
   .

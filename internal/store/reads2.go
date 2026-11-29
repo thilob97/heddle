@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/thilob97/heddle/internal/pyjson"
 )
@@ -187,7 +188,7 @@ func (db *DB) AttachmentModels(rawID string) ([]AttachmentModel, error) {
 		out = append(out, AttachmentModel{
 			Position: position,
 			Name:     name.String,
-			Path:     db.AttachmentCacheRel(tid, position, name.String),
+			Path:     db.AttachmentCachePath(tid, position, name.String),
 			At:       at,
 			HasData:  data != nil,
 		})
@@ -195,10 +196,33 @@ func (db *DB) AttachmentModels(rawID string) ([]AttachmentModel, error) {
 	return out, rows.Err()
 }
 
-// AttachmentCacheRel entspricht store.attachment_cache_rel.
-func (db *DB) AttachmentCacheRel(tid string, position int64, name string) string {
-	return "data/fabric/cache/attachments/" + tid + "/" +
-		strconv.FormatInt(position, 10) + "-" + name
+// AttachmentCacheSetting ist der Roster-Schlüssel des Anhang-Cache-Ordners.
+const AttachmentCacheSetting = "attachment_cache"
+
+// AttachmentCacheRoot ist der tatsächliche Cache-Ordner: die Einstellung
+// `attachment_cache` (absolut, `~` erlaubt) oder
+// `$HEDDLE_HOME/cache/attachments`.
+func (db *DB) AttachmentCacheRoot() string {
+	raw, found, err := db.ConfigGet(RosterKey)
+	if err == nil && found {
+		if parsed, parseErr := pyjson.Parse([]byte(raw)); parseErr == nil {
+			if object, ok := parsed.(*pyjson.Object); ok {
+				if value, ok := object.Get(AttachmentCacheSetting); ok {
+					if text, ok := value.(string); ok && strings.TrimSpace(text) != "" {
+						return expand(strings.TrimSpace(text))
+					}
+				}
+			}
+		}
+	}
+	return filepath.Join(db.Home, "cache", "attachments")
+}
+
+// AttachmentCachePath ist der absolute Pfad der Cache-Datei unter dem
+// eingestellten Cache-Ordner.
+func (db *DB) AttachmentCachePath(tid string, position int64, name string) string {
+	return filepath.Join(db.AttachmentCacheRoot(), tid,
+		strconv.FormatInt(position, 10)+"-"+name)
 }
 
 // nullIntValue entspricht `wert` einer Spalte, die NULL sein darf.
@@ -209,8 +233,7 @@ func nullIntValue(value sql.NullInt64) any {
 	return value.Int64
 }
 
-// AttachmentCacheAbs entspricht store.attachment_cache_abs.
+// AttachmentCacheAbs ist der alte Name für denselben absoluten Pfad.
 func (db *DB) AttachmentCacheAbs(tid string, position int64, name string) string {
-	return filepath.Join(db.Home, "cache", "attachments", tid,
-		strconv.FormatInt(position, 10)+"-"+name)
+	return db.AttachmentCachePath(tid, position, name)
 }

@@ -1,5 +1,4 @@
-// heddle ist die Go-Fassung der Fabric-CLI `fab`. Befehle, die es noch
-// nicht selbst kann, gibt es an die Python-CLI weiter.
+// heddle ist die Fabric-CLI: Tickets, Agenten und Wecken.
 package main
 
 import (

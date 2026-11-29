@@ -14,13 +14,13 @@ func init() { register("knowledge", cmdKnowledge) }
 // cmdKnowledge verteilt die Unterbefehle von `knowledge`.
 func cmdKnowledge(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	action := args[0]
 	if action == "list" {
 		p, err := parse(args[1:], spec{switches: []string{"--json"}})
 		if err != nil || len(p.rest) != 1 {
-			return errDelegate
+			return errUsage
 		}
 		db, err := openDB()
 		if err != nil {
@@ -62,7 +62,7 @@ func cmdKnowledge(args []string, env Env) error {
 
 	p, err := parse(args[1:], knowledgeSpec(action))
 	if err != nil || len(p.rest) != 2 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {
@@ -80,14 +80,14 @@ func cmdKnowledge(args []string, env Env) error {
 			p.values["--name"], p.switches["--force"], actor)
 	case "note":
 		if !present(p, "--text") {
-			return errDelegate
+			return errUsage
 		}
 		target, err = repowrite.KnowledgeNote(db, p.rest[0], p.rest[1],
 			p.values["--text"], actor)
 	case "rm":
 		target, err = repowrite.KnowledgeRemove(db, p.rest[0], p.rest[1], actor)
 	default:
-		return errDelegate
+		return errUsage
 	}
 	if err != nil {
 		return repoWriteError(err)

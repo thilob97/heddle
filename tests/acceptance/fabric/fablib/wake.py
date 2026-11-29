@@ -100,8 +100,8 @@ def conflict_text(ticket, base, files):
     lines.extend(f"- {name}" for name in files)
     lines.append(
         f"Bitte `{base}` in den Ticket-Branch einmergen, die Konflikte auflösen, "
-        f"dann `fab verify {ticket['id']}` und erneut "
-        f"`fab handover {ticket['id']}`."
+        f"dann `heddle verify {ticket['id']}` und erneut "
+        f"`heddle handover {ticket['id']}`."
     )
     return "\n".join(lines)
 
@@ -112,8 +112,8 @@ def conflict_wake_text(ticket, base, files):
         f"Ticket {ticket['id']} „{ticket['title']}“: Merge-Konflikt mit {base} "
         f"beim Mergen von {ticket.get('branch') or ''}. Betroffene Dateien: "
         f"{', '.join(files)}. Bitte `{base}` in den Ticket-Branch einmergen, die "
-        f"Konflikte auflösen, dann `fab verify {ticket['id']}` und erneut "
-        f"`fab handover {ticket['id']}`."
+        f"Konflikte auflösen, dann `heddle verify {ticket['id']}` und erneut "
+        f"`heddle handover {ticket['id']}`."
     )
 
 
@@ -121,8 +121,8 @@ def message(ticket, author, name, text):
     snippet = " ".join((text or "").split())[:300]
     return (
         f"Ticket {ticket['id']} „{ticket['title']}“: @{author} hat dich erwähnt: "
-        f"„{snippet}“. Lies `fab show {ticket['id']}`, arbeite an diesem Ticket weiter "
-        f"und antworte im Ticket mit `fab comment {ticket['id']} --from {name} \"…\"`."
+        f"„{snippet}“. Lies `heddle show {ticket['id']}`, arbeite an diesem Ticket weiter "
+        f"und antworte im Ticket mit `heddle comment {ticket['id']} --from {name} \"…\"`."
     )
 
 
@@ -142,7 +142,7 @@ def _ticket_team(roster, ticket):
     return teams.team_for_repo(roster, repo)
 
 
-def _orchestrator_wake(roster, text, team_entry=None, actor="fab"):
+def _orchestrator_wake(roster, text, team_entry=None, actor="heddle"):
     """Weckt den Team-Orchestrator; startet ihn, wenn er nicht läuft.
 
     Ist der Zähler des Teams voll, wird ein laufender Orchestrator vorher neu
@@ -224,7 +224,7 @@ def _pingpong_notice(ticket, name, author, roster):
     text = (
         f"Ping-Pong zwischen {author} und {name} in {ticket['id']}: mehr als "
         f"{PING_LIMIT} Weckungen in 10 Minuten. Bitte im Ticket klären "
-        f"(`fab show {ticket['id']}`)."
+        f"(`heddle show {ticket['id']}`)."
     )
     notify_orchestrator(roster, text, _ticket_team(roster, ticket))
 
@@ -266,8 +266,8 @@ def _one(ticket, name, author, text, roster, no_wake, message_for, send_text=Non
     if ticket.get("status") in ("done", "dropped") and not allow_closed:
         return "unterdrückt: abgeschlossen", "unterdrückt: abgeschlossen", None, ""
     if store.tick_disabled():
-        # Pausierte Fabric (`fab pause`): niemand wird gestartet oder geweckt;
-        # nach `fab resume` greift der Wächter liegengebliebene Fälle auf.
+        # Pausierte Fabric (`heddle pause`): niemand wird gestartet oder geweckt;
+        # nach `heddle resume` greift der Wächter liegengebliebene Fälle auf.
         return "unterdrückt: pausiert", "unterdrückt: pausiert", None, ""
 
     now = store.now_ms()
@@ -336,8 +336,8 @@ def _one(ticket, name, author, text, roster, no_wake, message_for, send_text=Non
 
     notice = (
         f"Ticket {ticket['id']} „{ticket['title']}“: @{author} hat @{name} erwähnt, "
-        f"aber das Ticket hat keinen Worktree. Lies `fab show {ticket['id']}` und "
-        f"entscheide (`fab dispatch {ticket['id']} --agent {name}`)."
+        f"aber das Ticket hat keinen Worktree. Lies `heddle show {ticket['id']}` und "
+        f"entscheide (`heddle dispatch {ticket['id']} --agent {name}`)."
     )
     result, address, reason = _orchestrator_wake(
         roster, notice, team_entry, author
@@ -357,8 +357,8 @@ def once(ticket, name, author, text, roster):
 
 
 def retry_delay():
-    """Sekunden bis zum zweiten Versuch aus `FAB_WAKE_RETRY_DELAY` (Standard 5)."""
-    raw = os.environ.get("FAB_WAKE_RETRY_DELAY")
+    """Sekunden bis zum zweiten Versuch aus `HEDDLE_WAKE_RETRY_DELAY` (Standard 5)."""
+    raw = os.environ.get("HEDDLE_WAKE_RETRY_DELAY")
     if raw is None:
         return RETRY_DELAY_DEFAULT
     try:
@@ -371,19 +371,19 @@ def retry_delay():
 
 
 def schedule_retry(ticket, name, send_text):
-    """Zweiten Versuch im Hintergrund starten; ohne Rückkopplung auf `fab wake`.
+    """Zweiten Versuch im Hintergrund starten; ohne Rückkopplung auf `heddle wake`.
 
     Rückgabe: True, wenn der Prozess gestartet wurde, sonst False.
     """
     folder = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     argv = [
         sys.executable,
-        os.path.join(folder, "fab"),
+        os.path.join(folder, "heddle"),
         "wake",
         ticket["id"],
         name,
         "--from",
-        "fab",
+        "heddle",
         "--retry",
         "--",
         send_text,
@@ -441,7 +441,7 @@ def process(ticket, names, author, text, roster, no_wake=False, message_for=None
             if scheduled:
                 add_comment(
                     ticket,
-                    "fab",
+                    "heddle",
                     f"Start fehlgeschlagen: {target} wurde nicht gestartet.\n"
                     f"Grund: {detail}\nZweiter Versuch in {delay:g} s.",
                     roster,
@@ -452,7 +452,7 @@ def process(ticket, names, author, text, roster, no_wake=False, message_for=None
             else:
                 add_comment(
                     ticket,
-                    "fab",
+                    "heddle",
                     f"Start fehlgeschlagen: {target} wurde nicht gestartet.\n"
                     f"Grund: {detail}\nDie Wiederholung konnte nicht gestartet "
                     f"werden.",
@@ -465,10 +465,10 @@ def process(ticket, names, author, text, roster, no_wake=False, message_for=None
             detail = reason or "unbekannt"
             add_comment(
                 ticket,
-                "fab",
+                "heddle",
                 f"Start endgültig fehlgeschlagen: {target} wurde auch im zweiten "
                 f"Versuch nicht gestartet.\nGrund: {detail}\nIm Mod „Erneut "
-                f"starten“ drücken oder `fab wake {ticket['id']} {name} "
+                f"starten“ drücken oder `heddle wake {ticket['id']} {name} "
                 f"--from mensch`.",
                 roster,
             )
@@ -476,7 +476,7 @@ def process(ticket, names, author, text, roster, no_wake=False, message_for=None
         elif attempt == 2 and event_text in ("geweckt", "gestartet"):
             add_comment(
                 ticket,
-                "fab",
+                "heddle",
                 f"zweiter Versuch erfolgreich: {target} läuft wieder.",
                 roster,
             )

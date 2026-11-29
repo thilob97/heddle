@@ -1,4 +1,4 @@
-// Package roster liest den Roster aus fabric.db/config.roster und bildet die
+// Package roster liest den Roster aus heddle.db/config.roster und bildet die
 // Normalisierung der Python-CLI nach (fablib/teams.py, fablib/agents.py).
 //
 // Die geordneten JSON-Werte (Einfügereihenfolge, rohe Zahlenform) leben in

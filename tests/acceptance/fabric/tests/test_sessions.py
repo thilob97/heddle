@@ -18,7 +18,7 @@ class SessionEndTests(FabricCase):
             "new", "Testticket", "--repo", self.default_repo(), "--no-wake"
         )
         tid = result.stdout.strip().splitlines()[-1]
-        name = f"fab-herdr-app-zap-{tid.lower()}"
+        name = f"heddle-herdr-app-zap-{tid.lower()}"
         self.patch_ticket(
             tid,
             status=status,

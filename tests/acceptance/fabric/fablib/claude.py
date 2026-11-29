@@ -1,7 +1,7 @@
 """Claude-Vertrauensmarke in `~/.claude.json`, nur ein Schlüssel, atomar.
 
 Claude Code merkt sich pro Projektordner, ob der Vertrauensdialog beantwortet
-ist: `projects["<absoluter pfad>"].hasTrustDialogAccepted`. `fab` setzt diesen
+ist: `projects["<absoluter pfad>"].hasTrustDialogAccepted`. `heddle` setzt diesen
 Schlüssel vor dem Start eines Claude-Agenten, damit der Dialog nicht im
 Hintergrundterminal hängt. Die Datei enthält Zugangsdaten; sie wird nur
 gelesen, ein Feld geändert und atomar ersetzt.
@@ -17,7 +17,7 @@ KEY = "hasTrustDialogAccepted"
 
 
 def config_path():
-    raw = os.environ.get("FAB_CLAUDE_JSON") or "~/.claude.json"
+    raw = os.environ.get("HEDDLE_CLAUDE_JSON") or "~/.claude.json"
     return os.path.abspath(os.path.expanduser(raw))
 
 

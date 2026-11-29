@@ -20,7 +20,7 @@ OTHER = "999999999999"
 # fehlgeschlagene Asserts mit Caret-Zeilen, langen Pfaden und mehr als
 # QUOTE_MAX_LINES/QUOTE_MAX_CHARS Zeichen.
 PYTHON311_DIR = (
-    "/tmp/fab-tests-python311/"
+    "/tmp/heddle-tests-python311/"
     "very_long_directory_name_for_paths_with_many_more_characters"
 )
 PYTHON311_LONG_PATHS = f"""test_alpha (__main__.Zeichenfolgen.test_alpha) ... FAIL
@@ -154,7 +154,7 @@ class AutopilotCase(FabricCase):
         super().setUp()
         autopilot.reset()
         self.addCleanup(autopilot.reset)
-        env = mock.patch.dict(os.environ, {"FAB_HOME": self.home, "FAB_NOW": ""})
+        env = mock.patch.dict(os.environ, {"HEDDLE_HOME": self.home, "HEDDLE_NOW": ""})
         env.start()
         self.addCleanup(env.stop)
         self.repo = self.make_repo()
@@ -181,7 +181,7 @@ class AutopilotCase(FabricCase):
             calls.append((args, kwargs))
             if args[:2] == ("sh", ".fabric/verify.sh"):
                 return verify
-            if args[:2] == ("fab", "accept"):
+            if args[:2] == ("heddle", "accept"):
                 return accept
             return 0, ""
 
@@ -191,8 +191,8 @@ class AutopilotCase(FabricCase):
         return [args for args, _ in calls if args[:len(start)] == start]
 
     def set_now(self, moment):
-        """Zentrale Uhr über `FAB_NOW` auf `moment` stellen."""
-        os.environ["FAB_NOW"] = str(int(moment.timestamp() * 1000))
+        """Zentrale Uhr über `HEDDLE_NOW` auf `moment` stellen."""
+        os.environ["HEDDLE_NOW"] = str(int(moment.timestamp() * 1000))
 
     # -- Abnahme über GitHub
 
@@ -330,13 +330,13 @@ class AutopilotCase(FabricCase):
 
         def sh(*args, **kwargs):
             calls.append(args)
-            if args[:2] == ("fab", "accept"):
+            if args[:2] == ("heddle", "accept"):
                 result = self.cli(*args[1:])
                 return result.returncode, result.stdout + result.stderr
             return 0, ""
 
         with mock.patch.object(
-                autopilot, "fab_json", return_value=self.stored(tid)
+                autopilot, "heddle_json", return_value=self.stored(tid)
             ), \
                 mock.patch.object(autopilot, "_sh", side_effect=sh), \
                 mock.patch.object(
@@ -349,8 +349,8 @@ class AutopilotCase(FabricCase):
             self.assertTrue(autopilot.try_accept(self.stored(tid)))
 
         self.assertEqual(
-            [args for args in calls if args[:2] == ("fab", "accept")],
-            [("fab", "accept", tid)],
+            [args for args in calls if args[:2] == ("heddle", "accept")],
+            [("heddle", "accept", tid)],
         )
         ticket = self.stored(tid)
         self.assertEqual(ticket["status"], "done")
@@ -399,7 +399,7 @@ class AutopilotCase(FabricCase):
                 for item in alarms),
             alarms,
         )
-        comments = [args[-1] for args in calls if args[:2] == ("fab", "comment")]
+        comments = [args[-1] for args in calls if args[:2] == ("heddle", "comment")]
         self.assertEqual(len(comments), 1)
         self.assertIn("@orchestrator", comments[0])
         self.assertIn("Abbruch: Signal 15 im Schritt unittest", comments[0])
@@ -448,7 +448,7 @@ class AutopilotCase(FabricCase):
             any("fremde lokale Commits" in item["text"]
                 for item in alarm.status()["alarms"])
         )
-        comments = [args[-1] for args in calls if args[:2] == ("fab", "comment")]
+        comments = [args[-1] for args in calls if args[:2] == ("heddle", "comment")]
         self.assertEqual(len(comments), 1)
         self.assertIn("@orchestrator", comments[0])
         self.assertIn("fremde lokale Commits", comments[0])
@@ -496,7 +496,7 @@ class AutopilotCase(FabricCase):
             any("Push nach origin/main fehlgeschlagen" in item["text"]
                 for item in alarm.status()["alarms"])
         )
-        comments = [args[-1] for args in calls if args[:2] == ("fab", "comment")]
+        comments = [args[-1] for args in calls if args[:2] == ("heddle", "comment")]
         self.assertEqual(len(comments), 1)
         self.assertIn("@orchestrator", comments[0])
         self.assertIn("Push nach origin/main fehlgeschlagen", comments[0])
@@ -539,7 +539,7 @@ class AutopilotCase(FabricCase):
         self.assertFalse(autopilot._paused)
         self.assertFalse(autopilot.paused())
         self.assertEqual(
-            [args for args in calls if args[:2] == ("fab", "comment")], []
+            [args for args in calls if args[:2] == ("heddle", "comment")], []
         )
 
     def test_revert_failure_still_pauses_and_reports_once(self):
@@ -570,7 +570,7 @@ class AutopilotCase(FabricCase):
         self.assertTrue(autopilot._paused)
         self.assertTrue(autopilot.paused())
         self.assertIn("nicht erreichbar", autopilot.read_state()["reason"])
-        comments = [args[-1] for args in calls if args[:2] == ("fab", "comment")]
+        comments = [args[-1] for args in calls if args[:2] == ("heddle", "comment")]
         self.assertEqual(len(comments), 1)
         self.assertIn("@orchestrator", comments[0])
         self.assertIn("nicht erreichbar", comments[0])
@@ -603,7 +603,7 @@ class AutopilotCase(FabricCase):
             self.assertFalse(autopilot.try_accept(dict(self.ticket(), id=tid)))
         with self.store_env():
             ticket = store.load(tid)
-        comments = [args[-1] for args in calls if args[:2] == ("fab", "comment")]
+        comments = [args[-1] for args in calls if args[:2] == ("heddle", "comment")]
         self.assertEqual(len(comments), 1)
         return ticket, comments[0]
 
@@ -664,7 +664,7 @@ class AutopilotCase(FabricCase):
         match = re.search(r"Lauf: #(\d+)", comment)
         self.assertIsNotNone(match, comment)
         run_id = int(match.group(1))
-        self.assertIn(f"Lauf: #{run_id} (fab run show {run_id})", comment)
+        self.assertIn(f"Lauf: #{run_id} (heddle run show {run_id})", comment)
 
         with self.store_env():
             run = store.pipeline_run_load(run_id)

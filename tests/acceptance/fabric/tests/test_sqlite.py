@@ -1,7 +1,7 @@
 """SQLite-Ablage: WAL, Transaktionen, Migration, Nebenläufigkeit, Lesemodelle.
 
 Die Tests sprechen entweder über die CLI (Subprozess, echtes flock) oder
-in-process über `store` mit gepatchtem `FAB_HOME`.
+in-process über `store` mit gepatchtem `HEDDLE_HOME`.
 """
 import json
 import os
@@ -25,7 +25,7 @@ class SqliteTests(FabricCase):
 
     def _env(self):
         return mock.patch.dict(
-            os.environ, {"FAB_HOME": self.home, "HOME": self.fake_home}
+            os.environ, {"HEDDLE_HOME": self.home, "HOME": self.fake_home}
         )
 
     def _storage(self):
@@ -63,7 +63,7 @@ class SqliteTests(FabricCase):
                  "mentions": []},
             ],
             "sessions": [
-                {"agent": "zap", "name": "fab-zap-t-1", "terminal": "t1",
+                {"agent": "zap", "name": "heddle-zap-t-1", "terminal": "t1",
                  "started_at": 1500},
             ],
             "attachments": [
@@ -116,7 +116,7 @@ class SqliteTests(FabricCase):
             store._fallback.discard(self.home)
         for suffix in ("", "-wal", "-shm"):
             try:
-                os.remove(os.path.join(self.home, "fabric.db" + suffix))
+                os.remove(os.path.join(self.home, "heddle.db" + suffix))
             except FileNotFoundError:
                 pass
 
@@ -185,7 +185,7 @@ class SqliteTests(FabricCase):
             self.assertEqual(attachment["name"], "bild.png")
             self.assertEqual(
                 attachment["cache_path"],
-                "data/fabric/cache/attachments/T-1/1-bild.png")
+                self.attachment("T-1", "1-bild.png"))
             rows = store.attachment_rows("T-1")
             self.assertEqual(rows[0]["data"], b"\x89PNG\r\n\x1a\nlegacy")
         self.assertTrue(os.path.isfile(os.path.join(
@@ -196,7 +196,7 @@ class SqliteTests(FabricCase):
                          ["erster", "zweiter"])
         self.assertEqual(shown["comments"][0]["mentions"], ["ada"])
         self.assertEqual(len(shown["sessions"]), 1)
-        self.assertEqual(shown["sessions"][0]["name"], "fab-zap-t-1")
+        self.assertEqual(shown["sessions"][0]["name"], "heddle-zap-t-1")
         self.assertEqual(shown["eigenes_feld"], {"bleibt": True})
 
         entries = self._legacy_entries()
@@ -214,7 +214,7 @@ class SqliteTests(FabricCase):
         self._write_legacy_fixture()
         result = self.ok("list")
         self.assertIn("T-1", result.stdout)
-        self.assertTrue(os.path.exists(os.path.join(self.home, "fabric.db")))
+        self.assertTrue(os.path.exists(os.path.join(self.home, "heddle.db")))
         self.assertEqual(len(self._legacy_entries()), 1)
         self.assertEqual(self._legacy_files_entries(), [
             "attachments", "counter", "events.jsonl", "tickets",
@@ -237,8 +237,8 @@ class SqliteTests(FabricCase):
 
         result = self.cli("list")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Fabric-Datenbank", result.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.home, "fabric.db")))
+        self.assertIn("heddle-Datenbank", result.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "heddle.db")))
         self.assertEqual(self._legacy_entries(), [])
         self.assertTrue(os.path.exists(
             os.path.join(self.home, "tickets", "T-1.json")))
@@ -254,7 +254,7 @@ class SqliteTests(FabricCase):
         report = json.loads(self.ok("migrate", "--json").stdout)
         self.assertEqual(report["status"], "migrated")
         self.assertEqual(report["new"]["tickets"], 2)
-        self.assertTrue(os.path.exists(os.path.join(self.home, "fabric.db")))
+        self.assertTrue(os.path.exists(os.path.join(self.home, "heddle.db")))
         self.assertEqual(len(self._legacy_entries()), 1)
         shown = json.loads(self.ok("show", "T-2", "--json").stdout)
         self.assertEqual(shown["title"], "Repariert")
@@ -323,7 +323,7 @@ class SqliteTests(FabricCase):
         with self._env():
             store.prune_backups(keep=0)
             self.assertEqual(store.backup_files(), [])
-            with mock.patch.dict(os.environ, {"FAB_NOW": "1700000000000"}):
+            with mock.patch.dict(os.environ, {"HEDDLE_NOW": "1700000000000"}):
                 for _ in range(12):
                     store.backup()
                 stamp = datetime.fromtimestamp(
@@ -408,7 +408,7 @@ class SqliteTests(FabricCase):
         """Alte DB ohne comments.data: Spalte nachziehen, NULL-Fallback lesen."""
         self._drop_db()
         tid = "T-1"
-        path = os.path.join(self.home, "fabric.db")
+        path = os.path.join(self.home, "heddle.db")
         conn = sqlite3.connect(path)
         try:
             for statement in store._SCHEMA:
@@ -585,20 +585,81 @@ class SqliteTests(FabricCase):
             self.assertEqual(
                 store.read_model_json("index")["tickets"][0]["title"], "Frisch")
 
+    def test_migrate_meldet_adoption_und_schema(self):
+        """fabric.db wird übernommen und 4→5 gehoben: Meldung nennt beides
+        und endet mit einem Zeilenumbruch."""
+        self.new("Bestand")
+        src = os.path.join(self.home, "heddle.db")
+        dst = os.path.join(self.home, "fabric.db")
+        with sqlite3.connect(src) as source, sqlite3.connect(dst) as target:
+            source.backup(target)
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                os.remove(os.path.join(self.home, "heddle.db") + suffix)
+            except FileNotFoundError:
+                pass
+        with sqlite3.connect(dst) as conn:
+            conn.execute("PRAGMA user_version=4")
+        result = self.ok("migrate")
+        expected = (
+            f"Datenbank aktualisiert: {os.path.join(self.home, 'heddle.db')}\n"
+            "  Datenbankdatei übernommen: fabric.db → heddle.db\n"
+            "  Schema 4 → 5\n"
+        )
+        self.assertEqual(result.stdout, expected)
+        self.assertTrue(result.stdout.endswith("\n"))
+
+    def test_migration_vier_auf_fuenf(self):
+        """Schema 4 (Altakteur fab, Aktion fab, relativer Anhang) wird beim
+        Öffnen auf Schema 5 gehoben."""
+        from fabric.fablib import store
+        tid = self.new("Alt")
+        self.ok("index")
+        with sqlite3.connect(os.path.join(self.home, "heddle.db")) as conn:
+            conn.execute("PRAGMA user_version=4")
+            conn.execute(
+                "UPDATE tickets SET data=replace(data, '\"created_by\": \"mensch\"', "
+                "'\"created_by\": \"fab\"')")
+            conn.execute("UPDATE comments SET author='fab' WHERE author='mensch'")
+            conn.execute(
+                "INSERT INTO events(at,kind,ticket,actor,text) "
+                "VALUES (1,'created',?,'fab','alt')", (tid,))
+            conn.execute(
+                "INSERT INTO workflows(name,data) VALUES (?,?)",
+                ("alt", '{"name":"alt","nodes":[{"id":"a","type":"action",'
+                         '"action":"fab","command":"list"}],"edges":[]}'))
+            conn.execute(
+                "INSERT INTO attachments(ticket,position,name,path) "
+                "VALUES (?,1,'bild.png','data/fabric/cache/attachments/' || ? || '/1-bild.png')",
+                (tid, tid))
+        self.ok("list")
+        with sqlite3.connect(os.path.join(self.home, "heddle.db")) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 5)
+            self.assertEqual(
+                conn.execute("SELECT actor FROM events WHERE text='alt'").fetchone()[0],
+                "heddle")
+            self.assertEqual(
+                conn.execute("SELECT author FROM comments").fetchone()[0], "heddle")
+            self.assertIn(
+                '"action": "heddle"',
+                conn.execute("SELECT data FROM workflows").fetchone()[0])
+            self.assertEqual(
+                conn.execute("SELECT path FROM attachments").fetchone()[0],
+                self.attachment(tid, "1-bild.png"))
+
     def test_tick_off_ist_eine_db_marke(self):
-        home = os.path.join(
-            self.fake_home, ".config", "herdr-app", "data", "fabric")
-        guard = {"FAB_TICK_NO_LAUNCHCTL": "1", "FAB_HOME": home}
+        home = os.path.join(self.fake_home, ".local", "share", "heddle")
+        guard = {"HEDDLE_TICK_NO_LAUNCHCTL": "1", "HEDDLE_HOME": home}
         self.ok("tick", "--uninstall", env=guard)
         self.assertFalse(os.path.exists(os.path.join(home, "tick-off")))
         with mock.patch.dict(
-                os.environ, {"FAB_HOME": home, "HOME": self.fake_home}):
+                os.environ, {"HEDDLE_HOME": home, "HOME": self.fake_home}):
             self.assertTrue(store.tick_disabled())
             self.assertIsNotNone(store.meta_get(store.TICK_OFF_KEY))
 
         self.ok("tick", "--install", env=guard)
         with mock.patch.dict(
-                os.environ, {"FAB_HOME": home, "HOME": self.fake_home}):
+                os.environ, {"HEDDLE_HOME": home, "HOME": self.fake_home}):
             self.assertFalse(store.tick_disabled())
 
     def test_migration_importiert_autopilot_und_marken(self):
@@ -651,7 +712,7 @@ class SqliteTests(FabricCase):
             name, rel = store.attachment_add(source, tid, "bild.png")
             self.assertEqual(name, "bild.png")
             self.assertEqual(
-                rel, "data/fabric/cache/attachments/T-1/1-bild.png")
+                rel, self.attachment("T-1", "1-bild.png"))
             rows = store.attachment_rows(tid)
             self.assertEqual(rows[0]["data"], payload)
             self.assertEqual(rows[0]["mime"], "image/png")

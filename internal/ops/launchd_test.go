@@ -16,9 +16,9 @@ func TestPayloadTextPrueftPlistlibBytes(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("PATH", "/usr/local/bin:/usr/bin:/bin")
-	t.Setenv("FAB_LAUNCH_AGENTS_DIR", "")
+	t.Setenv("HEDDLE_LAUNCH_AGENTS_DIR", "")
 
-	home := filepath.Join(dir, ".config", "herdr-app", "data", "fabric")
+	home := filepath.Join(dir, ".local", "share", "heddle")
 	self := selfpath.Executable()
 	want := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -26,13 +26,13 @@ func TestPayloadTextPrueftPlistlibBytes(t *testing.T) {
 <dict>
 	<key>EnvironmentVariables</key>
 	<dict>
-		<key>FAB_HOME</key>
+		<key>HEDDLE_HOME</key>
 		<string>%s</string>
 		<key>PATH</key>
 		<string>/usr/local/bin:/usr/bin:/bin</string>
 	</dict>
 	<key>Label</key>
-	<string>de.herdr.fabric.tick</string>
+	<string>dev.heddle.tick</string>
 	<key>ProgramArguments</key>
 	<array>
 		<string>%s</string>
@@ -54,7 +54,7 @@ func TestPlistHomeLiestUmgebung(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("PATH", "/usr/bin:/bin")
-	t.Setenv("FAB_LAUNCH_AGENTS_DIR", filepath.Join(dir, "LaunchAgents"))
+	t.Setenv("HEDDLE_LAUNCH_AGENTS_DIR", filepath.Join(dir, "LaunchAgents"))
 	target := PlistPath()
 	if err := os.MkdirAll(filepath.Dir(target), 0o777); err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestPlistEscapedSonderzeichen(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir+"&<x>")
 	t.Setenv("PATH", "/usr/bin:/bin")
-	t.Setenv("FAB_LAUNCH_AGENTS_DIR", "")
+	t.Setenv("HEDDLE_LAUNCH_AGENTS_DIR", "")
 	text := PayloadText()
 	if !strings.Contains(text, "&amp;&lt;x&gt;") {
 		t.Fatalf("Sonderzeichen nicht maskiert:\n%s", text)

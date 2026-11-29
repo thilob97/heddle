@@ -1,6 +1,6 @@
 """Vorschau-Instanz je Worktree: eigenes Home, eigener Core, eigene Screenshots.
 
-Die Vorschau läuft unter `/tmp/fab-preview/<ID>` und sieht weder das Fenster
+Die Vorschau läuft unter `/tmp/heddle-preview/<ID>` und sieht weder das Fenster
 noch die echten Ticketdaten des Menschen.
 """
 import hashlib
@@ -25,15 +25,15 @@ STOP_TIMEOUT = 5.0
 CHECK_TIMEOUT = 600
 COPY_ITEMS = ("settings.json", "keys.json", "layouts", "mods", "fabric")
 FAB = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "fab"
+    os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "heddle"
 )
-MARKER_ENV = "FAB_PREVIEW_ID"
+MARKER_ENV = "HEDDLE_PREVIEW_ID"
 
 
 def root(ticket_id):
     # Bewusst /tmp statt tempfile: unter macOS liegt TMPDIR so tief, dass der
     # Core-Socket-Pfad der Vorschau das Systemlimit überschreitet.
-    base = os.environ.get("FAB_PREVIEW_ROOT") or os.path.join("/tmp", "fab-preview")
+    base = os.environ.get("HEDDLE_PREVIEW_ROOT") or os.path.join("/tmp", "heddle-preview")
     return os.path.join(base, _short_id(ticket_id, ROOT_MAX))
 
 
@@ -44,7 +44,7 @@ def _short_id(ticket_id, limit, prefix=""):
     """Lesbare ID bis `limit` Zeichen, sonst ein stabiler Kurzhash gleicher Länge.
 
     Ordnername und Sessionname gehen beide in den Socket-Pfad des Vorschau-Cores
-    ein (/tmp/fab-preview/<ID>/userhome/…/<Session>); zusammen dürfen sie das
+    ein (/tmp/heddle-preview/<ID>/userhome/…/<Session>); zusammen dürfen sie das
     macOS-Limit von 103 Bytes nicht sprengen.
     """
     text = prefix + str(ticket_id)
@@ -58,7 +58,7 @@ def home(ticket_id):
     return os.path.join(root(ticket_id), "home")
 
 
-def fab_home(ticket_id):
+def heddle_home(ticket_id):
     return os.path.join(home(ticket_id), "data", "fabric")
 
 
@@ -124,7 +124,7 @@ def _process_group(pid):
 
 
 def _process_marker(pid):
-    """FAB_PREVIEW_ID des Prozesses als (lesbar, Wert).
+    """HEDDLE_PREVIEW_ID des Prozesses als (lesbar, Wert).
 
     Linux legt die Umgebung unter /proc ab. macOS gibt fremde Umgebungen
     nicht heraus; dort ist der Marker nicht lesbar.
@@ -231,14 +231,14 @@ def environment(state):
     Menschen hängen; es wird deshalb entfernt, damit `HC_SESSION` greift.
     """
     env = dict(os.environ)
-    for key in ("HC_TERMINAL_SOCKET", "HC_SCOPE", "HC_TERMINAL_ID", "FAB_ROSTER"):
+    for key in ("HC_TERMINAL_SOCKET", "HC_SCOPE", "HC_TERMINAL_ID", "HEDDLE_ROSTER"):
         env.pop(key, None)
     env.update(
         {
             "HOME": state["userhome"],
             "HERDR_APP_HOME": state["home"],
-            "FAB_HOME": state["fab_home"],
-            "FAB_TICK_AUTOSTART": "0",
+            "HEDDLE_HOME": state["heddle_home"],
+            "HEDDLE_TICK_AUTOSTART": "0",
             "HC_SESSION": state["session"],
         }
     )
@@ -254,11 +254,11 @@ def _session_name(ticket_id):
     """Kurzer HC_SESSION-Name der Vorschau.
 
     HC_SESSION steckt im Unix-Socket-Pfad, der auf macOS höchstens 103 Bytes
-    lang sein darf; mehr als 10 Zeichen sprengen das (z. B. „fabp-qa-inbox“
+    lang sein darf; mehr als 10 Zeichen sprengen das (z. B. „heddlep-qa-inbox“
     mit 107 Bytes). Längere IDs (ab T-1000) bekommen deshalb einen stabilen
     Kurzhash statt des lesbaren Namens.
     """
-    readable = "fabp-" + re.sub(r"[^a-z0-9]", "-", str(ticket_id).lower())
+    readable = "heddlep-" + re.sub(r"[^a-z0-9]", "-", str(ticket_id).lower())
     if len(readable) <= SESSION_MAX:
         return readable
     digest = hashlib.sha1(str(ticket_id).encode("utf-8")).hexdigest()
@@ -349,7 +349,7 @@ def _seed_window(state, page="board"):
 def _seed_metrics(state):
     """Demokosten und -liegezeiten in der Vorschau-Datenbank anlegen.
 
-    Nur in der DB, nicht in den Lesemodellen: `fab tick` baut das Lesemodell aus
+    Nur in der DB, nicht in den Lesemodellen: `heddle tick` baut das Lesemodell aus
     der DB neu und würde injizierte Werte sonst wieder verlieren.
     """
     from . import events, index, store
@@ -358,13 +358,13 @@ def _seed_metrics(state):
     sessions = [
         {
             "agent": "zap",
-            "name": "fab-herdr-app-zap-t-1",
+            "name": "heddle-herdr-app-zap-t-1",
             "terminal": "t1",
             "started_at": now - 3300000,
         },
         {
             "agent": "ada",
-            "name": "fab-herdr-app-ada-t-1",
+            "name": "heddle-herdr-app-ada-t-1",
             "terminal": "t2",
             "started_at": now - 1500000,
         },
@@ -395,7 +395,7 @@ def _seed_metrics(state):
     }
     keys = {
         "HOME": state["userhome"],
-        "FAB_HOME": state["fab_home"],
+        "HEDDLE_HOME": state["heddle_home"],
 
     }
     previous = {key: os.environ.get(key) for key in keys}
@@ -423,7 +423,7 @@ def _seed_metrics(state):
                 {"kind": "comment", "actor": "mensch", "text": "Demo", "at": now - 900000},
             ):
                 store.event_append(
-                    row["kind"], "T-1", actor=row.get("actor", "fab"),
+                    row["kind"], "T-1", actor=row.get("actor", "heddle"),
                     target=row.get("target", ""), text=row.get("text", ""),
                     at=row["at"],
                 )
@@ -447,7 +447,7 @@ def _seed_pipelines(state):
 
     keys = {
         "HOME": state["userhome"],
-        "FAB_HOME": state["fab_home"],
+        "HEDDLE_HOME": state["heddle_home"],
 
     }
     previous = {key: os.environ.get(key) for key in keys}
@@ -467,7 +467,7 @@ def _seed_pipelines(state):
                 stdout="ran 42 tests in 7,1 s\n\nOK",
             )
             store.pipeline_step_add(
-                green, 1, "check-fabric", "fab check mods", "pass",
+                green, 1, "check-fabric", "heddle check mods", "pass",
                 duration_ms=11100, exit_code=0,
                 stdout="fabric: 12 Module geprüft\nkeine Befunde",
             )
@@ -481,7 +481,7 @@ def _seed_pipelines(state):
                 ticket="T-1",
                 repo=str(ticket.get("repo") or state["home"]),
                 worktree=str(ticket.get("worktree") or state["home"]),
-                branch=str(ticket.get("branch") or "fab/T-1-pipeline-badges"),
+                branch=str(ticket.get("branch") or "heddle/T-1-pipeline-badges"),
                 head=str(
                     ticket.get("head")
                     or "3f9c2a1d4b5e6f708192a3b4c5d6e7f8091a2b3c"
@@ -499,10 +499,10 @@ def _seed_pipelines(state):
                 stderr="not ok 7 - Pipeline-Badge\n  AssertionError: erwartet grün",
             )
             store.pipeline_step_add(
-                red, 2, "check-fabric", "fab check mods", "skipped",
+                red, 2, "check-fabric", "heddle check mods", "skipped",
             )
             store.pipeline_step_add(
-                red, 3, "check-toast", "fab check toast", "skipped",
+                red, 3, "check-toast", "heddle check toast", "skipped",
             )
             store.pipeline_run_finish(red, "fail", 3200)
     finally:
@@ -519,7 +519,7 @@ def _seed_alarm(state):
 
     keys = {
         "HOME": state["userhome"],
-        "FAB_HOME": state["fab_home"],
+        "HEDDLE_HOME": state["heddle_home"],
     }
     previous = {key: os.environ.get(key) for key in keys}
     os.environ.update(keys)
@@ -540,7 +540,7 @@ def _seed_alarm(state):
                 stderr="not ok 7 - Alarm-Banner",
             )
             store.pipeline_step_add(
-                run, 1, "check-fabric", "fab check mods", "skipped",
+                run, 1, "check-fabric", "heddle check mods", "skipped",
             )
             store.pipeline_run_finish(run, "fail", 3200)
             payload = {
@@ -564,7 +564,7 @@ def _seed_alarm(state):
             ):
                 store.autopilot_log_append(line, at=now)
             # Der Alarm steht im Lesemodell `index`; ohne diesen Lauf sähe die
-            # Vorschau bis zum nächsten `fab`-Aufruf keinen Banner.
+            # Vorschau bis zum nächsten `heddle`-Aufruf keinen Banner.
             index.rebuild()
     finally:
         for key, value in previous.items():
@@ -611,7 +611,7 @@ def _seed_config(state):
 
     with store.locked():
         data = store.config_export()
-    keys = {"HOME": state["userhome"], "FAB_HOME": state["fab_home"]}
+    keys = {"HOME": state["userhome"], "HEDDLE_HOME": state["heddle_home"]}
     previous = {key: os.environ.get(key) for key in keys}
     os.environ.update(keys)
     try:
@@ -694,7 +694,7 @@ def start(ticket, page="board"):
     if not worktree or not os.path.isdir(worktree):
         raise FabError(
             f"{ticket_id}: Worktree fehlt ({worktree or 'kein Pfad'}); "
-            f"fab dispatch legt ihn an"
+            f"heddle dispatch legt ihn an"
         )
     if load_state(ticket_id) is not None:
         stop(ticket_id)
@@ -710,7 +710,7 @@ def start(ticket, page="board"):
         "session": _session_name(ticket_id),
         "home": home(ticket_id),
         "userhome": os.path.join(base, "userhome"),
-        "fab_home": fab_home(ticket_id),
+        "heddle_home": heddle_home(ticket_id),
         "log": os.path.join(base, "app.log"),
         "page": page or "board",
         "started_at": clock.now_ms(),
@@ -718,7 +718,7 @@ def start(ticket, page="board"):
     for folder in (
         state["home"],
         os.path.join(state["home"], "data"),
-        state["fab_home"],
+        state["heddle_home"],
         state["userhome"],
         os.path.join(base, "shots"),
     ):
@@ -802,7 +802,7 @@ def stop(ticket_id):
             "session": _session_name(ticket_id),
             "home": home(ticket_id),
             "userhome": os.path.join(base, "userhome"),
-            "fab_home": fab_home(ticket_id),
+            "heddle_home": heddle_home(ticket_id),
             "log": os.path.join(base, "app.log"),
         }
         keep = {}

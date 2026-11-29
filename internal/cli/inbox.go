@@ -15,7 +15,7 @@ func init() { register("inbox", cmdInbox) }
 func cmdInbox(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}, values: []string{"--team"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

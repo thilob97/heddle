@@ -9,7 +9,7 @@ import (
 
 // loadRoster entspricht agents.load(required): fehlt der Roster und ist er
 // nicht Pflicht, kommt nil. Eine Migration, die die Python-CLI erst
-// schreiben müsste, führt zu store.ErrDelegate.
+// schreiben müsste, meldet einen Fehler.
 func loadRoster(db *store.DB, required bool) (*roster.Data, error) {
 	if !required {
 		_, found, err := db.ConfigGet(store.RosterKey)
@@ -38,7 +38,7 @@ func noTeamMessage(repo string) error {
 	if shown == "" {
 		shown = "—"
 	}
-	return failf("Repo „%s“ gehört keinem Team; fab team edit <team> --repo %s --from mensch",
+	return failf("Repo „%s“ gehört keinem Team; heddle team edit <team> --repo %s --from mensch",
 		shown, shown)
 }
 
@@ -58,16 +58,14 @@ func teamForTicket(data *roster.Data, repo string) (roster.Value, error) {
 // oder ein Fehler mit den Mitgliedern.
 func agentInTeam(data *roster.Data, team roster.Value, name string) error {
 	if !team.IsObject() {
-		return store.ErrDelegate
+		return failf("Team ist kein JSON-Objekt")
 	}
 	teamName, err := stringOrEmpty(team.Obj.GetOr("name"))
 	if err != nil {
 		return err
 	}
 	if teamName == "" {
-		// Ohne Teamnamen listet die Python-CLI die Erweiterung direkt; diesen
-		// Sonderfall übernimmt sie.
-		return store.ErrDelegate
+		return failf("Team ohne Namen")
 	}
 	rows, err := data.TeamRows()
 	if err != nil {

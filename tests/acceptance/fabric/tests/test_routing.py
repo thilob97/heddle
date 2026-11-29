@@ -31,8 +31,8 @@ class RoutingTests(FabricCase):
         repo = self.add_team()
         tid = self.new_in(repo)
         self.set_live({
-            "fab-herdr-app-orchestrator": "th",
-            "fab-zweit-orchestrator": "tz",
+            "heddle-herdr-app-orchestrator": "th",
+            "heddle-zweit-orchestrator": "tz",
         })
         self.clear_log()
         result = self.ok("comment", tid, "--from", "mensch", "@orchestrator bitte")
@@ -45,8 +45,8 @@ class RoutingTests(FabricCase):
         self.add_team()
         tid = self.new("Herdr")
         self.set_live({
-            "fab-herdr-app-orchestrator": "th",
-            "fab-zweit-orchestrator": "tz",
+            "heddle-herdr-app-orchestrator": "th",
+            "heddle-zweit-orchestrator": "tz",
         })
         self.clear_log()
         self.ok("comment", tid, "--from", "mensch", "@orchestrator bitte")
@@ -57,7 +57,7 @@ class RoutingTests(FabricCase):
     def test_fremder_orchestrator_wird_nicht_geweckt_sondern_gestartet(self):
         self.add_team()
         tid = self.new("Herdr")
-        self.set_live({"fab-zweit-orchestrator": "tz"})
+        self.set_live({"heddle-zweit-orchestrator": "tz"})
         self.clear_log()
         result = self.ok("comment", tid, "--from", "mensch", "@orchestrator bitte")
         self.assertIn("gestartet", result.stdout)
@@ -65,17 +65,17 @@ class RoutingTests(FabricCase):
         # Orchestrator bekommt den Wecktext nachgesendet.
         sends = self.hc_calls("send")
         self.assertEqual([row[1] for row in sends], ["t900"])
-        self.assertIn(f"fab comment {tid} --from orchestrator", sends[0][2])
+        self.assertIn(f"heddle comment {tid} --from orchestrator", sends[0][2])
         runs = self.hc_calls("run")
         self.assertEqual(len(runs), 1)
-        self.assertIn("fab-herdr-app-orchestrator", runs[0])
+        self.assertIn("heddle-herdr-app-orchestrator", runs[0])
 
     def test_fab_new_lehnt_repo_ohne_team_ab(self):
         repo = self.make_repo("fremd")
         result = self.cli("new", "Ohne Team", "--repo", repo)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("gehört keinem Team", result.stderr)
-        self.assertIn("fab team edit", result.stderr)
+        self.assertIn("heddle team edit", result.stderr)
 
     def test_dispatch_nutzt_teamname_und_uebersteuerungen(self):
         repo = self.add_team(members=[
@@ -88,12 +88,12 @@ class RoutingTests(FabricCase):
         result = self.ok("dispatch", tid, "--from", "mensch")
         self.assertIn("verteilt", result.stdout)
         args = self.hc_calls("run")[0]
-        self.assertEqual(args[args.index("--name") + 1], "fab-zweit-zap-t-1")
-        self.assertIn("fab.team=zweit", args)
+        self.assertEqual(args[args.index("--name") + 1], "heddle-zweit-zap-t-1")
+        self.assertIn("heddle.team=zweit", args)
         self.assertIn("--model=m2", args)
         self.assertIn("--max-cost=7", args)
         self.assertEqual(self.ticket(tid)["sessions"][0]["name"],
-                         "fab-zweit-zap-t-1")
+                         "heddle-zweit-zap-t-1")
 
     def test_dispatch_lehnt_agent_ausserhalb_des_teams_ab(self):
         repo = self.add_team()
@@ -110,9 +110,9 @@ class RoutingTests(FabricCase):
         tid = self.new_in(repo)
         self.ok("assign", tid, "zap", "--from", "mensch")
         self.set_terminals([
-            {"address": "t8", "name": "fab-zweit-zap-t-8", "state": "live",
+            {"address": "t8", "name": "heddle-zweit-zap-t-8", "state": "live",
              "status": "working"},
-            {"address": "t9", "name": "fab-zweit-zap-t-9", "state": "live",
+            {"address": "t9", "name": "heddle-zweit-zap-t-9", "state": "live",
              "status": "blocked"},
         ])
         result = self.cli("dispatch", tid, "--from", "mensch")
@@ -126,7 +126,7 @@ class RoutingTests(FabricCase):
         self.ok("assign", tid, "zap", "--from", "mensch")
         self.ok("settings", "set", "max_sessions_total", "1", "--from", "mensch")
         self.set_terminals([
-            {"address": "t9", "name": "fab-herdr-app-ada-t-9", "state": "live",
+            {"address": "t9", "name": "heddle-herdr-app-ada-t-9", "state": "live",
              "status": "working"},
         ])
         result = self.cli("dispatch", tid, "--from", "mensch")
@@ -137,29 +137,29 @@ class RoutingTests(FabricCase):
     def test_orchestrator_befehle_wirken_nur_auf_das_team(self):
         self.add_team()
         self.set_live({
-            "fab-herdr-app-orchestrator": "th",
-            "fab-zweit-orchestrator": "tz",
+            "heddle-herdr-app-orchestrator": "th",
+            "heddle-zweit-orchestrator": "tz",
         })
         self.clear_log()
         result = self.ok("orchestrator", "stop", "zweit")
         self.assertIn("zweit beendet", result.stdout)
         self.assertEqual(
-            [call[1] for call in self.hc_calls("kill")], ["fab-zweit-orchestrator"]
+            [call[1] for call in self.hc_calls("kill")], ["heddle-zweit-orchestrator"]
         )
         self.assertIn(
             "läuft (th)", self.ok("orchestrator", "status", "herdr-app").stdout
         )
-        self.set_live({"fab-herdr-app-orchestrator": "th"})
+        self.set_live({"heddle-herdr-app-orchestrator": "th"})
         self.assertIn(
             "läuft nicht", self.ok("orchestrator", "status", "zweit").stdout
         )
         self.clear_log()
         result = self.ok("orchestrator", "start", "zweit")
-        self.assertIn("fab-zweit-orchestrator", result.stdout)
+        self.assertIn("heddle-zweit-orchestrator", result.stdout)
         runs = self.hc_calls("run")
         self.assertEqual(len(runs), 1)
-        self.assertIn("fab-zweit-orchestrator", runs[0])
-        self.assertNotIn("fab-herdr-app-orchestrator", runs[0])
+        self.assertIn("heddle-zweit-orchestrator", runs[0])
+        self.assertNotIn("heddle-herdr-app-orchestrator", runs[0])
 
     def test_list_und_inbox_filtern_nach_team(self):
         repo = self.add_team()
@@ -185,10 +185,10 @@ class RoutingTests(FabricCase):
         self.ok("edit", tid, "--body", BODY, "--from", "mensch")
         self.set_live({})
         self.ok("dispatch", tid, "--from", "mensch")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         result = self.ok("dispatch", tid, "--from", "mensch")
-        self.assertIn("läuft schon (fab-zap-t-1)", result.stdout)
+        self.assertIn("läuft schon (heddle-zap-t-1)", result.stdout)
         self.assertEqual(self.hc_calls("run"), [])
         self.assertEqual(self.hc_calls("send")[0][1], "t7")
 

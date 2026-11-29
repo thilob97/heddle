@@ -194,7 +194,7 @@ def render(top):
     return "\n\n".join(blocks) + "\n"
 
 
-def build(raw, actor="fab"):
+def build(raw, actor="heddle"):
     """Karte erzeugen, nur bei Änderung atomar schreiben und committen."""
     top = repos._root(raw)
     target = os.path.join(repos._fabric_folder(top), MAP)

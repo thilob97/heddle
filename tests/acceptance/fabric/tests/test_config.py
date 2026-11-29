@@ -55,14 +55,14 @@ class RosterTests(ConfigCase):
         self.ok("assign", tid, "zap", "--from", "mensch")
         self.set_terminals(
             [
-                {"address": "t5", "name": "fab-zap-t-1", "state": "live",
+                {"address": "t5", "name": "heddle-zap-t-1", "state": "live",
                  "status": "working"},
-                {"address": "t0", "name": "fab-orchestrator", "state": "live",
+                {"address": "t0", "name": "heddle-orchestrator", "state": "live",
                  "status": "idle"},
             ]
         )
         payload = json.loads(self.ok("roster", "--json").stdout)
-        self.assertEqual(payload["path"], "fabric.db/config.roster")
+        self.assertEqual(payload["path"], "heddle.db/config.roster")
         self.assertEqual(payload["max_sessions"], 4)
         self.assertEqual(payload["reviewer"], "ada")
         self.assertEqual(
@@ -79,7 +79,7 @@ class RosterTests(ConfigCase):
         self.assertEqual(zap["open_tickets"], 1)
         self.assertEqual(
             zap["sessions"],
-            [{"name": "fab-zap-t-1", "terminal": "t5", "status": "working"}],
+            [{"name": "heddle-zap-t-1", "terminal": "t5", "status": "working"}],
         )
         ada = rows["ada"]
         self.assertEqual((ada["program"], ada["model"], ada["flags"]),
@@ -103,10 +103,10 @@ class RosterTests(ConfigCase):
 
     def test_roster_fehlt(self):
         os.unlink(self.roster)
-        result = self.cli("roster", "--json", env={"FAB_ROSTER": self.roster})
+        result = self.cli("roster", "--json", env={"HEDDLE_ROSTER": self.roster})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Roster fehlt", result.stderr)
-        self.assertIn("fabric.db/config.roster", result.stderr)
+        self.assertIn("heddle.db/config.roster", result.stderr)
 
 
 class AgentTests(ConfigCase):
@@ -192,7 +192,7 @@ class AgentTests(ConfigCase):
              "reserviert"),
             (("add", "mensch", "--role", "r", "--argv-json", '["x"]'),
              "reserviert"),
-            (("add", "fab", "--role", "r", "--argv-json", '["x"]'),
+            (("add", "heddle", "--role", "r", "--argv-json", '["x"]'),
              "reserviert"),
             (("add", "preamble", "--role", "r", "--argv-json", '["x"]'),
              "reserviert"),
@@ -264,12 +264,12 @@ class AgentTests(ConfigCase):
 
     def test_agent_edit_rename_verweigert_bei_arbeit(self):
         before = self.roster_json()
-        self.set_live({"fab-zap-t-1": "t5"})
+        self.set_live({"heddle-zap-t-1": "t5"})
         result = self.cli("agent", "edit", "zap", "--rename", "zoe",
                           "--from", "mensch")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("nicht umbenannt", result.stderr)
-        self.assertIn("laufende Sessions: fab-zap-t-1", result.stderr)
+        self.assertIn("laufende Sessions: heddle-zap-t-1", result.stderr)
         self.assertEqual(self.roster_json(), before)
 
         self.set_live({})
@@ -304,10 +304,10 @@ class AgentTests(ConfigCase):
     def test_agent_rm_nennt_alle_gruende(self):
         tid = self.new("Offen")
         self.ok("assign", tid, "ada", "--from", "mensch")
-        self.set_live({"fab-ada-t-1": "t5"})
+        self.set_live({"heddle-ada-t-1": "t5"})
         result = self.cli("agent", "rm", "ada", "--from", "mensch")
         self.assertNotEqual(result.returncode, 0)
-        for part in ("Prüfer", f"{tid} (draft)", "fab-ada-t-1"):
+        for part in ("Prüfer", f"{tid} (draft)", "heddle-ada-t-1"):
             self.assertIn(part, result.stderr)
         self.assertEqual([row["name"] for row in self.roster_json()["agents"]],
                          ["zap", "ada"])
@@ -465,7 +465,7 @@ class OrchestratorTests(ConfigCase):
         self.assertEqual(
             payload,
             {"team": "herdr-app", "live": False,
-             "name": "fab-herdr-app-orchestrator", "terminal": None,
+             "name": "heddle-herdr-app-orchestrator", "terminal": None,
              "status": None, "started_at": None, "start": None},
         )
         self.assertIn("läuft nicht", self.ok("orchestrator", "status").stdout)
@@ -473,7 +473,7 @@ class OrchestratorTests(ConfigCase):
     def test_status_json_mit_lauf(self):
         self.ok("orchestrator", "start")
         self.set_terminals(
-            [{"address": "t0", "name": "fab-orchestrator", "state": "live",
+            [{"address": "t0", "name": "heddle-orchestrator", "state": "live",
               "status": "working"}]
         )
         payload = json.loads(self.ok("orchestrator", "status", "--json").stdout)
@@ -491,7 +491,7 @@ class OrchestratorTests(ConfigCase):
         self.assertFalse(payload["live"])
 
     def test_restart_bricht_ab_wenn_kill_scheitert(self):
-        self.set_live({"fab-herdr-app-orchestrator": "t0"})
+        self.set_live({"heddle-herdr-app-orchestrator": "t0"})
         self.clear_log()
         result = self.cli(
             "orchestrator", "restart", "--from", "mensch",
@@ -502,7 +502,7 @@ class OrchestratorTests(ConfigCase):
         self.assertEqual(self.hc_calls("run"), [])
 
     def test_restart_mit_from(self):
-        self.set_live({"fab-orchestrator": "t0"})
+        self.set_live({"heddle-orchestrator": "t0"})
         mark = self.mark()
         self.clear_log()
         result = self.ok("orchestrator", "restart", "--from", "mensch")
@@ -748,7 +748,7 @@ class FreitextTests(ConfigCase):
 
     def test_wake_schickt_den_text_mit(self):
         tid = self.new("Hand")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         for mark in self.MARKS:
             self.ok("wake", tid, "zap", "--from", "mensch", "--", mark)
             self.assertIn(f"„{mark}“", self.hc_calls("send")[-1][-1])
@@ -756,7 +756,7 @@ class FreitextTests(ConfigCase):
     def test_wake_ohne_dashdash_bleibt_moeglich(self):
         tid = self.new("Hand")
         self.ok("wake", tid, "mensch", "--from", "zap")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.ok("wake", tid, "zap", "--from", "mensch", "hallo welt")
         self.assertIn("„hallo welt“", self.hc_calls("send")[-1][-1])
 
@@ -793,7 +793,7 @@ class VersionTests(ConfigCase):
         # heddle über `--version`.
         result = self.ok("--version")
         self.assertRegex(result.stdout.strip(),
-                         r"^heddle \d{4}-\d{2}-\d{2} · [0-9a-f]{7,}")
+                         r"^heddle \S+ · (\d{4}-\d{2}-\d{2}|unbekannt) · ([0-9a-f]{7,}|ohne Git)")
 
 
 class AutoCommitTests(ConfigCase):
@@ -1064,12 +1064,12 @@ class TeamTests(ConfigCase):
         self.assertEqual(self.roster_json(), before)
 
         self.patch_ticket(tid, status="done")
-        self.set_live({"fab-zwei-orchestrator": "t0"})
+        self.set_live({"heddle-zwei-orchestrator": "t0"})
         with self.assertRaises(FabError) as ctx:
             self.config_call(config.remove_team, "zwei", "mensch")
         text = str(ctx.exception)
-        self.assertIn("fab-zwei-orchestrator", text)
-        self.assertIn("fab orchestrator stop zwei", text)
+        self.assertIn("heddle-zwei-orchestrator", text)
+        self.assertIn("heddle orchestrator stop zwei", text)
         self.assertEqual(self.roster_json(), before)
 
         self.set_live({})

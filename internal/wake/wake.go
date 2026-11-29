@@ -17,6 +17,7 @@ import (
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
+	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -118,7 +119,7 @@ func Process(db *store.DB, tx *store.Tx, ticket *pyjson.Object, names []string,
 					"Grund: %s\nDie Wiederholung konnte nicht gestartet werden.", target, detail)
 				event = startFailedText
 			}
-			if err := addComment(db, tx, ticket, data, "fab", comment); err != nil {
+			if err := addComment(db, tx, ticket, data, "heddle", comment); err != nil {
 				return nil, err
 			}
 			if err := db.AppendEvent(tx, "wake", id, author, name, event, reason); err != nil {
@@ -131,9 +132,9 @@ func Process(db *store.DB, tx *store.Tx, ticket *pyjson.Object, names []string,
 			}
 			comment := fmt.Sprintf("Start endgültig fehlgeschlagen: %s wurde auch im zweiten "+
 				"Versuch nicht gestartet.\nGrund: %s\nIm Mod „Erneut "+
-				"starten“ drücken oder `fab wake %s %s "+
+				"starten“ drücken oder `heddle wake %s %s "+
 				"--from mensch`.", target, detail, id, name)
-			if err := addComment(db, tx, ticket, data, "fab", comment); err != nil {
+			if err := addComment(db, tx, ticket, data, "heddle", comment); err != nil {
 				return nil, err
 			}
 			if err := db.AppendEvent(tx, "wake", id, author, name, eventText, reason); err != nil {
@@ -141,7 +142,7 @@ func Process(db *store.DB, tx *store.Tx, ticket *pyjson.Object, names []string,
 			}
 		case attempt == 2 && (eventText == "geweckt" || eventText == "gestartet"):
 			comment := fmt.Sprintf("zweiter Versuch erfolgreich: %s läuft wieder.", target)
-			if err := addComment(db, tx, ticket, data, "fab", comment); err != nil {
+			if err := addComment(db, tx, ticket, data, "heddle", comment); err != nil {
 				return nil, err
 			}
 			if err := db.AppendEvent(tx, "wake", id, author, name, startRetryText, eventText); err != nil {
@@ -397,8 +398,8 @@ func one(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author, text s
 		return "", "", nil, "", err
 	}
 	notice := "Ticket " + id + " „" + title + "“: @" + author + " hat @" + name +
-		" erwähnt, aber das Ticket hat keinen Worktree. Lies `fab show " + id +
-		"` und entscheide (`fab dispatch " + id + " --agent " + name + "`)."
+		" erwähnt, aber das Ticket hat keinen Worktree. Lies `heddle show " + id +
+		"` und entscheide (`heddle dispatch " + id + " --agent " + name + "`)."
 	result, address, reason, err := orchestratorWake(db, tx, data, notice, &team, author)
 	if err != nil {
 		return "", "", nil, "", err
@@ -420,7 +421,7 @@ func addWaiting(ticket *pyjson.Object, name string) error {
 	for _, item := range waiting {
 		text, ok := item.(string)
 		if !ok {
-			return store.ErrDelegate
+			return fmt.Errorf("Ticket-Feld waiting enthält keinen Namen")
 		}
 		if text == name {
 			return nil
@@ -531,7 +532,7 @@ func pingpongNotice(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, aut
 	}
 	text := "Ping-Pong zwischen " + author + " und " + name + " in " + id +
 		": mehr als " + strconv.Itoa(pingLimit) + " Weckungen in 10 Minuten. Bitte im Ticket klären " +
-		"(`fab show " + id + "`)."
+		"(`heddle show " + id + "`)."
 	team, hasTeam, err := TeamForTicket(data, ticket)
 	if err != nil {
 		return err
@@ -588,7 +589,7 @@ func hasText(tx *store.Tx, ticket, text string) (bool, error) {
 
 // retryDelay entspricht wake.retry_delay.
 func retryDelay() float64 {
-	raw, ok := os.LookupEnv("FAB_WAKE_RETRY_DELAY")
+	raw, ok := os.LookupEnv("HEDDLE_WAKE_RETRY_DELAY")
 	if !ok {
 		return retryDelayDefault
 	}
@@ -609,11 +610,7 @@ func scheduleRetry(ticket *pyjson.Object, name, sendText string) bool {
 	if err != nil {
 		return false
 	}
-	binary, err := os.Executable()
-	if err != nil {
-		return false
-	}
-	command := exec.Command(binary, "wake", id, name, "--from", "fab", "--retry", "--", sendText)
+	command := exec.Command(selfpath.Executable(), "wake", id, name, "--from", "heddle", "--retry", "--", sendText)
 	command.Stdin = nil
 	command.Stdout = nil
 	command.Stderr = nil

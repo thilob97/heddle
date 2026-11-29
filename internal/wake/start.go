@@ -152,12 +152,12 @@ func StartAgent(db *store.DB, tx *store.Tx, data *roster.Data,
 	}
 	if worktree == "" {
 		return StartResult{}, &roster.Error{Msg: id + ": Worktree fehlt (kein Pfad); " +
-			"fab dispatch legt ihn an"}
+			"heddle dispatch legt ihn an"}
 	}
 	info, err := os.Stat(worktree)
 	if err != nil || !info.IsDir() {
 		return StartResult{}, &roster.Error{Msg: id + ": Worktree fehlt (" + worktree + "); " +
-			"fab dispatch legt ihn an"}
+			"heddle dispatch legt ihn an"}
 	}
 	if len(entry.Argv) == 0 {
 		return StartResult{
@@ -179,9 +179,9 @@ func StartAgent(db *store.DB, tx *store.Tx, data *roster.Data,
 	}
 	answer, warning, err := startVisible(db, tx, name, worktree, entry.Argv,
 		&prompt, [][2]string{
-			{"fab.agent", agentName},
-			{"fab.ticket", id},
-			{"fab.team", team.Name},
+			{"heddle.agent", agentName},
+			{"heddle.ticket", id},
+			{"heddle.team", team.Name},
 		}, id)
 	if err != nil {
 		return StartResult{Result: startFailed, Name: new(name), Error: err.Error()}, nil
@@ -204,14 +204,14 @@ func StartOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, teamName s
 	} else {
 		team, ok, err = FirstTeam(data)
 		if err == nil && !ok {
-			return OrchestratorStart{}, &roster.Error{Msg: "Kein Team im Roster; fab team add …"}
+			return OrchestratorStart{}, &roster.Error{Msg: "Kein Team im Roster; heddle team add …"}
 		}
 	}
 	if err != nil {
 		return OrchestratorStart{}, err
 	}
 	if team.Name == "" {
-		return OrchestratorStart{}, &roster.Error{Msg: "Kein Team im Roster; fab team add …"}
+		return OrchestratorStart{}, &roster.Error{Msg: "Kein Team im Roster; heddle team add …"}
 	}
 	folder, err := orchestratorDir(team.Name)
 	if err != nil {
@@ -236,12 +236,12 @@ func StartOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, teamName s
 	}
 	name := hc.OrchestratorName(team.Name)
 	prompt := "Du bist der Fabric-Orchestrator für Team " + team.Name +
-		". Lies AGENTS.md und dann fab inbox --team " + team.Name +
-		" und fab list --team " + team.Name + "."
+		". Lies AGENTS.md und dann heddle inbox --team " + team.Name +
+		" und heddle list --team " + team.Name + "."
 	answer, warning, err := startVisible(db, tx, name, folder, team.OrchestratorArgv,
 		&prompt, [][2]string{
-			{"fab.role", "orchestrator"},
-			{"fab.team", team.Name},
+			{"heddle.role", "orchestrator"},
+			{"heddle.team", team.Name},
 		}, "Orchestrator")
 	if err != nil {
 		return OrchestratorStart{}, err
@@ -331,7 +331,7 @@ func isClaude(argv []string) bool {
 
 // claudePath entspricht claude.config_path.
 func claudePath() string {
-	raw := os.Getenv("FAB_CLAUDE_JSON")
+	raw := os.Getenv("HEDDLE_CLAUDE_JSON")
 	if raw == "" {
 		raw = "~/.claude.json"
 	}

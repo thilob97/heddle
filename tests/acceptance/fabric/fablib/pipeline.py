@@ -35,7 +35,7 @@ ABORT_PREFIX = "Abbruch: "
 TAIL_LINES = 20
 
 # T-145: Ein Schritt ohne neue Ausgabe gilt nach dieser Frist als stillstehend
-# und wird samt seiner Prozessgruppe beendet. `FAB_VERIFY_STALL` (Sekunden)
+# und wird samt seiner Prozessgruppe beendet. `HEDDLE_VERIFY_STALL` (Sekunden)
 # überschreibt den Standard.
 STALL_DEFAULT = 600.0
 STALL_EXIT = 125
@@ -46,7 +46,7 @@ POLL = 0.1
 
 def stall_seconds():
     """Stillstands-Frist eines Schritts in Sekunden; 0 schaltet sie ab."""
-    raw = os.environ.get("FAB_VERIFY_STALL")
+    raw = os.environ.get("HEDDLE_VERIFY_STALL")
     if raw is None or not str(raw).strip():
         return STALL_DEFAULT
     try:
@@ -179,8 +179,8 @@ def test_jobs(slots=None):
 
 def _step_env():
     env = dict(os.environ)
-    if not (env.get("FAB_TEST_JOBS") or "").strip():
-        env["FAB_TEST_JOBS"] = str(test_jobs())
+    if not (env.get("HEDDLE_TEST_JOBS") or "").strip():
+        env["HEDDLE_TEST_JOBS"] = str(test_jobs())
     return env
 
 
@@ -414,7 +414,7 @@ def run(
     """Alle Schritte ausführen und den Lauf speichern.
 
     `on_start` bekommt die Lauf-Id, sobald der Lauf samt Besitzdatei steht
-    (T-143). `fab verify` startet den Lauf in einem gelösten Kind und reicht
+    (T-143). `heddle verify` startet den Lauf in einem gelösten Kind und reicht
     die Id damit an den Aufrufer weiter; der Aufrufer kann sterben, ohne den
     Lauf zu verlieren.
     """
@@ -630,7 +630,7 @@ def rerun(run_id, timeout=None):
 def open_run(ticket, head):
     """Jüngster offener Lauf für Ticket und HEAD; sonst None (T-143).
 
-    `fab verify` nimmt so einen laufenden oder wartenden Lauf wieder auf,
+    `heddle verify` nimmt so einen laufenden oder wartenden Lauf wieder auf,
     statt einen zweiten für denselben Stand zu starten.
     """
     for row in reversed(store.pipeline_run_list(ticket)):

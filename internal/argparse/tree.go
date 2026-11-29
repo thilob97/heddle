@@ -1,10 +1,9 @@
-// Package argparse bildet die Kommandozeilenschnittstelle der Python-CLI
-// nativ nach: Hilfe, Nutzung, Fehlermeldungen und Exit-Codes kommen aus dem
-// argparse-Baum, den `make contract` aus der Python-Fassung exportiert.
+// Package argparse bildet die Kommandozeilenschnittstelle über einen
+// argparse-Baum ab: Hilfe, Nutzung, Fehlermeldungen und Exit-Codes. Der Baum
+// ist heddles eigener Vertrag (`internal/contract/parser.json`).
 //
-// Nachgebildet ist Python 3.11 (argparse und textwrap) mit den Einstellungen
-// der Python-CLI: prog "fab", HelpFormatter, Breite aus COLUMNS bzw. dem
-// Terminal. Wortlaut und Zeilenumbrüche sind byte-gleich.
+// Nachgebildet ist Python 3.11 (argparse und textwrap): prog "heddle",
+// HelpFormatter, Breite aus COLUMNS bzw. dem Terminal.
 package argparse
 
 import (

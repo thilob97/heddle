@@ -17,7 +17,7 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Error ist ein erwarteter Fehler; die CLI meldet ihn wie `fab`.
+// Error ist ein erwarteter Fehler; die CLI meldet ihn wie `heddle`.
 type Error struct{ Msg string }
 
 func (e *Error) Error() string { return e.Msg }
@@ -189,7 +189,7 @@ func atomicWrite(path, text string, mode os.FileMode) error {
 	if err := os.MkdirAll(folder, 0o777); err != nil {
 		return err
 	}
-	handle, err := os.CreateTemp(folder, ".fab-*.tmp")
+	handle, err := os.CreateTemp(folder, ".heddle-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -225,7 +225,7 @@ func atomicWrite(path, text string, mode os.FileMode) error {
 // repos.knowledge_add.
 func copyAtomic(source, target string) error {
 	folder := filepath.Dir(target)
-	handle, err := os.CreateTemp(folder, ".fab-*.tmp")
+	handle, err := os.CreateTemp(folder, ".heddle-*.tmp")
 	if err != nil {
 		return err
 	}

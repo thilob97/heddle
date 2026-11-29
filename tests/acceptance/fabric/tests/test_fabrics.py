@@ -191,7 +191,7 @@ class IndexAndReportTests(FabricCaseBase):
 
     def test_index_traegt_fabric_und_fabrics(self):
         tid = self.new("Fabric-Ticket")
-        # `fab index` schreibt in die DB; lesen über das Lesemodell.
+        # `heddle index` schreibt in die DB; lesen über das Lesemodell.
         self.ok("index")
         data = self.index()
         entry = next(row for row in data["tickets"] if row["id"] == tid)

@@ -52,7 +52,7 @@ func ticketTerminals(ticket *pyjson.Object, live map[string]pyjson.Value,
 		}
 		labels := row.Obj.GetOr("labels")
 		if labels.IsObject() {
-			label := labels.Obj.GetOr("fab.ticket")
+			label := labels.Obj.GetOr("heddle.ticket")
 			if label.Kind == pyjson.StringKind && strings.ToUpper(label.Text) == tid {
 				found = append(found, name)
 				continue

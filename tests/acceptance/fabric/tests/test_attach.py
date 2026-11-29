@@ -19,7 +19,7 @@ class AttachTests(FabricCase):
         tid = self.new("Mit Bild")
         source = self._source("bild.png", b"\x89PNG-eins")
         result = self.ok("attach", tid, source)
-        reference = f"![bild.png](data/fabric/cache/attachments/{tid}/1-bild.png)"
+        reference = f"![bild.png]({os.path.join(self.home, 'cache', 'attachments', tid, '1-bild.png')})"
         self.assertEqual(result.stdout.strip(), reference)
         target = self._cache(tid, "1-bild.png")
         self.assertTrue(os.path.isfile(target))
@@ -45,7 +45,7 @@ class AttachTests(FabricCase):
         before = self.ticket(tid)["body"]
         source = self._source("ohne-link.png")
         result = self.ok("attach", tid, source, "--no-edit")
-        reference = f"![ohne-link.png](data/fabric/cache/attachments/{tid}/1-ohne-link.png)"
+        reference = f"![ohne-link.png]({self.attachment(tid, '1-ohne-link.png')})"
         self.assertEqual(result.stdout.strip(), reference)
         self.assertEqual(self.ticket(tid)["body"], before)
         self.assertEqual(len(self.ticket(tid)["attachments"]), 1)
@@ -76,7 +76,7 @@ class AttachTests(FabricCase):
         tid = self.new("Namen")
         source = self._source("Mein Foto.PNG")
         result = self.ok("attach", tid, source)
-        reference = f"![mein-foto.png](data/fabric/cache/attachments/{tid}/1-mein-foto.png)"
+        reference = f"![mein-foto.png]({self.attachment(tid, '1-mein-foto.png')})"
         self.assertEqual(result.stdout.strip(), reference)
         self.assertTrue(os.path.isfile(self._cache(tid, "1-mein-foto.png")))
 
@@ -99,7 +99,7 @@ class AttachTests(FabricCase):
         self.assertIn("1-bild.png", first)
         self.assertEqual(
             second,
-            f"![bild-2.png](data/fabric/cache/attachments/{tid}/2-bild-2.png)",
+            f"![bild-2.png]({self.attachment(tid, '2-bild-2.png')})",
         )
         folder = os.path.join(self.home, "cache", "attachments", tid)
         self.assertEqual(sorted(os.listdir(folder)), ["1-bild.png", "2-bild-2.png"])
@@ -115,3 +115,29 @@ class AttachTests(FabricCase):
             rows = store.attachment_rows(tid)
         self.assertEqual(rows[0]["data"], b"\x89PNG-blob")
         self.assertEqual(rows[0]["mime"], "image/png")
+
+
+class AttachmentCacheSettingTests(FabricCase):
+    def test_einstellung_steuert_cache_ort(self):
+        cache = os.path.join(self.tmp, "eigener-cache")
+        self.ok("settings", "set", "attachment_cache", cache, "--from", "mensch")
+        tid = self.new("Cache")
+        source = os.path.join(self.tmp, "bild.png")
+        with open(source, "wb") as handle:
+            handle.write(b"\x89PNG-cache")
+        reference = self.ok("attach", tid, source).stdout.strip()
+        self.assertEqual(
+            reference,
+            f"![bild.png]({os.path.join(cache, tid, '1-bild.png')})",
+        )
+        self.assertTrue(os.path.isfile(os.path.join(cache, tid, "1-bild.png")))
+        self.assertEqual(self.ticket(tid)["attachments"][0]["path"],
+                         os.path.join(cache, tid, "1-bild.png"))
+
+    def test_relativer_pfad_ist_ein_fehler(self):
+        result = self.cli(
+            "settings", "set", "attachment_cache", "relativ/cache",
+            "--from", "mensch",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("absoluter Pfad", result.stderr)

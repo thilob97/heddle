@@ -17,18 +17,18 @@ class TestPolicyTests(FabricCase):
         return repo, tid, worktree
 
     def test_logik_ohne_test_verweigert(self):
-        repo, tid, worktree = self.vorbereiten("fabric/fablib/logik.py")
+        repo, tid, worktree = self.vorbereiten("mods/fabric/board.js")
         result = self.cli("handover", tid, "--from", "zap", "fertig")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Logik ohne Test", result.stderr)
-        self.assertIn("fabric/fablib/logik.py", result.stderr)
+        self.assertIn("mods/fabric/board.js", result.stderr)
         self.assertIn("Testmuster:", result.stderr)
         self.assertIn("Quelle: Standardmuster", result.stderr)
         self.assertEqual(self.ticket(tid)["status"], "doing")
 
     def test_logik_mit_test_geht_durch(self):
         repo, tid, worktree = self.vorbereiten(
-            "fabric/fablib/logik.py", "fabric/tests/test_logik.py"
+            "mods/fabric/board.js", "mods/fabric/test/board.js"
         )
         result = self.ok("handover", tid, "--from", "zap", "fertig")
         self.assertIn("review", result.stdout)
@@ -61,8 +61,8 @@ class TestPolicyTests(FabricCase):
         )
         for pfad in (
             "app/rechner.rb",
-            "fabric/fablib/logik.py",
-            "fabric/tests/test_logik.py",
+            "mods/fabric/main.js",
+            "mods/fabric/test/main.js",
         ):
             self.commit_in(worktree, pfad)
         self.passing_verify(worktree)
@@ -72,7 +72,7 @@ class TestPolicyTests(FabricCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Logik ohne Test", result.stderr)
         self.assertIn("app/rechner.rb", result.stderr)
-        self.assertNotIn("fabric/fablib/logik.py", result.stderr)
+        self.assertNotIn("mods/fabric/main.js", result.stderr)
         self.assertIn("Testmuster: spec/**", result.stderr)
         quelle = os.path.join(os.path.realpath(repo), ".fabric", "testpolicy.json")
         self.assertIn(f"Quelle: {quelle}", result.stderr)
@@ -85,7 +85,7 @@ class TestPolicyTests(FabricCase):
         self.assertEqual(self.ticket(tid)["status"], "review")
 
     def test_kaputtes_json_verweigert_mit_pfad(self):
-        repo, tid, worktree = self.vorbereiten("fabric/fablib/logik.py")
+        repo, tid, worktree = self.vorbereiten("mods/fabric/board.js")
         policy = os.path.join(repo, ".fabric", "testpolicy.json")
         os.makedirs(os.path.dirname(policy), exist_ok=True)
         self.write_file(policy, "{kaputt")

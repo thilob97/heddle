@@ -20,11 +20,11 @@ func repoWrite(action string, args []string, env Env) error {
 			values:   []string{"--team", "--from"},
 		})
 		if err != nil || len(p.rest) != 1 || !present(p, "--team", "--from") {
-			return errDelegate
+			return errUsage
 		}
 		if p.switches["--new"] && p.switches["--init"] {
 			// argparse: „nicht zusammen mit … erlaubt“.
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -66,11 +66,11 @@ func repoWrite(action string, args []string, env Env) error {
 	case "set":
 		p, err := parse(args, spec{values: []string{"--text", "--from"}})
 		if err != nil || len(p.rest) != 2 || !present(p, "--text", "--from") {
-			return errDelegate
+			return errUsage
 		}
 		if !repoKind(p.rest[1]) {
 			// argparse `choices`: unbekannte Datei meldet die Python-CLI.
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -88,7 +88,7 @@ func repoWrite(action string, args []string, env Env) error {
 		fmt.Fprintf(env.Stdout, "%s gespeichert\n", target)
 		return nil
 	}
-	return errDelegate
+	return errUsage
 }
 
 // repoKind meldet, ob die Datei in der Auswahl von `repo set` liegt.

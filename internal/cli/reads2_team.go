@@ -25,7 +25,7 @@ func teamOfTicket(rosterData *roster.Data, repo string) (string, bool, error) {
 	}
 	text, err := name.PyStr()
 	if err != nil {
-		return "", false, errDelegate
+		return "", false, errUsage
 	}
 	return text, true, nil
 }
@@ -40,7 +40,7 @@ func checkTeam(rosterData *roster.Data, team string) error {
 	if !found {
 		// Der leere Name hat in der Python-CLI eine eigene Meldung; die
 		// gehört ihr.
-		return errDelegate
+		return errUsage
 	}
 	return nil
 }

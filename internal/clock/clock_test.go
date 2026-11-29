@@ -30,7 +30,7 @@ func TestParseMillisekundenUndISO(t *testing.T) {
 
 func TestParseFehlerWieFab(t *testing.T) {
 	_, err := Parse("gestern")
-	if err == nil || !strings.Contains(err.Error(), "FAB_NOW ist keine ISO-Zeit und keine Millisekunden: 'gestern'") {
+	if err == nil || !strings.Contains(err.Error(), "HEDDLE_NOW ist keine ISO-Zeit und keine Millisekunden: 'gestern'") {
 		t.Fatalf("Fehler = %v", err)
 	}
 }

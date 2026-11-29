@@ -12,6 +12,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -428,17 +429,24 @@ func orchestratorAlarms(db *store.DB) (pyjson.Array, error) {
 	}
 	parsed, err := pyjson.Parse([]byte(raw))
 	if err != nil {
-		return nil, store.ErrDelegate
+		return nil, fmt.Errorf("Roster in heddle.db ist kein gültiges JSON: %w", err)
 	}
-	roster := asObject(parsed)
-	if roster == nil {
-		return nil, store.ErrDelegate
+	rosterObject := asObject(parsed)
+	if rosterObject == nil {
+		return nil, fmt.Errorf("Roster in heddle.db ist kein JSON-Objekt")
 	}
-	if migratesOnLoad(roster) {
-		// Legacy-Roster: agents.load migriert beim Laden und schreibt.
-		return nil, store.ErrDelegate
+	if migratesOnLoad(rosterObject) {
+		data, err := roster.Load(db)
+		if err != nil {
+			return nil, err
+		}
+		normalized, err := pyjson.Parse(roster.Dump(roster.ObjectValue(data.Root())))
+		if err != nil {
+			return nil, err
+		}
+		rosterObject = asObject(normalized)
 	}
-	for _, value := range asArray(field(roster, "teams")) {
+	for _, value := range asArray(field(rosterObject, "teams")) {
 		team := asObject(value)
 		if team == nil || !truthy(field(team, "name")) {
 			continue
@@ -512,7 +520,7 @@ func tickAlarm(db *store.DB, now int64) (*pyjson.Object, error) {
 	if age <= tickAlarmMS {
 		return nil, nil
 	}
-	text := fmt.Sprintf("fab tick seit %s nicht gelaufen – Stillstands-Wächter prüfen",
+	text := fmt.Sprintf("heddle tick seit %s nicht gelaufen – Stillstands-Wächter prüfen",
 		ageText(last, now))
 	return pyjson.New().
 		Set("id", fmt.Sprintf("tick:%d", last)).

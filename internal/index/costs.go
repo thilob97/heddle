@@ -1,5 +1,5 @@
 // Kosten und Liegezeiten je Ticket aus den Session-Protokollen, wie
-// fablib.costs: omp unter FAB_OMP_SESSIONS, Claude unter FAB_CLAUDE_PROJECTS.
+// fablib.costs: omp unter HEDDLE_OMP_SESSIONS, Claude unter HEDDLE_CLAUDE_PROJECTS.
 package index
 
 import (
@@ -263,8 +263,8 @@ func recordsFor(worktree string) []costRecord {
 		key   func(string) string
 	}
 	roots := []rootSpec{
-		{rootFromEnv("FAB_OMP_SESSIONS", "~/.omp/agent/sessions"), ompRecord, ompKey},
-		{rootFromEnv("FAB_CLAUDE_PROJECTS", "~/.claude/projects"), claudeRecord, claudeKey},
+		{rootFromEnv("HEDDLE_OMP_SESSIONS", "~/.omp/agent/sessions"), ompRecord, ompKey},
+		{rootFromEnv("HEDDLE_CLAUDE_PROJECTS", "~/.claude/projects"), claudeRecord, claudeKey},
 	}
 	var found []costRecord
 	for _, spec := range roots {

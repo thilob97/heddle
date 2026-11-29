@@ -14,7 +14,7 @@ import re
 from .errors import FabError
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,15}$")
-RESERVED = ("orchestrator", "mensch", "fab", "preamble")
+RESERVED = ("orchestrator", "mensch", "heddle", "preamble")
 COLORS = ("c1", "c2", "c3", "c4", "c5", "c6")
 
 DEFAULT_TEAM = "herdr-app"
@@ -409,7 +409,7 @@ def no_team_message(repo):
     shown = repo or "—"
     return (
         f"Repo „{shown}“ gehört keinem Team; "
-        f"fab team edit <team> --repo {shown} --from mensch"
+        f"heddle team edit <team> --repo {shown} --from mensch"
     )
 
 
@@ -432,7 +432,7 @@ def migrate(data):
     if not has_agents and not has_blueprints:
         return False
     if isinstance(data.get("teams"), list):
-        # Auch ein leeres `teams` ist die neue Form; sonst würde `fab team rm`
+        # Auch ein leeres `teams` ist die neue Form; sonst würde `heddle team rm`
         # des letzten Teams die Migration sofort wieder auslösen.
         return False
 

@@ -60,7 +60,7 @@ func textValue(value roster.Value) string {
 // Python in eigener Syntax ausgeben; solche Werte gehen an die Python-CLI.
 func strictText(value roster.Value) (string, error) {
 	if value.Kind == roster.ObjectKind || value.Kind == roster.ArrayKind {
-		return "", errDelegate
+		return "", errUsage
 	}
 	return value.PyStr()
 }
@@ -94,7 +94,7 @@ func stringList(value roster.Value) []string {
 func cmdRoster(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -132,7 +132,7 @@ func cmdRoster(args []string, env Env) error {
 		for _, row := range item.Obj.GetOr("sessions").Items {
 			status, err := rawStatusText(row.Obj.GetOr("status"))
 			if err != nil {
-				return errDelegate
+				return errUsage
 			}
 			name, err := strictText(row.Obj.GetOr("name"))
 			if err != nil {
@@ -164,7 +164,7 @@ func cmdRoster(args []string, env Env) error {
 	return err
 }
 
-// agentSession ist eine Session, wie `fab agents` sie zeigt.
+// agentSession ist eine Session, wie `heddle agents` sie zeigt.
 type agentSession struct {
 	Ticket   string // leer bei Terminals ohne Ticket
 	Agent    roster.Value
@@ -201,7 +201,7 @@ func sessionKey(data roster.Value) (string, bool, error) {
 		return "", false, nil
 	}
 	if key.Kind != roster.StringKind {
-		return "", false, errDelegate
+		return "", false, errUsage
 	}
 	return key.Text, true, nil
 }
@@ -213,11 +213,11 @@ func startedAt(data roster.Value) (float64, error) {
 		return 0, nil
 	}
 	if value.Kind != roster.NumberKind {
-		return 0, errDelegate
+		return 0, errUsage
 	}
 	seconds, err := strconv.ParseFloat(value.Text, 64)
 	if err != nil {
-		return 0, errDelegate
+		return 0, errUsage
 	}
 	return seconds, nil
 }
@@ -287,7 +287,7 @@ func mergeTicketSessions(sessions []roster.Session, live map[string]roster.Value
 func cmdAgents(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -323,7 +323,7 @@ func cmdAgents(args []string, env Env) error {
 	running := map[string]roster.Value{}
 	runningNames := []string{}
 	for name, row := range live {
-		if !strings.HasPrefix(name, "fab-") || roster.IsOrchestrator(name) {
+		if !strings.HasPrefix(name, "heddle-") || roster.IsOrchestrator(name) {
 			continue
 		}
 		running[name] = row
@@ -338,7 +338,7 @@ func cmdAgents(args []string, env Env) error {
 		agent := roster.Nil()
 		if row.IsObject() {
 			if labels := row.Obj.GetOr("labels"); labels.IsObject() {
-				if label := labels.Obj.GetOr("fab.agent"); label.Truthy() {
+				if label := labels.Obj.GetOr("heddle.agent"); label.Truthy() {
 					agent = label
 				}
 			}
@@ -346,7 +346,7 @@ func cmdAgents(args []string, env Env) error {
 		if !agent.Truthy() {
 			for _, item := range expansion.Agents {
 				candidate := textValue(item.Obj.GetOr("name"))
-				if strings.HasPrefix(name, "fab-"+candidate+"-") || strings.Contains(name, "-"+candidate+"-") {
+				if strings.HasPrefix(name, "heddle-"+candidate+"-") || strings.Contains(name, "-"+candidate+"-") {
 					agent = roster.String(candidate)
 					break
 				}
@@ -445,7 +445,7 @@ func cmdAgents(args []string, env Env) error {
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "Roster: %s · höchstens %d Sessions · Prüferin %s\n",
-		"fabric.db/config.roster", expansion.MaxSessions, reviewer)
+		"heddle.db/config.roster", expansion.MaxSessions, reviewer)
 	for _, item := range expansion.Agents {
 		name := textValue(item.Obj.GetOr("name"))
 		mine := []string{}

@@ -1,5 +1,4 @@
-// Tests für die Ticketbefehle über die CLI: Ausgabe, Ablage, Lesemodelle und
-// die Weitergabe an die Python-CLI, wo geweckt oder in Repos geschrieben wird.
+// Tests für die Ticketbefehle über die CLI: Ausgabe, Ablage und Lesemodelle.
 package cli
 
 import (
@@ -18,11 +17,11 @@ import (
 func prepareTicketDB(t *testing.T) (*store.DB, string, string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("FAB_HOME", home)
+	t.Setenv("HEDDLE_HOME", home)
 	t.Setenv("HOME", filepath.Join(home, "home"))
-	t.Setenv("FAB_NOW", "1800000000000")
-	t.Setenv("FAB_TICK_AUTOSTART", "0")
-	path := filepath.Join(home, "fabric.db")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
+	t.Setenv("HEDDLE_TICK_AUTOSTART", "0")
+	path := filepath.Join(home, "heddle.db")
 	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +31,7 @@ func prepareTicketDB(t *testing.T) (*store.DB, string, string) {
 		t.Fatal(err)
 	}
 	text := strings.ReplaceAll(string(schema), "CREATE TABLE sqlite_sequence(name,seq);", "")
-	for _, statement := range []string{text, "PRAGMA user_version=4"} {
+	for _, statement := range []string{text, "PRAGMA user_version=5"} {
 		if _, err := sqlDB.Exec(statement); err != nil {
 			t.Fatalf("Schema: %v", err)
 		}
@@ -211,7 +210,7 @@ func TestStatusUndAssign(t *testing.T) {
 		t.Fatalf("status = %q, %v", stdout, err)
 	}
 	if _, _, err := runWrite(t, cmdStatus, tid, "done", "--from", "zap"); err == nil ||
-		!strings.Contains(err.Error(), "nur über fab accept") {
+		!strings.Contains(err.Error(), "nur über heddle accept") {
 		t.Fatalf("done = %v", err)
 	}
 	if _, _, err := runWrite(t, cmdStatus, "T-9999", "todo", "--from", "zap"); err == nil ||
@@ -322,7 +321,7 @@ func TestAttachLegtBytesUndCacheAn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "![mein-foto.png](data/fabric/cache/attachments/" + tid + "/1-mein-foto.png)"
+	want := "![mein-foto.png](" + filepath.Join(home, "cache", "attachments", tid, "1-mein-foto.png") + ")"
 	if strings.TrimSpace(stdout) != want {
 		t.Fatalf("attach = %q", stdout)
 	}

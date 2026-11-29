@@ -1,5 +1,5 @@
 // `attach`: ein Bild als Anhang an ein Ticket hängen. Bytes in die Datenbank,
-// Cache-Datei unter `$FAB_HOME`, optional den Body verlinken.
+// Cache-Datei unter `$HEDDLE_HOME`, optional den Body verlinken.
 package lifecycle
 
 import (
@@ -12,7 +12,7 @@ import (
 // Attach entspricht cli.cmd_attach samt _attach_image.
 func Attach(db *store.DB, rawID, source, actor string, noEdit bool) (string, error) {
 	if foreignTilde(source) {
-		return "", store.ErrDelegate
+		return "", failf("Pfad mit ~Name lässt sich nicht auflösen: %s", source)
 	}
 	source = expandUser(source)
 	info, err := os.Stat(source)

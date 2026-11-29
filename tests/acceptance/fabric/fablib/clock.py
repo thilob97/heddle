@@ -1,8 +1,8 @@
-"""Zentrale Uhr: echte Zeit oder mit `FAB_NOW` eingefrorene Zeit.
+"""Zentrale Uhr: echte Zeit oder mit `HEDDLE_NOW` eingefrorene Zeit.
 
-`FAB_NOW` nimmt Millisekunden seit der Epoche oder eine ISO-Zeit. Eine
+`HEDDLE_NOW` nimmt Millisekunden seit der Epoche oder eine ISO-Zeit. Eine
 ISO-Zeit ohne Zone gilt lokal; mit `Z` oder Offset gilt die angegebene Zone.
-Ohne `FAB_NOW` bleibt die echte Uhr maßgeblich.
+Ohne `HEDDLE_NOW` bleibt die echte Uhr maßgeblich.
 """
 import os
 import time
@@ -12,7 +12,7 @@ from .errors import FabError
 
 
 def now_ms():
-    raw = (os.environ.get("FAB_NOW") or "").strip()
+    raw = (os.environ.get("HEDDLE_NOW") or "").strip()
     if not raw:
         return int(time.time() * 1000)
     return _parse(raw)
@@ -26,6 +26,6 @@ def _parse(raw):
         parsed = datetime.fromisoformat(value)
     except ValueError:
         raise FabError(
-            f"FAB_NOW ist keine ISO-Zeit und keine Millisekunden: {raw!r}"
+            f"HEDDLE_NOW ist keine ISO-Zeit und keine Millisekunden: {raw!r}"
         )
     return int(parsed.timestamp() * 1000)

@@ -18,21 +18,17 @@ import (
 func init() { register("stats", cmdStats) }
 
 // optionalRoster entspricht agents.load(required=False): fehlt der Roster,
-// gibt es keinen; muss ihn die Python-CLI erst migrieren, übernimmt sie.
-// Ein unlesbarer Roster geht ebenfalls dorthin.
+// gibt es keinen; ein unlesbarer Roster ist ein Fehler.
 func optionalRoster(db *store.DB) (*roster.Data, error) {
 	data, err := roster.Load(db)
 	if err == nil {
 		return data, nil
 	}
-	if errors.Is(err, store.ErrDelegate) {
-		return nil, err
-	}
 	var reported *roster.Error
 	if errors.As(err, &reported) && strings.HasPrefix(reported.Msg, "Roster fehlt:") {
 		return nil, nil
 	}
-	return nil, errDelegate
+	return nil, err
 }
 
 // allTicketObjects liefert alle Tickets als Lesemodell, nach Nummer.
@@ -68,7 +64,7 @@ func cmdStats(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json", "--today"},
 		values: []string{"--team"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -83,7 +79,7 @@ func cmdStats(args []string, env Env) error {
 	if value, ok := p.values["--team"]; ok {
 		team = &value
 	}
-	if err := rosterTeam(data, team, "Kein Team im Roster; fab team add …"); err != nil {
+	if err := rosterTeam(data, team, "Kein Team im Roster; heddle team add …"); err != nil {
 		return err
 	}
 	now, err := clock.NowMS()

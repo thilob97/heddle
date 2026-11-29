@@ -21,8 +21,8 @@ const TEMPLATE = `# {name}
 
 Rolle: {role}.
 
-Lies dein Ticket mit ` + "`fab show <ID>`" + `. Antworte im Ticket mit
-` + "`fab comment <ID> --from {name} \"…\"`" + ` und tagge, wen du brauchst. Neue Arbeit
+Lies dein Ticket mit ` + "`heddle show <ID>`" + `. Antworte im Ticket mit
+` + "`heddle comment <ID> --from {name} \"…\"`" + ` und tagge, wen du brauchst. Neue Arbeit
 ist ein neues Ticket mit ` + "`--blocked-by`" + `, keine Nachricht.
 `
 
@@ -51,15 +51,14 @@ func rawLoad(db *store.DB) (*roster.Data, error) {
 		return nil, err
 	}
 	if !found {
-		return nil, failf("Roster fehlt: fabric.db/config.roster; fab roster init anlegen")
+		return nil, failf("Roster fehlt: heddle.db/config.roster; heddle roster init anlegen")
 	}
 	value, err := pyjson.Decode([]byte(raw))
 	if err != nil {
-		// Die Python-CLI nennt das JSON-Detail; der Aufruf geht dorthin.
-		return nil, store.ErrDelegate
+		return nil, failf("Roster in heddle.db ist kein gültiges JSON: %s", err.Error())
 	}
 	if !value.IsObject() {
-		return nil, failf("Roster in fabric.db ist kein JSON-Objekt")
+		return nil, failf("Roster in heddle.db ist kein JSON-Objekt")
 	}
 	return roster.NewData(value.Obj), nil
 }
@@ -112,10 +111,10 @@ func LoadMigrating(db *store.DB) (*roster.Data, error) {
 			if found {
 				value, decodeErr := pyjson.Decode([]byte(raw))
 				if decodeErr != nil {
-					return store.ErrDelegate
+					return failf("Roster in heddle.db ist kein gültiges JSON: %s", decodeErr.Error())
 				}
 				if !value.IsObject() {
-					return failf("Roster in fabric.db ist kein JSON-Objekt")
+					return failf("Roster in heddle.db ist kein JSON-Objekt")
 				}
 				fresh = roster.NewData(value.Obj)
 			}
@@ -227,10 +226,10 @@ func ensureMigrated(db *store.DB, tx *store.Tx) error {
 	}
 	value, err := pyjson.Decode([]byte(raw))
 	if err != nil {
-		return store.ErrDelegate
+		return failf("Roster in heddle.db ist kein gültiges JSON: %s", err.Error())
 	}
 	if !value.IsObject() {
-		return failf("Roster in fabric.db ist kein JSON-Objekt")
+		return failf("Roster in heddle.db ist kein JSON-Objekt")
 	}
 	data := roster.NewData(value.Obj)
 	migrated, err := data.Migrate()
@@ -263,7 +262,7 @@ func syncLegacy(data *roster.Data) error {
 	agents := make([]roster.Value, len(expanded.Agents))
 	for index, row := range expanded.Agents {
 		if !row.IsObject() {
-			return store.ErrDelegate
+			return failf("Roster: Agent ist kein JSON-Objekt")
 		}
 		filtered := roster.NewObject()
 		for _, key := range row.Obj.Keys() {

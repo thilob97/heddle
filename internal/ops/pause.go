@@ -54,7 +54,7 @@ func Pause(db *store.DB, actor string) ([]string, error) {
 	if _, _, _, err := Uninstall(db, true); err != nil {
 		return nil, err
 	}
-	lines = append(lines, "Wächter aus (kein fab tick, kein Wecken)")
+	lines = append(lines, "Wächter aus (kein heddle tick, kein Wecken)")
 	live, err := hc.Live()
 	if err != nil {
 		return nil, err
@@ -183,7 +183,7 @@ func ResumeFabric(db *store.DB, actor string, emit func(string)) ([]wake.Result,
 		if err != nil {
 			return nil, err
 		}
-		if err := appendEvent(db, "orchestrator", "", "fab", teamName, "gestartet", ""); err != nil {
+		if err := appendEvent(db, "orchestrator", "", "heddle", teamName, "gestartet", ""); err != nil {
 			return nil, err
 		}
 		emit("Orchestrator " + teamName + " gestartet (" + started.Name + ")")
@@ -264,7 +264,7 @@ func catchUpPausedWakes(db *store.DB, tx *store.Tx, data *roster.Data) ([]wake.R
 		if row.Target.Valid {
 			target = row.Target.String
 		}
-		author := "fab"
+		author := "heddle"
 		if row.Actor.Valid && row.Actor.String != "" {
 			author = row.Actor.String
 		}

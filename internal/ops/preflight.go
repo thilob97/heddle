@@ -5,7 +5,6 @@
 package ops
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -23,12 +22,10 @@ const (
 )
 
 // Preflight entspricht `_ensure_tick_agent` und `_publish_tick_alarm` in
-// cli.main. Nur wenn heddle den Aufruf selbst bedient; sonst erledigt es die
-// Python-CLI. Liefert true, wenn dafür erst die Python-CLI migrieren müsste –
-// dann gehört ihr der ganze Aufruf.
-func Preflight(args []string) bool {
+// cli.main. Fehler bleiben folgenlos; der Befehl selbst meldet sie später.
+func Preflight(args []string) {
 	if len(args) == 0 {
-		return false
+		return
 	}
 	// Wie fablib.cli.main: `_ensure_tick_agent` berührt die Ablage nicht,
 	// wenn der Autostart aus ist; `_publish_tick_alarm` entfällt bei
@@ -37,40 +34,39 @@ func Preflight(args []string) bool {
 	ensure := !skipEnsure(args) && AutostartEnabled()
 	publish := !skipPublish(args)
 	if !ensure && !publish {
-		return false
+		return
 	}
 	db, err := store.Open()
 	if err != nil {
 		// Wie fablib.cli.main: eine fehlende Ablage zuerst anlegen/migrieren,
 		// dann die Nebenwirkungen ausführen. Ohne diesen Schritt bliebe der
-		// launchd-Auftrag beim ersten Aufruf in einem frischen FAB_HOME aus.
+		// launchd-Auftrag beim ersten Aufruf in einem frischen HEDDLE_HOME aus.
 		if ensureErr := bootstrap.Ensure(); ensureErr != nil {
-			// Nicht bedienbar: der Befehl scheitert gleich selbst, bevor
-			// Nebenwirkungen entstehen.
-			return false
+			// Der Befehl scheitert gleich selbst, bevor Nebenwirkungen entstehen.
+			return
 		}
 		db, err = store.Open()
 		if err != nil {
-			return false
+			return
 		}
 	}
 	defer db.Close()
 	if ensure {
-		if _, err := EnsureInstalled(db); errors.Is(err, store.ErrDelegate) {
-			return true
-		}
+		_, _ = EnsureInstalled(db)
 	}
 	if publish {
-		if err := publishTickAlarm(db); errors.Is(err, store.ErrDelegate) {
-			return true
-		}
+		_ = publishTickAlarm(db)
 	}
-	return false
 }
 
-// skipEnsure entspricht `args.install or args.uninstall`: `fab tick
+// skipEnsure entspricht `args.install or args.uninstall`: `heddle tick
 // --install/--uninstall` legt den Auftrag nicht selbst über den Autostart an.
+// `migrate` öffnet die Ablage selbst und meldet die tatsächlich geleistete
+// Migration; der Preflight darf sie nicht vorwegnehmen.
 func skipEnsure(args []string) bool {
+	if args[0] == "migrate" {
+		return true
+	}
 	return args[0] == "tick" && (hasSwitch(args[1:], "--install") ||
 		hasSwitch(args[1:], "--uninstall"))
 }

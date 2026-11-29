@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/fallback"
+	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -44,14 +44,14 @@ func failf(format string, args ...any) error {
 	return &Error{Msg: fmt.Sprintf(format, args...)}
 }
 
-// Data ist der Roster aus fabric.db/config.roster.
+// Data ist der Roster aus heddle.db/config.roster.
 type Data struct {
 	root *Object
 }
 
 // Load liest den Roster und normalisiert die Fabrics. Fehlt der Roster, kommt
-// ein *Error; müsste ihn die Python-CLI erst migrieren (Schreibvorgang),
-// kommt store.ErrDelegate und der ganze Aufruf geht dorthin.
+// ein *Error. Eine Altform (agents/blueprints ohne teams) wird einmalig unter
+// der Store-Sperre umgeschrieben.
 func Load(db *store.DB) (*Data, error) {
 	raw, found, err := db.ConfigGet(store.RosterKey)
 	if err != nil {
@@ -59,22 +59,20 @@ func Load(db *store.DB) (*Data, error) {
 	}
 	if !found {
 		if LegacyImportPending(db) {
-			return nil, store.ErrDelegate
+			return nil, failf("Roster fehlt in heddle.db: die Altdateien wurden noch nicht übernommen; heddle migrate ausführen")
 		}
-		return nil, &Error{Msg: "Roster fehlt: fabric.db/config.roster; fab roster init anlegen"}
+		return nil, &Error{Msg: "Roster fehlt: heddle.db/config.roster; heddle roster init anlegen"}
 	}
-	value, err := Decode([]byte(raw))
+	data, err := rosterData(raw)
 	if err != nil {
-		// Die Python-CLI nennt das JSON-Detail; der Aufruf geht dorthin.
-		return nil, store.ErrDelegate
+		return nil, err
 	}
-	if !value.IsObject() {
-		return nil, &Error{Msg: "Roster in fabric.db ist kein JSON-Objekt"}
-	}
-	data := &Data{root: value.Obj}
 	if data.migrateNeeded() {
-		// Die Migration schreibt die Python-CLI unter dem Store-Lock.
-		return nil, store.ErrDelegate
+		migrated, err := migrateStoredRoster(db, data)
+		if err != nil {
+			return nil, err
+		}
+		data = migrated
 	}
 	if err := data.EnsureFabrics(); err != nil {
 		return nil, err
@@ -82,10 +80,64 @@ func Load(db *store.DB) (*Data, error) {
 	return data, nil
 }
 
-// LegacyImportPending entspricht store._needs_upgrade: Fehlt
-// das Roster in der Datenbank, hat die Datenbank noch keine Konfiguration
-// übernommen (`meta.config_imported`) und liegt `roster.json` im Altordner,
-// dann importiert und verschiebt die Python-CLI die Altdateien selbst.
+// rosterData liest den gespeicherten Roster und wandelt Fehler in *Error.
+func rosterData(raw string) (*Data, error) {
+	value, err := Decode([]byte(raw))
+	if err != nil {
+		return nil, failf("Roster in heddle.db ist kein gültiges JSON: %s", err.Error())
+	}
+	if !value.IsObject() {
+		return nil, &Error{Msg: "Roster in heddle.db ist kein JSON-Objekt"}
+	}
+	return &Data{root: value.Obj}, nil
+}
+
+// migrateStoredRoster schreibt die Altform unter der Store-Sperre in die neue
+// Form. Während der Bootstrap-Migration hält `store` die Sperre bereits; dann
+// bleibt der gespeicherte Stand unverändert und der nächste Aufruf schreibt.
+func migrateStoredRoster(db *store.DB, fallback *Data) (*Data, error) {
+	if _, err := fallback.Migrate(); err != nil {
+		return nil, err
+	}
+	if store.BootstrapActive() {
+		return fallback, nil
+	}
+	fresh := fallback
+	err := db.Locked(func(tx *store.Tx) error {
+		var raw sql.NullString
+		err := tx.QueryRow("SELECT value FROM config WHERE key=?", store.RosterKey).Scan(&raw)
+		if err == nil {
+			parsed, err := rosterData(raw.String)
+			if err != nil {
+				return err
+			}
+			fresh = parsed
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if !fresh.migrateNeeded() {
+			return nil
+		}
+		if _, err := fresh.Migrate(); err != nil {
+			return err
+		}
+		text, err := pyjson.MarshalString(fresh.root)
+		if err != nil {
+			return err
+		}
+		_, err = db.ConfigSet(tx, store.RosterKey, text+"\n")
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return fresh, nil
+}
+
+// LegacyImportPending entspricht store._needs_upgrade: Fehlt das Roster in
+// der Datenbank, hat die Datenbank noch keine Konfiguration übernommen
+// (`meta.config_imported`) und liegt `roster.json` im Altordner, dann stehen
+// Altdateien zur Übernahme an.
 func LegacyImportPending(db *store.DB) bool {
 	var marker int
 	err := db.SQL.QueryRow("SELECT 1 FROM meta WHERE key='config_imported'").Scan(&marker)
@@ -93,23 +145,26 @@ func LegacyImportPending(db *store.DB) bool {
 		return false
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return true // unklarer Zustand: die Python-CLI entscheidet
+		return true // unklarer Zustand: die Altübernahme entscheidet
 	}
 	info, err := os.Stat(filepath.Join(legacyRosterDir(), "roster.json"))
 	return err == nil && !info.IsDir()
 }
 
-// legacyRosterDir entspricht store._legacy_roster_dir: `FAB_ROSTER` oder der
-// Ordner der Python-CLI.
+// LegacyRosterDir ist der Ordner der alten Python-CLI.
+const LegacyRosterDir = "~/.config/herdr-app/fabric"
+
+// legacyRosterDir entspricht store._legacy_roster_dir: `HEDDLE_ROSTER` oder
+// der Ordner der alten Python-CLI.
 func legacyRosterDir() string {
-	if raw := strings.TrimSpace(os.Getenv("FAB_ROSTER")); raw != "" {
+	if raw := strings.TrimSpace(os.Getenv("HEDDLE_ROSTER")); raw != "" {
 		path := expandUser(raw)
 		if absolute, err := filepath.Abs(path); err == nil {
 			path = absolute
 		}
 		return filepath.Dir(path)
 	}
-	return filepath.Dir(fallback.Path())
+	return expandUser(LegacyRosterDir)
 }
 
 // migrateNeeded entspricht der Vorbedingung von teams.migrate: alte Form
@@ -448,7 +503,7 @@ func (d *Data) blueprint(name Value) (*Object, error) {
 		}
 		text, err := candidate.PyStr()
 		if err != nil {
-			return nil, store.ErrDelegate
+			return nil, failf("Roster: Name ist kein Text: %s", err.Error())
 		}
 		known = append(known, text)
 	}
@@ -457,7 +512,7 @@ func (d *Data) blueprint(name Value) (*Object, error) {
 	}
 	shown, err := name.PyStr()
 	if err != nil {
-		return nil, store.ErrDelegate
+		return nil, failf("Unbekannte Blaupause: %s (vorhanden: %s)", string(Dump(name)), strings.Join(known, ", "))
 	}
 	return nil, failf("Unbekannte Blaupause: %s (vorhanden: %s)", shown, strings.Join(known, ", "))
 }
@@ -947,7 +1002,7 @@ func expandArgv(argv, model, maxCost Value) ([]string, error) {
 		return nil, err
 	}
 	if argv.Kind != ArrayKind && argv.Kind != NullKind && argv.Truthy() {
-		return nil, store.ErrDelegate
+		return nil, failf("argv muss eine JSON-Liste sein")
 	}
 	if model.Truthy() {
 		text, err := model.PyStr()

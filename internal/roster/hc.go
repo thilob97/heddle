@@ -11,8 +11,6 @@ import (
 	"os/exec"
 	"strings"
 	"time"
-
-	"github.com/thilob97/heddle/internal/store"
 )
 
 // HcError ist ein Fehler von `hc`; die Meldungen sind wortgleich mit fablib.
@@ -84,7 +82,7 @@ func Live() (map[string]Value, error) {
 		}
 		name, err := row.Obj.GetOr("name").PyStr()
 		if err != nil {
-			return nil, store.ErrDelegate
+			return nil, failf("hc ls: Terminalname ist kein Text: %s", err.Error())
 		}
 		live[name] = row
 	}

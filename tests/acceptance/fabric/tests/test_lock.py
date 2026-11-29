@@ -2,8 +2,8 @@
 
 Die globale Sperre (`data/fabric/lock`) darf nur für kurze Zustandsänderungen
 gehalten werden. Lese-Befehle müssen auch dann durchlaufen, wenn ein anderer
-Prozess sie gerade hält; Schreib-Befehle laufen nach `FAB_LOCK_TIMEOUT` in eine
-Meldung mit dem Halter. `fab handover` und `fab accept` erledigen ihre lange
+Prozess sie gerade hält; Schreib-Befehle laufen nach `HEDDLE_LOCK_TIMEOUT` in eine
+Meldung mit dem Halter. `heddle handover` und `heddle accept` erledigen ihre lange
 Arbeit (Merge-Prüfung, PR) ohne Sperre und brechen ab, wenn sich das Ticket
 inzwischen geändert hat.
 """
@@ -198,9 +198,9 @@ class LockTests(FabricCase):
         self.write_file(
             path,
             "#!/bin/sh\n"
-            'if [ -n "$FAB_TEST_STARTED" ]; then\n'
-            '  : > "$FAB_TEST_STARTED"\n'
-            '  while [ ! -e "$FAB_TEST_RELEASE" ]; do sleep 0.05; done\n'
+            'if [ -n "$HEDDLE_TEST_STARTED" ]; then\n'
+            '  : > "$HEDDLE_TEST_STARTED"\n'
+            '  while [ ! -e "$HEDDLE_TEST_RELEASE" ]; do sleep 0.05; done\n'
             "fi\n"
             "echo 'prüfung ok'\n"
             "exit 0\n",
@@ -236,8 +236,8 @@ class LockTests(FabricCase):
         proc = self.cli_popen(
             "handover", tid, "--from", "zap", "Fertig",
             marker_env={
-                "FAB_TEST_STARTED": started,
-                "FAB_TEST_RELEASE": release,
+                "HEDDLE_TEST_STARTED": started,
+                "HEDDLE_TEST_RELEASE": release,
             },
         )
         self.assertTrue(
@@ -254,9 +254,9 @@ class LockTests(FabricCase):
         self.write_file(
             path,
             "#!/bin/sh\n"
-            'if [ -n "$FAB_TEST_STARTED" ]; then\n'
-            '  : > "$FAB_TEST_STARTED"\n'
-            '  while [ ! -e "$FAB_TEST_RELEASE" ]; do sleep 0.05; done\n'
+            'if [ -n "$HEDDLE_TEST_STARTED" ]; then\n'
+            '  : > "$HEDDLE_TEST_STARTED"\n'
+            '  while [ ! -e "$HEDDLE_TEST_RELEASE" ]; do sleep 0.05; done\n'
             "fi\n"
             "test ! -f main-rot.txt\n",
         )
@@ -270,8 +270,8 @@ class LockTests(FabricCase):
         proc = self.cli_popen(
             "handover", tid, "--from", actor, "Fertig",
             marker_env={
-                "FAB_TEST_STARTED": started,
-                "FAB_TEST_RELEASE": release,
+                "HEDDLE_TEST_STARTED": started,
+                "HEDDLE_TEST_RELEASE": release,
             },
         )
         self.assertTrue(
@@ -313,9 +313,9 @@ class LockTests(FabricCase):
         return folder, real
 
     def lock_is_free(self):
-        """Beweist ohne Wanduhrbudget, ob die Sperre frei ist (`FAB_LOCK_TIMEOUT=0`)."""
+        """Beweist ohne Wanduhrbudget, ob die Sperre frei ist (`HEDDLE_LOCK_TIMEOUT=0`)."""
         with self.store_env(), mock.patch.dict(
-            os.environ, {"FAB_LOCK_TIMEOUT": "0"}
+            os.environ, {"HEDDLE_LOCK_TIMEOUT": "0"}
         ):
             try:
                 with store.locked():
@@ -407,7 +407,7 @@ class LockTests(FabricCase):
 
         result = self.cli(
             "comment", tid, "--from", "mensch", "zu spät",
-            env={"FAB_LOCK_TIMEOUT": "0.4"},
+            env={"HEDDLE_LOCK_TIMEOUT": "0.4"},
         )
 
         self.assertEqual(result.returncode, 1)
@@ -443,7 +443,7 @@ class LockTests(FabricCase):
         ]
         for args in commands:
             # Kein Wanduhrbudget: Ein Leser, der die Sperre nimmt, wartet
-            # FAB_LOCK_TIMEOUT und endet rot. `timeout` ist nur ein
+            # HEDDLE_LOCK_TIMEOUT und endet rot. `timeout` ist nur ein
             # Deadlock-Melder, keine Leistungsgrenze.
             try:
                 result = self.cli(*args, timeout=120)
@@ -593,14 +593,14 @@ class LockTests(FabricCase):
         self.git_out(repo, "commit", "-qm", "main läuft weiter")
         mark = self.mark()
         # Die Prüferin ist erreichbar: ein Wecken vor dem Commit wäre ein `hc send`.
-        self.set_live({"fab-herdr-app-ada-t-1": "t8"})
+        self.set_live({"heddle-herdr-app-ada-t-1": "t8"})
         self.clear_log()
 
         proc = self.cli_popen(
             "accept", tid,
             marker_env={
-                "FAB_TEST_STARTED": started,
-                "FAB_TEST_RELEASE": release,
+                "HEDDLE_TEST_STARTED": started,
+                "HEDDLE_TEST_RELEASE": release,
             },
         )
         self.assertTrue(
@@ -827,7 +827,7 @@ class LockTests(FabricCase):
         holder = self.start_holder()
 
         with self.store_env(), mock.patch.dict(
-            os.environ, {"FAB_LOCK_TIMEOUT": "0.4"}
+            os.environ, {"HEDDLE_LOCK_TIMEOUT": "0.4"}
         ):
             began = time.monotonic()
             with self.assertRaises(store.FabError) as ctx:
@@ -849,7 +849,7 @@ class LockTests(FabricCase):
             started, release, actor="ada"
         )
         # Zuständiger erreichbar: ein Wecken vor dem Commit wäre ein `hc send`.
-        self.set_live({"fab-herdr-app-zap-t-1": "t7"})
+        self.set_live({"heddle-herdr-app-zap-t-1": "t7"})
         self.clear_log()
 
         self.patch_ticket(tid, title="Zwischendurch geändert")
@@ -870,7 +870,7 @@ class LockTests(FabricCase):
         _repo, _tid, _worktree, proc = self.blocked_handover_roter_merge(
             started, release, actor="ada"
         )
-        self.set_live({"fab-herdr-app-zap-t-1": "t7"})
+        self.set_live({"heddle-herdr-app-zap-t-1": "t7"})
         self.clear_log()
 
         self.write_file(release, "")
@@ -890,7 +890,7 @@ class LockTests(FabricCase):
         started = os.path.join(self.tmp, "kill-started")
         release = os.path.join(self.tmp, "kill-release")
         # Orchestrator erreichbar: ein Wecken vor dem Commit wäre ein `hc send`.
-        self.set_live({"fab-herdr-app-orchestrator": "t11"})
+        self.set_live({"heddle-herdr-app-orchestrator": "t11"})
         self.clear_log()
 
         proc = self.cli_popen(
@@ -923,7 +923,7 @@ class LockTests(FabricCase):
         started = os.path.join(self.tmp, "pr-kill-started")
         release = os.path.join(self.tmp, "pr-kill-release")
         # Orchestrator erreichbar: ein Wecken vor dem Commit wäre ein `hc send`.
-        self.set_live({"fab-herdr-app-orchestrator": "t11"})
+        self.set_live({"heddle-herdr-app-orchestrator": "t11"})
         self.clear_log()
 
         proc = self.cli_popen(
@@ -958,7 +958,7 @@ class LockTests(FabricCase):
         self.ok("comment", tid, "--from", "ada", "Hinweis: Bitte Doku nachziehen")
         started = os.path.join(self.tmp, "merged-kill-started")
         release = os.path.join(self.tmp, "merged-kill-release")
-        self.set_live({"fab-herdr-app-orchestrator": "t11"})
+        self.set_live({"heddle-herdr-app-orchestrator": "t11"})
         self.clear_log()
 
         proc = self.cli_popen(

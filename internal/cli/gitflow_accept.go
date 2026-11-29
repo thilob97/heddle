@@ -29,7 +29,7 @@ func init() {
 func cmdAccept(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--pr-only"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	prOnly := p.switches["--pr-only"]
 	db, err := openDB()
@@ -70,7 +70,7 @@ func cmdAccept(args []string, env Env) error {
 	}
 	if status != "review" {
 		return UserError{fmt.Sprintf(
-			"%s: Abnahme nur im Status review (jetzt %s); erst fab handover", id, status)}
+			"%s: Abnahme nur im Status review (jetzt %s); erst heddle handover", id, status)}
 	}
 	children, err := openChildrenShell(db, id)
 	if err != nil {
@@ -348,12 +348,12 @@ func cmdAccept(args []string, env Env) error {
 				if mergedCommit == "" {
 					return UserError{fmt.Sprintf(
 						"%s: herdr-app check rot; GitHub meldet keinen Merge-Commit — "+
-							"kein Revert, fab accept erneut ausführen", id)}
+							"kein Revert, heddle accept erneut ausführen", id)}
 				}
 				if !gitflow.IsAncestor(top, mergedCommit, "HEAD") {
 					return UserError{fmt.Sprintf(
 						"%s: herdr-app check rot; Merge-Commit %s ist lokal nicht "+
-							"erreichbar — kein Revert, fab accept erneut ausführen", id, mergedCommit)}
+							"erreichbar — kein Revert, heddle accept erneut ausführen", id, mergedCommit)}
 				}
 				if _, err := gitflow.Revert(top, mergedCommit); err != nil {
 					return gitflowError(err)
@@ -680,7 +680,7 @@ func syncBase(top, base string) (string, error) {
 	}
 	foreign := []string{}
 	for _, path := range paths {
-		if !gitflow.IsFabPath(path) {
+		if !gitflow.IsHeddlePath(path) {
 			foreign = append(foreign, path)
 		}
 	}
@@ -801,7 +801,7 @@ func prBody(db *store.DB, ticket *pyjson.Object, branch string) (string, error) 
 		"- " + verdictState + " von " + by + ": " + verdictSummary + " " +
 			"(HEAD " + short(objectText(verdict, "head")) + ")",
 		"",
-		"Ticket: " + id + " (fab show " + id + ")",
+		"Ticket: " + id + " (heddle show " + id + ")",
 		"Branch: " + branch + " → " + textField(ticket, "base"),
 	}
 	issue := objectOfField(ticket, "issue")
@@ -840,7 +840,7 @@ func prFailure(ticket *pyjson.Object, reason, url string,
 func prCleanupFailure(ticket *pyjson.Object, reason, url string,
 	known map[string]bool, events *[]ticketEvent) {
 	text := "PR gemergt, Aufräumen unvollständig: " + strings.TrimSpace(reason) +
-		" — PR: " + url + "; fab accept erneut ausführen"
+		" — PR: " + url + "; heddle accept erneut ausführen"
 	id := textField(ticket, "id")
 	current := objectOfField(ticket, "pr")
 	pr := pyjson.New()
@@ -995,8 +995,8 @@ func acceptMergeChanged(db *store.DB, ticket *pyjson.Object, data *roster.Data,
 						return "Ticket " + id + " „" + textField(ticket, "title") +
 							"“: Der Merge-Stand mit " + base + " ist rot (Tree " +
 							short(tree) + "). " + headText +
-							" Bitte den Branch aktualisieren, `fab verify " + id +
-							"` und erneut `fab handover " + id + "`.", nil
+							" Bitte den Branch aktualisieren, `heddle verify " + id +
+							"` und erneut `heddle handover " + id + "`.", nil
 					}})
 			}
 		}
@@ -1022,8 +1022,8 @@ func acceptMergeChanged(db *store.DB, ticket *pyjson.Object, data *roster.Data,
 					return "Ticket " + id + " „" + textField(ticket, "title") +
 						"“: Der Merge-Stand mit " + base + " hat sich nach dem Urteil " +
 						"geändert (neuer Tree " + short(tree) + ", Branch-HEAD " +
-						short(head) + "). Checks darauf sind grün. Bitte lies `fab show " +
-						id + "`, prüfe den neuen Stand und gib mit `fab verdict " + id +
+						short(head) + "). Checks darauf sind grün. Bitte lies `heddle show " +
+						id + "`, prüfe den neuen Stand und gib mit `heddle verdict " + id +
 						" pass --from " + name + "` ein neues Urteil ab.", nil
 				}})
 		}
@@ -1142,7 +1142,7 @@ func wakeHintsAfterCommit(db *store.DB, ticket *pyjson.Object, data *roster.Data
 	id := textField(ticket, "id")
 	var results []wake.Result
 	_, err := runAfterCommit(db, ticket, rev, func(tx *store.Tx) error {
-		value, err := wake.Process(db, tx, ticket, []string{"orchestrator"}, "fab",
+		value, err := wake.Process(db, tx, ticket, []string{"orchestrator"}, "heddle",
 			listed, data, wake.Options{AllowClosed: true,
 				MessageFor: func(name string) (string, error) {
 					return "Ticket " + id + " „" + textField(ticket, "title") +

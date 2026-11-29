@@ -1,5 +1,5 @@
 // Package clock ist die zentrale Uhr wie fablib.clock: die echte Zeit oder
-// die mit FAB_NOW eingefrorene Zeit (Millisekunden seit der Epoche oder eine
+// die mit HEDDLE_NOW eingefrorene Zeit (Millisekunden seit der Epoche oder eine
 // ISO-Zeit). Eine ISO-Zeit ohne Zone gilt lokal, mit `Z` oder Offset gilt die
 // angegebene Zone.
 package clock
@@ -17,14 +17,14 @@ import (
 
 // NowMS liefert die aktuelle Zeit in Millisekunden.
 func NowMS() (int64, error) {
-	raw := strings.TrimSpace(os.Getenv("FAB_NOW"))
+	raw := strings.TrimSpace(os.Getenv("HEDDLE_NOW"))
 	if raw == "" {
 		return time.Now().UnixMilli(), nil
 	}
 	return Parse(raw)
 }
 
-// Parse liest FAB_NOW: Millisekunden oder ISO-Zeit.
+// Parse liest HEDDLE_NOW: Millisekunden oder ISO-Zeit.
 func Parse(raw string) (int64, error) {
 	if isDigits(strings.TrimLeft(raw, "+-")) {
 		value, err := strconv.ParseInt(raw, 10, 64)
@@ -34,7 +34,7 @@ func Parse(raw string) (int64, error) {
 	}
 	parsed, _, err := parseISO(raw)
 	if err != nil {
-		return 0, fmt.Errorf("FAB_NOW ist keine ISO-Zeit und keine Millisekunden: %s", pyjson.Repr(raw))
+		return 0, fmt.Errorf("HEDDLE_NOW ist keine ISO-Zeit und keine Millisekunden: %s", pyjson.Repr(raw))
 	}
 	// Python rechnet `parsed.timestamp() * 1000` als Fließkommazahl und
 	// schneidet ab; der Umweg über float64 hält das Ergebnis gleich.
@@ -60,7 +60,7 @@ var isoRE = regexp.MustCompile(
 		`(Z|[+-]\d{2}(?::?\d{2})?(?::?\d{2}(?:[.,]\d+)?)?)?$`)
 
 // parseISO bildet die von Pythons datetime.fromisoformat akzeptierten Formen
-// ab, soweit FAB_NOW sie braucht.
+// ab, soweit HEDDLE_NOW sie braucht.
 func parseISO(raw string) (time.Time, bool, error) {
 	match := isoRE.FindStringSubmatch(raw)
 	if match == nil {

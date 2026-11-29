@@ -17,7 +17,7 @@ import (
 func autopilotStart(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--until"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	until := "done"
 	if value, ok := p.values["--until"]; ok {
@@ -49,7 +49,7 @@ func autopilotStart(args []string, env Env) error {
 func autopilotStop(args []string, env Env) error {
 	p, err := parse(args, spec{})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -72,7 +72,7 @@ func autopilotStop(args []string, env Env) error {
 func autopilotResume(args []string, env Env) error {
 	p, err := parse(args, spec{})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -103,7 +103,7 @@ func autopilotResume(args []string, env Env) error {
 func alarmAck(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

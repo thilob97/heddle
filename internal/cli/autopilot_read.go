@@ -22,25 +22,25 @@ func init() {
 // interne Schleife `run` (autopilot_run.go).
 func cmdAutopilot(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	switch args[0] {
 	case "status":
 		p, err := parse(args[1:], spec{switches: []string{"--json"}})
 		if err != nil || len(p.rest) > 0 {
-			return errDelegate
+			return errUsage
 		}
 		return autopilotStatus(env, p)
 	case "log":
 		p, err := parse(args[1:], spec{switches: []string{"--json"}, values: []string{"--limit"}})
 		if err != nil || len(p.rest) > 0 {
-			return errDelegate
+			return errUsage
 		}
 		limit := 200
 		if value, ok := p.values["--limit"]; ok {
 			number, err := strconv.Atoi(strings.TrimSpace(value))
 			if err != nil {
-				return errDelegate
+				return errUsage
 			}
 			limit = number
 		}
@@ -54,7 +54,7 @@ func cmdAutopilot(args []string, env Env) error {
 	case "run":
 		return autopilotRun(args[1:], env)
 	}
-	return errDelegate
+	return errUsage
 }
 
 // autopilotStatus entspricht cmd_autopilot für die Aktion `status`.
@@ -139,17 +139,17 @@ func autopilotLog(env Env, p parsed, limit int) error {
 // cmdAlarm: `alarm status|ack [--json]`.
 func cmdAlarm(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	if args[0] == "ack" {
 		return alarmAck(args[1:], env)
 	}
 	if args[0] != "status" {
-		return errDelegate
+		return errUsage
 	}
 	p, err := parse(args[1:], spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

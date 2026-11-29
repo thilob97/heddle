@@ -239,7 +239,7 @@ func newTarget(db *store.DB, in NewInput) (*pyjson.Object, string, error) {
 	} else {
 		cwd, err := os.Getwd()
 		if err != nil {
-			return nil, "", store.ErrDelegate
+			return nil, "", fmt.Errorf("Arbeitsordner lässt sich nicht lesen: %w", err)
 		}
 		repo = mainToplevel(cwd)
 	}
@@ -329,11 +329,11 @@ func truncateRunes(text string, limit int) string {
 // absRepo entspricht cli._abs_repo.
 func absRepo(path string) (string, error) {
 	if foreignTilde(path) {
-		return "", store.ErrDelegate
+		return "", failf("Pfad mit ~Name lässt sich nicht auflösen: %s", path)
 	}
 	folder, err := filepath.Abs(expandUser(path))
 	if err != nil {
-		return "", store.ErrDelegate
+		return "", fmt.Errorf("Repo-Pfad lässt sich nicht auflösen: %w", err)
 	}
 	info, err := os.Stat(folder)
 	if err != nil || !info.IsDir() {

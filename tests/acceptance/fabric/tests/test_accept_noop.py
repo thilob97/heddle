@@ -112,7 +112,7 @@ class AcceptNoopTests(FabricCase):
 
             for field, value in (
                 ("status", "done"),
-                ("branch", "fab/T-1-anderer-branch"),
+                ("branch", "heddle/T-1-anderer-branch"),
                 ("assignee", "ada"),
                 ("title", "Anderer Titel"),
             ):
@@ -130,7 +130,7 @@ class AcceptNoopTests(FabricCase):
         os.makedirs(os.path.join(preview_dir, "home"))
         mark = self.mark()
 
-        result = self.ok("accept", tid, env={"FAB_PREVIEW_ROOT": previews})
+        result = self.ok("accept", tid, env={"HEDDLE_PREVIEW_ROOT": previews})
         self.assertFalse(os.path.exists(preview_dir))
 
         self.assertIn("ohne Änderung abgeschlossen", result.stdout)
@@ -254,7 +254,7 @@ class AcceptNoopTests(FabricCase):
         accept_calls = []
 
         def fake_sh(*args, **kwargs):
-            if args[:2] == ("fab", "accept"):
+            if args[:2] == ("heddle", "accept"):
                 accept_calls.append(args)
                 result = self.cli(*args[1:])
                 return (
@@ -265,7 +265,7 @@ class AcceptNoopTests(FabricCase):
 
         with mock.patch.object(autopilot, "ticket_ids", return_value=[tid]), \
                 mock.patch.object(
-                    autopilot, "fab_json",
+                    autopilot, "heddle_json",
                     side_effect=lambda *args, **kwargs: self.ticket(tid),
                 ), \
                 mock.patch.object(autopilot, "_sh", side_effect=fake_sh), \

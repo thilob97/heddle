@@ -584,7 +584,7 @@ func IdleDue(db *store.DB, data *roster.Data, team Team, row pyjson.Value, now *
 	if moment-last < threshold {
 		return false, "", nil
 	}
-	return true, "Leerlauf: " + strconv.Itoa(idle) + " Min. ohne Ausgabe oder fab-Aufruf", nil
+	return true, "Leerlauf: " + strconv.Itoa(idle) + " Min. ohne Ausgabe oder heddle-Aufruf", nil
 }
 
 // mentionsOrchestrator entspricht orchestrator._mentions_orchestrator.
@@ -744,7 +744,7 @@ func RestartDeferred(db *store.DB, tx *store.Tx, data *roster.Data, team Team, r
 // restartCore ist der gemeinsame Teil von Restart und RestartDeferred.
 func restartCore(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reason, actor string, attempt int) (OrchestratorStart, error) {
 	if team.Name == "" {
-		return OrchestratorStart{}, &roster.Error{Msg: "Kein Team im Roster; fab team add …"}
+		return OrchestratorStart{}, &roster.Error{Msg: "Kein Team im Roster; heddle team add …"}
 	}
 	live, err := hc.Live()
 	if err != nil {

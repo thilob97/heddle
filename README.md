@@ -9,23 +9,59 @@ Der Name kommt vom Webstuhl: Die Litze (*heddle*) hebt gezielt einzelne Fäden
 an, damit der Schuss hindurchgeht – so wie der Orchestrator Arbeit an Agenten
 verteilt.
 
-## Stand: Umzug von Python nach Go
+## Stand
 
-Heddle ist die Go-Fassung der bisherigen Python-CLI `fab`
-(`~/.config/herdr-app/fabric/fab`). Der Umzug läuft Befehl für Befehl:
+heddle ist eigenständig: Die frühere Python-CLI `fab` ist abgelöst, es gibt
+keine Weitergabe mehr. Alle Befehle des Vertrags laufen nativ; `version` meldet
+Version, Build-Datum und Commit aus den Build-Angaben.
 
-- `heddle` setzt jeden Befehl des Vertrags selbst um. An die Python-CLI
-  (`HEDDLE_FALLBACK`, Standard `~/.config/herdr-app/fabric/fab`) gehen nur noch
-  argparse-Formen (`-h`, Abkürzungen, fehlende Optionen) und einzelne
-  Fehlertexte aus Python-Bibliotheken.
-- Beide arbeiten auf derselben Datenbank (`$FAB_HOME/fabric.db`, Schema 4)
-  und schließen sich über dieselbe Sperre (`flock` auf `$FAB_HOME/lock`) aus.
-  heddle legt eine fehlende oder alte Ablage selbst an (`migrate`).
-- Ziel ist gleiches Verhalten: dieselben Argumente, Ausgaben, JSON-Formate und
-  Exit-Codes. Den Vertrag hält `docs/contract/` fest (aus der Python-CLI
-  erzeugt mit `scripts/sync-contract.sh`).
+- Datenbank: `$HEDDLE_HOME/heddle.db` (SQLite, Schema 5), Standard
+  `~/.local/share/heddle`.
+- Alte Ablagen werden beim Öffnen migriert: Akteur `fab` → `heddle`,
+  Workflow-Aktion `fab` → `heddle`, Anhangspfade absolut, Lesemodelle neu.
+  Eine alte `fabric.db` im Datenordner wird zu `heddle.db` umbenannt.
+- Der Vertrag unter `docs/contract/` wird von heddle selbst erzeugt:
+  `make contract` schreibt den Befehlskatalog (`heddle commands --json`), den
+  argparse-Baum und das Schema einer frischen Ablage.
 
-Welche Befehle schon nativ laufen, steht in `docs/ROADMAP.md`.
+## Betrieb
+
+**Installation**
+
+```sh
+make build          # bin/heddle
+make install        # sauberen, getaggten Stand nach ~/.local/bin/heddle
+```
+
+**Datenordner**
+
+Standard ist `~/.local/share/heddle`; `HEDDLE_HOME` lenkt ihn um. Dort liegen
+`heddle.db`, `lock`, `backups/`, `cache/attachments/` und `legacy/`. Der
+Anhang-Cache ist über die Einstellung `attachment_cache` umstellbar (absoluter
+Pfad, `~` erlaubt), z. B. für Herdrs `image()` innerhalb des App-Verzeichnisses:
+
+```sh
+heddle settings set attachment_cache ~/.config/herdr-app/data/heddle-cache
+```
+
+**Wächter (launchd, macOS)**
+
+`heddle tick --install` legt `dev.heddle.tick` unter
+`~/Library/LaunchAgents` an; `heddle tick --uninstall` entfernt ihn.
+`HEDDLE_TICK_AUTOSTART=0` schaltet den Autostart aus,
+`HEDDLE_TICK_NO_LAUNCHCTL=1` verhindert `launchctl`-Aufrufe (Tests).
+
+**Umgebungsvariablen**
+
+Alle Variablen heißen `HEDDLE_*`; alte `FAB_*` werden nicht mehr gelesen.
+Wichtig: `HEDDLE_HOME`, `HEDDLE_LOCK_TIMEOUT`, `HEDDLE_NOW`,
+`HEDDLE_TICK_AUTOSTART`, `HEDDLE_TICK_NO_LAUNCHCTL`,
+`HEDDLE_LAUNCH_AGENTS_DIR`, `HEDDLE_ROSTER`, `HEDDLE_PREVIEW_ROOT`,
+`HEDDLE_PREVIEW_ID`, `HEDDLE_VERIFY_STALL`, `HEDDLE_VERIFY_WAIT`,
+`HEDDLE_WAKE_RETRY_DELAY`, `HEDDLE_CLAUDE_JSON`, `HEDDLE_CLAUDE_PROJECTS`,
+`HEDDLE_OMP_SESSIONS`; für Tests zusätzlich `HEDDLE_TEST_GUARD`,
+`HEDDLE_TEST_ROOT`, `HEDDLE_TEST_JOBS`, `HEDDLE_TEST_STARTED`,
+`HEDDLE_TEST_RELEASE`.
 
 ## Entwickeln
 
@@ -33,11 +69,10 @@ Welche Befehle schon nativ laufen, steht in `docs/ROADMAP.md`.
 make build          # bin/heddle
 make test           # go vet + go test
 make acceptance     # Abnahmesuite tests/acceptance gegen bin/heddle
-make conformance    # Python-Suite aus herdr-config gegen bin/heddle (bis zur Umbenennung)
 make install        # sauberen, getaggten Stand nach ~/.local/bin/heddle
-make contract       # docs/contract/ aus der Python-CLI neu erzeugen
+make contract       # docs/contract/ aus heddle selbst erzeugen
 ```
 
-**Echte Daten:** Ohne `FAB_HOME` liest heddle die echte Ablage unter
-`~/.config/herdr-app/data/fabric`. Tests setzen `FAB_TEST_GUARD=1`; dann
-verweigert heddle jedes `FAB_HOME` außerhalb eines Temp-Ordners.
+**Echte Daten:** Ohne `HEDDLE_HOME` liest heddle die echte Ablage unter
+`~/.local/share/heddle`. Tests setzen `HEDDLE_TEST_GUARD=1`; dann verweigert
+heddle jedes `HEDDLE_HOME` außerhalb eines Temp-Ordners.

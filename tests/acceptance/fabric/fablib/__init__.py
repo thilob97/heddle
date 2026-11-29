@@ -1,1 +1,1 @@
-"""fablib — Module hinter dem Programm `fab`."""
+"""fablib — Module hinter dem Programm `heddle`."""

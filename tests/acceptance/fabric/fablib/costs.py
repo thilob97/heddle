@@ -1,7 +1,7 @@
 """Kosten und Liegezeiten je Ticket aus den Session-Protokollen.
 
-Die Kosten stehen in den JSONL-Dateien von omp (`FAB_OMP_SESSIONS`, sonst
-`~/.omp/agent/sessions`) und Claude (`FAB_CLAUDE_PROJECTS`, sonst
+Die Kosten stehen in den JSONL-Dateien von omp (`HEDDLE_OMP_SESSIONS`, sonst
+`~/.omp/agent/sessions`) und Claude (`HEDDLE_CLAUDE_PROJECTS`, sonst
 `~/.claude/projects`). Beide Wurzeln enthalten je Projekt einen Ordner: omp
 zieht das Home-Präfix ab und ersetzt nur `/` durch `-`, Claude ersetzt jedes
 Zeichen außer `[A-Za-z0-9]` durch `-`. Dateien werden über ihr Startdatum dem
@@ -194,8 +194,8 @@ def _claude_key(path):
 
 def _roots():
     return (
-        (_root("FAB_OMP_SESSIONS", "~/.omp/agent/sessions"), _omp_record, _omp_key),
-        (_root("FAB_CLAUDE_PROJECTS", "~/.claude/projects"), _claude_record, _claude_key),
+        (_root("HEDDLE_OMP_SESSIONS", "~/.omp/agent/sessions"), _omp_record, _omp_key),
+        (_root("HEDDLE_CLAUDE_PROJECTS", "~/.claude/projects"), _claude_record, _claude_key),
     )
 
 

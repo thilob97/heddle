@@ -23,11 +23,11 @@ func init() {
 func cmdVerdict(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from", "--head"}})
 	if err != nil || len(p.rest) != 3 {
-		return errDelegate
+		return errUsage
 	}
 	rawActor, ok := p.values["--from"]
 	if !ok {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(rawActor)
 	if actor == "" {
@@ -35,7 +35,7 @@ func cmdVerdict(args []string, env Env) error {
 	}
 	state := p.rest[1]
 	if state != "pass" && state != "fail" {
-		return errDelegate
+		return errUsage
 	}
 	summary := strings.TrimSpace(p.rest[2])
 	if summary == "" {
@@ -104,8 +104,8 @@ func cmdVerdict(args []string, env Env) error {
 			reviewer := rosterString(data.Root(), "reviewer")
 			tail := ""
 			if assignee != "" {
-				tail = "Lies `fab show " + id + "`, behebe die Befunde, dann " +
-					"`fab verify " + id + " --from " + assignee + "`"
+				tail = "Lies `heddle show " + id + "`, behebe die Befunde, dann " +
+					"`heddle verify " + id + " --from " + assignee + "`"
 				if reviewer != "" {
 					tail += " und @" + reviewer + " erneut erwähnen."
 				} else {
@@ -136,7 +136,7 @@ func cmdVerdict(args []string, env Env) error {
 				data, wake.Options{MessageFor: func(name string) (string, error) {
 					return "Ticket " + id + " „" + title + "“: Urteil pass auf HEAD " +
 						shortHead + " (von " + actor + "). Wenn deine Checks auf diesem " +
-						"HEAD grün sind, übergib mit `fab handover " + id + " --from " +
+						"HEAD grün sind, übergib mit `heddle handover " + id + " --from " +
 						name + " \"…\"`.", nil
 				}})
 			if err != nil {

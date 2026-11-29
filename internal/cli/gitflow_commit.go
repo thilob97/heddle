@@ -211,7 +211,7 @@ func mergeRedText(ticket *pyjson.Object, base, ref, head, tree string, report pi
 		" (" + ref + " @ " + short(head) + ", Tree " + short(tree) +
 		") ist rot, obwohl der Branch selbst grün ist:\n" + detail + "\n" +
 		"Bitte den Branch auf den aktuellen Stand von " + base + " bringen, " +
-		"`fab verify " + id + "` und erneut `fab handover " + id + "`."
+		"`heddle verify " + id + "` und erneut `heddle handover " + id + "`."
 }
 
 // ticketEvent ist ein noch nicht geschriebenes Ereignis. Python sammelt sie
@@ -237,7 +237,7 @@ func stageComment(ticket *pyjson.Object, author, text string, known map[string]b
 	rawComments, _ := ticket.Get("comments")
 	comments, ok := rawComments.(pyjson.Array)
 	if !ok && rawComments != nil {
-		return store.ErrDelegate
+		return UserError{Msg: "Ticket-Feld comments ist keine Liste"}
 	}
 	number := int64(len(comments))
 	for _, value := range comments {

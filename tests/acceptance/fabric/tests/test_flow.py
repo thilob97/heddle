@@ -1,4 +1,4 @@
-"""Workflows: Definition, Engine, CLI `fab flow`, Auslöser über `fab tick`."""
+"""Workflows: Definition, Engine, CLI `heddle flow`, Auslöser über `heddle tick`."""
 import json
 import os
 import time

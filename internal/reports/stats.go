@@ -3,13 +3,11 @@
 package reports
 
 import (
-	"errors"
 	"sort"
 
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
-	"github.com/thilob97/heddle/internal/store"
 )
 
 // teamName entspricht costs.team_name: ohne Roster oder Repo kein Team.
@@ -20,9 +18,6 @@ func teamName(rosterData *roster.Data, ticket *pyjson.Object) (string, error) {
 	repo := fieldText(field(ticket, "repo"))
 	entry, err := rosterData.TeamForRepo(repo)
 	if err != nil {
-		if errors.Is(err, store.ErrDelegate) {
-			return "", err
-		}
 		return "", failf("%v", err)
 	}
 	if !entry.IsObject() {

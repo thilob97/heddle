@@ -21,7 +21,7 @@ func init() {
 func cmdMap(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) > 1 {
-		return errDelegate
+		return errUsage
 	}
 	path := "."
 	if len(p.rest) == 1 {
@@ -29,7 +29,7 @@ func cmdMap(args []string, env Env) error {
 	}
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
-		actor = "fab"
+		actor = "heddle"
 	}
 	result, err := gitflow.BuildMap(path)
 	if err != nil {
@@ -57,11 +57,11 @@ func cmdMap(args []string, env Env) error {
 // cmdIssue entspricht cli.cmd_issue.
 func cmdIssue(args []string, env Env) error {
 	if len(args) == 0 || args[0] != "list" {
-		return errDelegate
+		return errUsage
 	}
 	p, err := parse(args[1:], spec{switches: []string{"--json"}, values: []string{"--repo"}})
 	if err != nil || len(p.rest) != 0 {
-		return errDelegate
+		return errUsage
 	}
 	repo := ""
 	if raw := p.values["--repo"]; raw != "" {
@@ -72,7 +72,7 @@ func cmdIssue(args []string, env Env) error {
 	} else {
 		cwd, cwdErr := os.Getwd()
 		if cwdErr != nil {
-			return errDelegate
+			return errUsage
 		}
 		repo = gitflow.MainToplevel(cwd)
 	}
@@ -112,7 +112,7 @@ func cmdIssue(args []string, env Env) error {
 // absRepoCLI entspricht cli._abs_repo samt Fehlertexten.
 func absRepoCLI(raw string) (string, error) {
 	if strings.HasPrefix(raw, "~") && raw != "~" && !strings.HasPrefix(raw, "~/") {
-		return "", errDelegate
+		return "", errUsage
 	}
 	path := raw
 	if path == "~" || strings.HasPrefix(path, "~/") {
@@ -122,7 +122,7 @@ func absRepoCLI(raw string) (string, error) {
 	}
 	folder, err := filepath.Abs(path)
 	if err != nil {
-		return "", errDelegate
+		return "", errUsage
 	}
 	info, err := os.Stat(folder)
 	if err != nil || !info.IsDir() {

@@ -23,22 +23,22 @@ class CostsCliCase(FabricCase):
         self.claude_root = os.path.join(self.tmp, "claude-projects")
         os.makedirs(self.omp_root, exist_ok=True)
         os.makedirs(self.claude_root, exist_ok=True)
-        self.env["FAB_OMP_SESSIONS"] = self.omp_root
-        self.env["FAB_CLAUDE_PROJECTS"] = self.claude_root
+        self.env["HEDDLE_OMP_SESSIONS"] = self.omp_root
+        self.env["HEDDLE_CLAUDE_PROJECTS"] = self.claude_root
         patcher = mock.patch.dict(
             os.environ,
             {
-                "FAB_OMP_SESSIONS": self.omp_root,
-                "FAB_CLAUDE_PROJECTS": self.claude_root,
+                "HEDDLE_OMP_SESSIONS": self.omp_root,
+                "HEDDLE_CLAUDE_PROJECTS": self.claude_root,
             },
         )
         patcher.start()
         self.addCleanup(patcher.stop)
-        if "FAB_NOW" in os.environ:
-            self._saved_now = os.environ["FAB_NOW"]
-            self.addCleanup(os.environ.__setitem__, "FAB_NOW", self._saved_now)
+        if "HEDDLE_NOW" in os.environ:
+            self._saved_now = os.environ["HEDDLE_NOW"]
+            self.addCleanup(os.environ.__setitem__, "HEDDLE_NOW", self._saved_now)
         else:
-            self.addCleanup(os.environ.pop, "FAB_NOW", None)
+            self.addCleanup(os.environ.pop, "HEDDLE_NOW", None)
         noon = datetime.now().replace(
             hour=12, minute=0, second=0, microsecond=0
         )
@@ -48,8 +48,8 @@ class CostsCliCase(FabricCase):
         """Fixtuhr für Subprozesse und direkte store-Aufrufe setzen."""
         self._now = moment
         raw = moment.isoformat(timespec="milliseconds")
-        self.env["FAB_NOW"] = raw
-        os.environ["FAB_NOW"] = raw
+        self.env["HEDDLE_NOW"] = raw
+        os.environ["HEDDLE_NOW"] = raw
 
     def now(self):
         return int(self._now.timestamp() * 1000)
@@ -111,7 +111,7 @@ class CostsCliCase(FabricCase):
             sessions=[
                 {
                     "agent": "zap",
-                    "name": f"fab-herdr-app-zap-{tid.lower()}",
+                    "name": f"heddle-herdr-app-zap-{tid.lower()}",
                     "terminal": "t1",
                     "started_at": started,
                 }

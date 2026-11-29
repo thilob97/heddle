@@ -1,4 +1,4 @@
-"""Abnahme per GitHub-PR: `fab accept` mit und ohne `--pr-only`.
+"""Abnahme per GitHub-PR: `heddle accept` mit und ohne `--pr-only`.
 
 Geprüft wird black box über die CLI gegen echte lokale Bare-Remotes; `gh` ist
 ein Stub, der PR-Zustand, Ansicht und Merge protokolliert.
@@ -146,7 +146,7 @@ sys.exit(0)
 '''
 
 URL = "https://github.com/test/repo/pull/7"
-BRANCH = "fab/T-1-kurzer-titel"
+BRANCH = "heddle/T-1-kurzer-titel"
 
 
 class PrAcceptTests(FabricCase):
@@ -559,7 +559,7 @@ class PrAcceptTests(FabricCase):
         self.assertIn("## Checks", body)
         self.assertIn("## Urteil", body)
         self.assertIn("Ticket: T-1", body)
-        self.assertIn("fab/T-1-kurzer-titel → main", body)
+        self.assertIn("heddle/T-1-kurzer-titel → main", body)
 
     def test_pr_body_closes_verknuepftes_issue(self):
         repo, tid, worktree = self.review_ticket()
@@ -754,7 +754,7 @@ class PrAcceptTests(FabricCase):
         # main ändert eine Datei des Tickets (ohne Konflikt).
         self.main_changes_shared_file(repo)
         self.git_out(repo, "push", "-q", "origin", "main")
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         self.clear_log()
         mark = self.mark()
 
@@ -951,7 +951,7 @@ class PrAcceptTests(FabricCase):
         self.push_to_origin(
             bare, "fremd", "liste.txt", self.LISTE.replace("zeile 8\n", "zeile acht\n")
         )
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         self.clear_log()
         mark = self.mark()
 
@@ -981,7 +981,7 @@ class PrAcceptTests(FabricCase):
         repo, tid, worktree = self.ready_ticket()
         bare = self.setup_origin(repo)
         # origin bleibt auf dem alten main stehen; vor dem Handover kommt lokal
-        # nur ein fab-Auto-Commit unter `.fabric/` hinzu.
+        # nur ein heddle-Auto-Commit unter `.fabric/` hinzu.
         self.write_file(os.path.join(repo, ".fabric", "notiz.txt"), "nur fabric\n")
         self.git_out(repo, "add", ".fabric/notiz.txt")
         self.git_out(repo, "commit", "-qm", "chore: Fabric-Notiz")
@@ -1006,8 +1006,8 @@ class PrAcceptTests(FabricCase):
             0,
         )
 
-    def accept_mit_fab_commit(self, *paths, message="chore: fab-Konfiguration"):
-        """Ein fab-eigener Commit lokal auf main, dann der volle Abnahmeweg."""
+    def accept_mit_fab_commit(self, *paths, message="chore: heddle-Konfiguration"):
+        """Ein heddle-eigener Commit lokal auf main, dann der volle Abnahmeweg."""
         repo, tid, worktree = self.ready_ticket()
         bare = self.setup_origin(repo)
         for name in paths:
@@ -1061,7 +1061,7 @@ class PrAcceptTests(FabricCase):
 
     def test_app_konfiguration_commit_wird_rebased_und_die_basis_gepusht(self):
         # Der Autopilot legt App-Konfiguration wie settings.json selbst als
-        # Commit auf main ab (`ensure_clean_main`); `fab accept` nimmt ihn mit.
+        # Commit auf main ab (`ensure_clean_main`); `heddle accept` nimmt ihn mit.
         app_config = "settings.json"
         repo, tid, worktree, bare = self.accept_mit_fab_commit(
             app_config, message="chore: UI-Konfiguration (Autopilot)"
@@ -1095,7 +1095,7 @@ class PrAcceptTests(FabricCase):
         self.assertIn("fremde lokale Commits", result.stderr)
         self.assertIn("fremd.txt", result.stderr)
         # Die Meldung nennt alle erlaubten Pfade, nicht nur `.fabric/`.
-        for allowed in managed.FAB_PATHS:
+        for allowed in managed.HEDDLE_PATHS:
             self.assertIn(allowed, result.stderr)
         ticket = self.ticket(tid)
         self.assertEqual(ticket["status"], "review")

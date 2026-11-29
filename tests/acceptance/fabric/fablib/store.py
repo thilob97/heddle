@@ -1,6 +1,6 @@
-"""Zustand unter `$FAB_HOME`: SQLite ist die einzige Datenquelle.
+"""Zustand unter `$HEDDLE_HOME`: SQLite ist die einzige Datenquelle.
 
-Die Datenbank liegt in `data/fabric/fabric.db` (WAL). Die Lesemodelle für Mod
+Die Datenbank liegt in `data/fabric/heddle.db` (WAL). Die Lesemodelle für Mod
 und Sidebar stehen in `read_models` (Schlüssel `index` und `ticket:<ID>`, Wert
 jeweils das frühere JSON-Dokument). Schreibvorgänge laufen unter einem
 prozessweiten, reentranten flock und genau einer SQLite-Transaktion; `meta.rev`
@@ -38,13 +38,13 @@ from .errors import FabError
 class PersistError(FabError):
     """Befehl scheitert, sein bisheriger Zustand soll aber festgeschrieben werden.
 
-    Beispiel: `fab dispatch` legt Branch und Worktree an, der Agentenstart
+    Beispiel: `heddle dispatch` legt Branch und Worktree an, der Agentenstart
     scheitert; beides bleibt für den zweiten Versuch erhalten.
     """
 
-DEFAULT_HOME = "~/.config/herdr-app/data/fabric"
+DEFAULT_HOME = "~/.local/share/heddle"
 LOCK_TIMEOUT_DEFAULT = 30.0
-_SCHEMA_VERSION = 4
+_SCHEMA_VERSION = 5
 STATUSES = ("draft", "todo", "doing", "review", "done", "dropped")
 MAX_CHILDREN = 3
 AUTOPILOT_LOG_MAX = 2000
@@ -218,14 +218,14 @@ _SCHEMA = (
 
 
 def home():
-    raw = os.environ.get("FAB_HOME")
-    if os.environ.get("FAB_TEST_GUARD"):
+    raw = os.environ.get("HEDDLE_HOME")
+    if os.environ.get("HEDDLE_TEST_GUARD"):
         # Tests dürfen niemals auf das Standard-Home fallen: dort liegen die
         # echten Daten des Menschen.
         if not raw:
             raise FabError(
-                "Test ohne FAB_HOME: Fabric-Tests brauchen ein temporäres "
-                "FAB_HOME unter dem Temp-Ordner"
+                "Test ohne HEDDLE_HOME: Fabric-Tests brauchen ein temporäres "
+                "HEDDLE_HOME unter dem Temp-Ordner"
             )
         resolved = os.path.realpath(os.path.abspath(os.path.expanduser(raw)))
         roots = {
@@ -235,14 +235,14 @@ def home():
             os.path.realpath("/var/folders"),
             os.path.realpath("/private/var/folders"),
         }
-        if os.environ.get("FAB_TEST_ROOT"):
-            roots.add(os.path.realpath(os.environ["FAB_TEST_ROOT"]))
+        if os.environ.get("HEDDLE_TEST_ROOT"):
+            roots.add(os.path.realpath(os.environ["HEDDLE_TEST_ROOT"]))
         if not any(
             resolved == root or resolved.startswith(root + os.sep)
             for root in roots
         ):
             raise FabError(
-                "Test-FAB_HOME muss unter einem Temp-Ordner liegen, "
+                "Test-HEDDLE_HOME muss unter einem Temp-Ordner liegen, "
                 f"nicht {resolved}"
             )
     raw = raw or DEFAULT_HOME
@@ -270,7 +270,7 @@ def holder_path():
 
 
 def db_path():
-    return os.path.join(home(), "fabric.db")
+    return os.path.join(home(), "heddle.db")
 
 
 def legacy_dir():
@@ -319,7 +319,7 @@ def bootstrap_active():
 
 
 def _sync_home():
-    """Verbindung und Puffer wechseln, wenn FAB_HOME sich ändert (Tests)."""
+    """Verbindung und Puffer wechseln, wenn HEDDLE_HOME sich ändert (Tests)."""
     global _state_home
     current = home()
     if _state_home == current:
@@ -420,8 +420,8 @@ def _connect():
 
 
 def _lock_timeout():
-    """Zeitlimit für den flock aus `FAB_LOCK_TIMEOUT` (Sekunden, >= 0)."""
-    raw = os.environ.get("FAB_LOCK_TIMEOUT")
+    """Zeitlimit für den flock aus `HEDDLE_LOCK_TIMEOUT` (Sekunden, >= 0)."""
+    raw = os.environ.get("HEDDLE_LOCK_TIMEOUT")
     if raw is None or not str(raw).strip():
         return LOCK_TIMEOUT_DEFAULT
     try:
@@ -432,7 +432,7 @@ def _lock_timeout():
 
 
 def _holder_command():
-    command = " ".join(sys.argv).strip() or "fab"
+    command = " ".join(sys.argv).strip() or "heddle"
     return command[:120]
 
 
@@ -459,7 +459,7 @@ def _read_holder():
         return None
     command = data.get("command")
     if not isinstance(command, str) or not command:
-        command = "fab"
+        command = "heddle"
     try:
         started = float(data.get("started"))
     except (TypeError, ValueError):
@@ -477,12 +477,12 @@ def _clear_holder():
 def _lock_busy_text():
     holder = _read_holder()
     if holder is None:
-        return "fabric-Lock gesperrt (Halter unbekannt)"
+        return "heddle-Sperre gesperrt (Halter unbekannt)"
     age = 0
     if holder["started"] is not None:
         age = max(0, int(time.time() - holder["started"]))
     return (
-        f"fabric-Lock gesperrt von PID {holder['pid']} "
+        f"heddle-Sperre gesperrt von PID {holder['pid']} "
         f"({holder['command']}) seit {age} s"
     )
 
@@ -511,7 +511,7 @@ def _acquire(handle, timeout=None):
 def _flock():
     """Bootstrap-/Migrations-Lock; nicht reentrant, nie innerhalb von `locked()`.
 
-    Wie `locked()` wartet auch die Migration nur `FAB_LOCK_TIMEOUT` und meldet
+    Wie `locked()` wartet auch die Migration nur `HEDDLE_LOCK_TIMEOUT` und meldet
     danach den Halter aus `lock.holder`, statt unbegrenzt zu blockieren.
     """
     os.makedirs(home(), exist_ok=True)
@@ -813,7 +813,7 @@ def atomic_write(path, text, mode=None):
     """Erst in eine temporäre Datei, dann mit os.replace an ihren Platz."""
     folder = os.path.dirname(path) or "."
     os.makedirs(folder, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".fab-", suffix=".tmp")
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".heddle-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
@@ -1521,7 +1521,7 @@ TICK_ALARM_MS = 5 * 60 * 1000
 
 
 def last_tick():
-    """Zeitpunkt des letzten `fab tick` in Millisekunden, sonst `None`."""
+    """Zeitpunkt des letzten `heddle tick` in Millisekunden, sonst `None`."""
     try:
         return int(meta_get("last_tick"))
     except (TypeError, ValueError):
@@ -2200,18 +2200,31 @@ def pipeline_steps(run_id):
 # ---------------------------------------------------------------- Anhänge
 
 
-CACHE_PREFIX = "data/fabric/cache/attachments"
+def attachment_cache_root():
+    """Eingestellter Cache-Ordner; Standard unter `$HEDDLE_HOME`."""
+    raw = config_get("roster")
+    value = ""
+    if raw:
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = {}
+        if isinstance(data, dict):
+            value = str(data.get("attachment_cache") or "").strip()
+    if value:
+        return os.path.expanduser(value)
+    return os.path.join(cache_dir(), "attachments")
 
 
 def attachment_cache_rel(tid, position, name):
-    """Pfad, den UI und Prompt nennen: relativ zum App-Home."""
-    return f"{CACHE_PREFIX}/{tid}/{int(position)}-{name}"
+    """Absoluter Pfad, den UI und Prompt nennen."""
+    return attachment_cache_abs(tid, position, name)
 
 
 def attachment_cache_abs(tid, position, name):
-    """Tatsächlicher Ablageort im Wegwerf-Cache unter `$FAB_HOME`."""
+    """Tatsächlicher Ablageort im Cache-Ordner."""
     return os.path.join(
-        cache_dir(), "attachments", tid, f"{int(position)}-{name}"
+        attachment_cache_root(), tid, f"{int(position)}-{name}"
     )
 
 
@@ -2611,8 +2624,8 @@ def _import_legacy_attachments(conn):
 
 
 def _legacy_roster_dir():
-    """Ordner der Altkonfiguration: `FAB_ROSTER`-Pfad oder `<repo>/fabric/`."""
-    raw = os.environ.get("FAB_ROSTER")
+    """Ordner der Altkonfiguration: `HEDDLE_ROSTER`-Pfad oder `<repo>/fabric/`."""
+    raw = os.environ.get("HEDDLE_ROSTER")
     if raw:
         path = os.path.abspath(os.path.expanduser(raw))
         return os.path.dirname(path)

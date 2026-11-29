@@ -42,7 +42,7 @@ func liveTerminals() ([]string, map[string]pyjson.Value) {
 }
 
 // ticketTerminals entspricht agents.ticket_terminals: Live-Terminals eines
-// Tickets per `fab.ticket`-Label oder Namensschema, in `hc ls`-Reihenfolge.
+// Tickets per `heddle.ticket`-Label oder Namensschema, in `hc ls`-Reihenfolge.
 func ticketTerminals(ticket *pyjson.Object, names []string, live map[string]pyjson.Value) []string {
 	tidValue, _ := ticket.Get("id")
 	tid := strings.ToUpper(pyText(tidValue))
@@ -55,7 +55,7 @@ func ticketTerminals(ticket *pyjson.Object, names []string, live map[string]pyjs
 		if row.IsObject() {
 			labels := row.Obj.GetOr("labels")
 			if labels.IsObject() {
-				if labelled := labels.Obj.GetOr("fab.ticket"); labelled.Truthy() &&
+				if labelled := labels.Obj.GetOr("heddle.ticket"); labelled.Truthy() &&
 					strings.ToUpper(labelled.Text) == tid {
 					found = append(found, name)
 					continue

@@ -21,7 +21,7 @@ class StoreTests(FabricCase):
             store._fallback.discard(self.home)
         for suffix in ("", "-wal", "-shm"):
             try:
-                os.remove(os.path.join(self.home, "fabric.db" + suffix))
+                os.remove(os.path.join(self.home, "heddle.db" + suffix))
             except FileNotFoundError:
                 pass
 

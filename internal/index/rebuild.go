@@ -1,10 +1,11 @@
 // Das Lesemodell `index` wie fablib.index.build: Tickets, Inbox, Roster,
-// Teams, Fabrics und die letzten Ereignisse. `fab index` schreibt es unter
+// Teams, Fabrics und die letzten Ereignisse. `heddle index` schreibt es unter
 // der Sperre in `read_models` und zählt `meta.rev` hoch.
 package index
 
 import (
 	"database/sql"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -137,17 +138,14 @@ func Build(db *store.DB) (*pyjson.Object, error) {
 }
 
 // loadRoster entspricht agents.load(required=False) für den Index: fehlt der
-// Roster, kommt (nil, nil, nil); Altformen und unlesbares JSON übernimmt die
-// Python-CLI. Der rohe Roster bleibt für die Blaupausen-Zeilen erhalten.
+// Roster, kommt (nil, nil, nil); eine Altform migriert roster.Load. Der rohe
+// Roster bleibt für die Blaupausen-Zeilen erhalten.
 func loadRoster(db *store.DB) (*pyjson.Object, *roster.Data, error) {
 	raw, found, err := db.ConfigGet(store.RosterKey)
 	if err != nil {
 		return nil, nil, err
 	}
 	if !found {
-		if roster.LegacyImportPending(db) {
-			return nil, nil, store.ErrDelegate
-		}
 		return nil, nil, nil
 	}
 	data, err := roster.Load(db)
@@ -156,11 +154,11 @@ func loadRoster(db *store.DB) (*pyjson.Object, *roster.Data, error) {
 	}
 	parsed, err := pyjson.Parse([]byte(raw))
 	if err != nil {
-		return nil, nil, store.ErrDelegate
+		return nil, nil, fmt.Errorf("Roster in heddle.db ist kein gültiges JSON: %w", err)
 	}
 	root := asObject(parsed)
 	if root == nil {
-		return nil, nil, store.ErrDelegate
+		return nil, nil, fmt.Errorf("Roster in heddle.db ist kein JSON-Objekt")
 	}
 	normalizeFabrics(root)
 	return root, data, nil

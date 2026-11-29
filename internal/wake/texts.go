@@ -24,8 +24,8 @@ func message(ticket *pyjson.Object, author, name, text string) (string, error) {
 		return "", err
 	}
 	return "Ticket " + id + " „" + title + "“: @" + author + " hat dich erwähnt: „" +
-		prefixRunes(pySplit(text), 300) + "“. Lies `fab show " + id +
-		"`, arbeite an diesem Ticket weiter und antworte im Ticket mit `fab comment " +
+		prefixRunes(pySplit(text), 300) + "“. Lies `heddle show " + id +
+		"`, arbeite an diesem Ticket weiter und antworte im Ticket mit `heddle comment " +
 		id + " --from " + name + " \"…\"`.", nil
 }
 
@@ -80,8 +80,8 @@ func conflictText(ticket *pyjson.Object, base string, files []string) (string, e
 		lines = append(lines, "- "+name)
 	}
 	lines = append(lines, "Bitte `"+base+"` in den Ticket-Branch einmergen, die "+
-		"Konflikte auflösen, dann `fab verify "+id+"` und erneut "+
-		"`fab handover "+id+"`.")
+		"Konflikte auflösen, dann `heddle verify "+id+"` und erneut "+
+		"`heddle handover "+id+"`.")
 	return strings.Join(lines, "\n"), nil
 }
 
@@ -102,8 +102,8 @@ func conflictWakeText(ticket *pyjson.Object, base string, files []string) (strin
 	return "Ticket " + id + " „" + title + "“: Merge-Konflikt mit " + base +
 		" beim Mergen von " + branch + ". Betroffene Dateien: " +
 		strings.Join(files, ", ") + ". Bitte `" + base +
-		"` in den Ticket-Branch einmergen, die Konflikte auflösen, dann `fab verify " +
-		id + "` und erneut `fab handover " + id + "`.", nil
+		"` in den Ticket-Branch einmergen, die Konflikte auflösen, dann `heddle verify " +
+		id + "` und erneut `heddle handover " + id + "`.", nil
 }
 
 // ticketConflict entspricht wake.ticket_conflict: (basis, dateien) bei

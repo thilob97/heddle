@@ -18,7 +18,7 @@
       "type": "agent",
       "agent": "zap",
       "title": "Abhängigkeiten aktualisieren (Montag)",
-      "prompt": "Aktualisiere die Abhängigkeiten dieses Repos auf den neuesten kompatiblen Stand. Halte dich an die vorhandenen Lockfiles und Toolchains, führe die passenden Update-Befehle aus und prüfe die Änderungen. Übergib mit `fab handover` samt Zusammenfassung, geänderten Dateien und dem Verify-Ergebnis."
+      "prompt": "Aktualisiere die Abhängigkeiten dieses Repos auf den neuesten kompatiblen Stand. Halte dich an die vorhandenen Lockfiles und Toolchains, führe die passenden Update-Befehle aus und prüfe die Änderungen. Übergib mit `heddle handover` samt Zusammenfassung, geänderten Dateien und dem Verify-Ergebnis."
     },
     {
       "id": "verify",

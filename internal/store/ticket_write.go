@@ -113,7 +113,7 @@ func ticketNumber(tid string) (int64, error) {
 	digits := strings.TrimPrefix(tid, "T-")
 	number, err := strconv.ParseInt(digits, 10, 64)
 	if err != nil {
-		return 0, ErrDelegate
+		return 0, fmt.Errorf("ungültige Ticket-ID: %s", tid)
 	}
 	return number, nil
 }
@@ -150,7 +150,7 @@ func ticketWaitingMensch(ticket *pyjson.Object) (int, error) {
 		}
 		return 0, nil
 	}
-	return 0, ErrDelegate
+	return 0, fmt.Errorf("Ticket-Feld waiting hat einen unbrauchbaren Wert")
 }
 
 // writeTicketComments entspricht dem Kommentarteil von _write_ticket samt
@@ -305,7 +305,7 @@ func writeTicketAttachments(tx *Tx, tid string, ticket *pyjson.Object) error {
 		if display == "" {
 			display = "anhang"
 		}
-		path := AttachmentCacheRelPath(tid, number, display)
+		path := tx.db.AttachmentCachePath(tid, number, display)
 		var data any
 		var mime any
 		if hasPrevious {
@@ -347,12 +347,6 @@ func attachmentMatch(existing attachmentStore, value any) (attachmentBlob, bool)
 	return blob, found
 }
 
-// AttachmentCacheRelPath entspricht store.attachment_cache_rel.
-func AttachmentCacheRelPath(tid string, position int64, name string) string {
-	return "data/fabric/cache/attachments/" + tid + "/" +
-		strconv.FormatInt(position, 10) + "-" + name
-}
-
 // NextTicketID entspricht store.next_id: Zähler lesen, fortschreiben und die
 // nächste ID liefern.
 func (db *DB) NextTicketID(tx *Tx) (string, error) {
@@ -378,7 +372,7 @@ func (db *DB) NextTicketID(tx *Tx) (string, error) {
 	if value < 1 {
 		return "", UserError{fmt.Sprintf(
 			"counter enthält keine gültige Nummer: %s",
-			filepath.Join(db.Home, "fabric.db"))}
+			filepath.Join(db.Home, "heddle.db"))}
 	}
 	return fmt.Sprintf("T-%d", value), nil
 }
@@ -463,8 +457,7 @@ func (db *DB) InsertAttachment(tx *Tx, tid string, position int64, name, path st
 }
 
 // ticketBind bildet einen Python-Wert auf einen SQLite-Parameter ab. Objekte
-// und Listen kann sqlite3 nicht binden; diese Aufrufe übernimmt die
-// Python-CLI samt ihrer Meldung.
+// und Listen kann sqlite3 nicht binden; sie sind ein Datenfehler.
 func ticketBind(value any) (any, error) {
 	switch typed := value.(type) {
 	case nil:
@@ -485,15 +478,15 @@ func ticketBind(value any) (any, error) {
 	case pyjson.RawNumber:
 		number, err := strconv.ParseFloat(string(typed), 64)
 		if err != nil {
-			return nil, ErrDelegate
+			return nil, fmt.Errorf("Ticket-Zahl ist ungültig: %s", string(typed))
 		}
 		return number, nil
 	}
-	return nil, ErrDelegate
+	return nil, fmt.Errorf("Ticket-Feld hat einen unbrauchbaren JSON-Wert (%T)", value)
 }
 
 // ticketInt entspricht Pythons int(): Zahlen werden geschnitten, Text wird
-// gelesen; alles andere gehört der Python-CLI.
+// gelesen; alles andere ist ein Datenfehler.
 func ticketInt(value any) (int64, error) {
 	switch typed := value.(type) {
 	case int64:
@@ -510,15 +503,15 @@ func ticketInt(value any) (int64, error) {
 	case string:
 		number, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
 		if err != nil {
-			return 0, ErrDelegate
+			return 0, fmt.Errorf("Ticket-Zahl ist ungültig: %s", pyjson.Repr(typed))
 		}
 		return number, nil
 	}
-	return 0, ErrDelegate
+	return 0, fmt.Errorf("Ticket-Zahl hat einen unbrauchbaren JSON-Wert (%T)", value)
 }
 
-// ticketStr entspricht str() für die Pfadbildung; Objekte und Listen würden
-// in Python-Syntax erscheinen und gehören der Python-CLI.
+// ticketStr entspricht str() für die Pfadbildung; Objekte und Listen ergeben
+// den leeren Text.
 func ticketStr(value any) string {
 	switch typed := value.(type) {
 	case string:

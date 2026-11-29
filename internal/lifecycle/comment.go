@@ -60,7 +60,7 @@ func addCommentMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, autho
 	rawComments, _ := ticket.Get("comments")
 	comments := arrayOf(rawComments)
 	if comments == nil && truthy(rawComments) {
-		return nil, store.ErrDelegate
+		return nil, failf("Ticket-Feld comments ist keine Liste")
 	}
 	number := int64(len(comments)) + 1
 	for _, value := range comments {
@@ -91,13 +91,13 @@ func addCommentMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, autho
 	rawWaiting, _ := ticket.Get("waiting")
 	waiting := arrayOf(rawWaiting)
 	if waiting == nil && truthy(rawWaiting) {
-		return nil, store.ErrDelegate
+		return nil, failf("Ticket-Feld waiting ist keine Liste")
 	}
 	kept := make(pyjson.Array, 0, len(waiting))
 	for _, item := range waiting {
 		name, ok := item.(string)
 		if !ok {
-			return nil, store.ErrDelegate
+			return nil, failf("Ticket-Feld waiting enthält keinen Namen")
 		}
 		if strings.ToLower(name) == strings.ToLower(author) {
 			continue

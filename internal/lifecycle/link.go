@@ -60,13 +60,13 @@ func Link(db *store.DB, rawID string, in LinkInput) (string, bool, error) {
 func blockedBy(ticket *pyjson.Object) ([]string, error) {
 	items := arrayOf(field(ticket, "blocked_by"))
 	if items == nil && truthy(field(ticket, "blocked_by")) {
-		return nil, store.ErrDelegate
+		return nil, failf("Ticket-Feld blocked_by ist keine Liste")
 	}
 	out := make([]string, 0, len(items))
 	for _, item := range items {
 		text, ok := item.(string)
 		if !ok {
-			return nil, store.ErrDelegate
+			return nil, failf("Ticket-Feld blocked_by enthält keine Ticket-ID")
 		}
 		out = append(out, text)
 	}

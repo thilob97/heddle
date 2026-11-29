@@ -66,7 +66,7 @@ class GitflowTests(FabricCase):
     def test_verdict_pass_weckt_den_zustaendigen(self):
         repo, tid, worktree = self.ready_ticket()
         head = self.git_out(worktree, "rev-parse", "HEAD")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         result = self.ok("verdict", tid, "pass", "--from", "ada", "Alles geprüft")
         ticket = self.ticket(tid)
@@ -76,13 +76,13 @@ class GitflowTests(FabricCase):
         self.assertEqual(len(sends), 1)
         self.assertEqual(sends[0][1], "t7")
         self.assertIn(f"Urteil pass auf HEAD {head[:7]}", sends[0][2])
-        self.assertIn(f"fab handover {tid} --from zap", sends[0][2])
+        self.assertIn(f"heddle handover {tid} --from zap", sends[0][2])
         self.assertEqual(self.wake_events(tid)[-1]["text"], "geweckt")
 
     def test_urteil_weckt_nicht_wenn_pruefer_zustaendiger_ist(self):
         repo, tid, worktree = self.ready_ticket()
         self.ok("assign", tid, "ada", "--from", "mensch")
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         self.clear_log()
         mark = self.mark()
         self.ok("verdict", tid, "pass", "--from", "ada", "gut")
@@ -91,7 +91,7 @@ class GitflowTests(FabricCase):
         # Der Zuständige weckt sich nicht selbst; der Orchestrator soll die Lehre
         # vorschlagen und wird deshalb zusätzlich geweckt (kalt gestartet: t900).
         self.assertEqual([row[1] for row in sends], ["t900"])
-        self.assertIn("fab lesson propose", sends[0][2])
+        self.assertIn("heddle lesson propose", sends[0][2])
         wakes = self.wake_since(mark, tid)
         self.assertEqual([row["target"] for row in wakes], ["orchestrator"])
         self.assertIn(wakes[-1]["text"], ("gestartet", "geweckt"))
@@ -99,7 +99,7 @@ class GitflowTests(FabricCase):
     def test_verdict_fail_weckt_den_zustaendigen(self):
         repo, tid, worktree = self.ready_ticket()
         head = self.git_out(worktree, "rev-parse", "HEAD")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         result = self.ok("verdict", tid, "fail", "--from", "ada", "Bitte Tests ergänzen")
         ticket = self.ticket(tid)
@@ -112,7 +112,7 @@ class GitflowTests(FabricCase):
         sends = self.hc_calls("send")
         self.assertEqual([row[1] for row in sends], ["t7", "t900"])
         self.assertIn("Urteil fail", sends[0][2])
-        self.assertIn("fab lesson propose", sends[1][2])
+        self.assertIn("heddle lesson propose", sends[1][2])
         wakes = self.wake_events(tid)
         self.assertEqual(wakes[-1]["target"], "orchestrator")
         self.assertIn(wakes[-1]["text"], ("gestartet", "geweckt"))
@@ -120,7 +120,7 @@ class GitflowTests(FabricCase):
     def test_verdict_fail_raeumt_mensch_aus_waiting(self):
         repo, tid, worktree = self.review_ticket()
         self.assertIn("mensch", self.ticket(tid)["waiting"])
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         self.ok("verdict", tid, "fail", "--from", "ada", "Doku fehlt.")
         ticket = self.ticket(tid)
@@ -186,7 +186,7 @@ class GitflowTests(FabricCase):
 
     def merge_worktrees(self, tid):
         base = self.env.get("TMPDIR") or tempfile.gettempdir()
-        return glob.glob(os.path.join(base, f"fab-merge-{tid}-*"))
+        return glob.glob(os.path.join(base, f"heddle-merge-{tid}-*"))
 
     def lane_ticket(self, lane, gate):
         """Ein verteiltes Ticket samt Prüfskript; `T76_GATE` hält den Merge-Lauf an."""
@@ -226,7 +226,7 @@ class GitflowTests(FabricCase):
         merge_rows = [
             row
             for row in rows
-            if "fab-merge-" in os.path.basename(row["worktree"] or "")
+            if "heddle-merge-" in os.path.basename(row["worktree"] or "")
         ]
         self.assertEqual(len(merge_rows), 1, rows)
         run = merge_rows[0]
@@ -278,7 +278,7 @@ class GitflowTests(FabricCase):
             )
             for lane in lanes:
                 base = lane.env.get("TMPDIR") or tempfile.gettempdir()
-                matches = glob.glob(os.path.join(base, f"fab-merge-{tid}-*"))
+                matches = glob.glob(os.path.join(base, f"heddle-merge-{tid}-*"))
                 self.assertEqual(
                     len(matches), 1, (lane.tmp, base, matches)
                 )
@@ -294,7 +294,7 @@ class GitflowTests(FabricCase):
         for lane in lanes:
             base = lane.env.get("TMPDIR") or tempfile.gettempdir()
             self.assertEqual(
-                glob.glob(os.path.join(base, f"fab-merge-{tid}-*")), []
+                glob.glob(os.path.join(base, f"heddle-merge-{tid}-*")), []
             )
             self.assertEqual(lane.ticket(tid)["status"], "review")
 
@@ -312,7 +312,7 @@ class GitflowTests(FabricCase):
         self.write_file(os.path.join(repo, "main-rot.txt"), "rot\n")
         self.git_out(repo, "add", "main-rot.txt")
         self.git_out(repo, "commit", "-qm", "main macht den Merge rot")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
 
         result = self.cli("handover", tid, "--from", "zap", "fertig")
@@ -345,7 +345,7 @@ class GitflowTests(FabricCase):
         # main ändert eine Datei des Tickets (ohne Konflikt): Der Merge-Stand
         # ist ein anderer, das Urteil muss neu her.
         self.main_changes_shared_file(repo)
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         self.clear_log()
         mark = self.mark()
 
@@ -377,7 +377,7 @@ class GitflowTests(FabricCase):
         self.write_file(os.path.join(repo, "fremd.txt"), "fremd\n")
         self.git_out(repo, "add", "fremd.txt")
         self.git_out(repo, "commit", "-qm", "main läuft weiter")
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         self.clear_log()
         mark = self.mark()
 
@@ -408,7 +408,7 @@ class GitflowTests(FabricCase):
         self.write_file(os.path.join(repo, "main-rot.txt"), "rot\n")
         self.git_out(repo, "add", "main-rot.txt")
         self.git_out(repo, "commit", "-qm", "main macht den Merge rot")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         mark = self.mark()
 
@@ -434,7 +434,7 @@ class GitflowTests(FabricCase):
         self.write_file(os.path.join(repo, "aenderung.txt"), "von main\n")
         self.git_out(repo, "add", "aenderung.txt")
         self.git_out(repo, "commit", "-qm", "main ändert dieselbe Datei")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         mark = self.mark()
 
@@ -473,7 +473,7 @@ class GitflowTests(FabricCase):
 
     def test_accept_mergt_und_raeumt_auf(self):
         repo, tid, worktree = self.review_ticket()
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         result = self.ok("accept", tid)
         self.assertIn("angenommen", result.stdout)
@@ -481,11 +481,11 @@ class GitflowTests(FabricCase):
         self.assertEqual(ticket["status"], "done")
         self.assertEqual(ticket["waiting"], [])
         self.assertIn(
-            "Merge fab/T-1-kurzer-titel",
+            "Merge heddle/T-1-kurzer-titel",
             self.git_out(repo, "log", "--merges", "--oneline", "-n", "1"),
         )
         self.assertTrue(os.path.isfile(os.path.join(repo, "aenderung.txt")))
-        self.assertEqual(self.git_out(repo, "branch", "--list", "fab/T-1-kurzer-titel"), "")
+        self.assertEqual(self.git_out(repo, "branch", "--list", "heddle/T-1-kurzer-titel"), "")
         self.assertFalse(os.path.exists(worktree))
         kills = self.hc_calls("kill")
         self.assertTrue(any("t900" in call for call in kills), kills)
@@ -495,13 +495,13 @@ class GitflowTests(FabricCase):
         repo, tid, worktree = self.review_ticket()
         self.set_terminals(
             [
-                {"address": "t7", "name": "fab-herdr-app-ada-t-1",
+                {"address": "t7", "name": "heddle-herdr-app-ada-t-1",
                  "state": "live"},
                 {"address": "t8", "name": "frei-name", "state": "live",
-                 "labels": {"fab.ticket": tid}},
-                {"address": "t9", "name": "fab-herdr-app-orchestrator",
+                 "labels": {"heddle.ticket": tid}},
+                {"address": "t9", "name": "heddle-herdr-app-orchestrator",
                  "state": "live"},
-                {"address": "t5", "name": "fab-herdr-app-ada-t-2",
+                {"address": "t5", "name": "heddle-herdr-app-ada-t-2",
                  "state": "live"},
             ]
         )
@@ -509,10 +509,10 @@ class GitflowTests(FabricCase):
         result = self.ok("accept", tid)
         self.assertIn("angenommen", result.stdout)
         kills = [row[1] for row in self.hc_calls("kill")]
-        self.assertIn("fab-herdr-app-ada-t-1", kills)
+        self.assertIn("heddle-herdr-app-ada-t-1", kills)
         self.assertIn("frei-name", kills)
-        self.assertNotIn("fab-herdr-app-orchestrator", kills)
-        self.assertNotIn("fab-herdr-app-ada-t-2", kills)
+        self.assertNotIn("heddle-herdr-app-orchestrator", kills)
+        self.assertNotIn("heddle-herdr-app-ada-t-2", kills)
         self.assertEqual(self.ticket(tid)["status"], "done")
 
     def test_accept_mergt_trotz_fremder_lokaler_aenderung(self):
@@ -583,7 +583,7 @@ class GitflowTests(FabricCase):
         self.assertFalse(os.path.isfile(os.path.join(repo, "aenderung.txt")))
         self.assertTrue(os.path.isdir(worktree))
         self.assertTrue(
-            self.git_out(repo, "branch", "--list", "fab/T-1-kurzer-titel")
+            self.git_out(repo, "branch", "--list", "heddle/T-1-kurzer-titel")
         )
         self.assertFalse(
             [row for row in self.events() if row["kind"] == "accept"]
@@ -601,7 +601,7 @@ class GitflowTests(FabricCase):
 
     def test_reject_weckt_den_zustaendigen(self):
         repo, tid, worktree = self.review_ticket()
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         result = self.ok("reject", tid, "Bitte mehr Tests")
         ticket = self.ticket(tid)
@@ -611,7 +611,7 @@ class GitflowTests(FabricCase):
         sends = self.hc_calls("send")
         self.assertEqual([row[1] for row in sends], ["t7", "t900"])
         self.assertEqual(sends[0][1], "t7")
-        self.assertIn("fab lesson propose", sends[1][2])
+        self.assertIn("heddle lesson propose", sends[1][2])
         wakes = self.wake_events(tid)
         self.assertEqual(wakes[-1]["target"], "orchestrator")
         self.assertIn(wakes[-1]["text"], ("gestartet", "geweckt"))
@@ -619,7 +619,7 @@ class GitflowTests(FabricCase):
 
     def test_drop_beendet_sessions_und_behaelt_worktree(self):
         repo, tid, worktree = self.ready_ticket()
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         self.ok("drop", tid, "--from", "mensch", "nicht mehr nötig")
         ticket = self.ticket(tid)
@@ -633,16 +633,16 @@ class GitflowTests(FabricCase):
         repo, tid, worktree = self.ready_ticket()
         self.set_terminals(
             [
-                {"address": "t7", "name": "fab-herdr-app-ada-t-1",
+                {"address": "t7", "name": "heddle-herdr-app-ada-t-1",
                  "state": "live"},
                 {"address": "t8", "name": "frei-name", "state": "live",
-                 "labels": {"fab.ticket": tid}},
+                 "labels": {"heddle.ticket": tid}},
             ]
         )
         self.clear_log()
         self.ok("drop", tid, "--from", "mensch", "nicht mehr nötig")
         kills = [row[1] for row in self.hc_calls("kill")]
-        self.assertIn("fab-herdr-app-ada-t-1", kills)
+        self.assertIn("heddle-herdr-app-ada-t-1", kills)
         self.assertIn("frei-name", kills)
 
     def konflikt_ticket(self):
@@ -661,7 +661,7 @@ class GitflowTests(FabricCase):
         repo, tid, worktree = self.konflikt_ticket()
         status_before = self.git_out(repo, "status", "--porcelain", "--untracked-files=no")
         main_before = self.git_out(repo, "rev-parse", "main")
-        branch_before = self.git_out(repo, "rev-parse", "fab/T-1-kurzer-titel")
+        branch_before = self.git_out(repo, "rev-parse", "heddle/T-1-kurzer-titel")
         result = self.cli("handover", tid, "--from", "zap", "Fertig")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Merge-Konflikt mit main", result.stderr)
@@ -678,12 +678,12 @@ class GitflowTests(FabricCase):
         )
         self.assertEqual(self.git_out(repo, "rev-parse", "main"), main_before)
         self.assertEqual(
-            self.git_out(repo, "rev-parse", "fab/T-1-kurzer-titel"), branch_before
+            self.git_out(repo, "rev-parse", "heddle/T-1-kurzer-titel"), branch_before
         )
 
     def test_handover_konflikt_weckt_den_zustaendigen(self):
         repo, tid, worktree = self.konflikt_ticket()
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         mark = self.mark()
         result = self.cli("handover", tid, "--from", "ada", "Fertig")

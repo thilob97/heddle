@@ -55,7 +55,7 @@ class IndexTests(FabricCase):
         self.commit_in(worktree)
         self.passing_verify(worktree)
         self.ok("verify", tid)
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.ok("verdict", tid, "pass", "--from", "ada", "gut")
         self.ok("handover", tid, "--from", "zap", "fertig")
         self.assertIn("mensch", self.ticket(tid)["waiting"])
@@ -72,11 +72,11 @@ class IndexTests(FabricCase):
                 for _ in range(9)
             ]
         )
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         self.ok("comment", tid, "--from", "zap", "@ada nochmal")
         attention = [row for row in self.index()["inbox"] if row["kind"] == "attention"]
         self.assertEqual(len(attention), 1)
-        self.assertEqual(attention[0]["from"], "fab")
+        self.assertEqual(attention[0]["from"], "heddle")
         self.assertIn("Ping-Pong zwischen zap und ada", attention[0]["text"])
         # Eine neue Handlung im Ticket räumt den Hinweis ab.
         self.ok("comment", tid, "--from", "ada", "erledigt")

@@ -22,11 +22,11 @@ func init() {
 func cmdClose(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--commit", "--note", "--from"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	sha, ok := p.values["--commit"]
 	if !ok {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
@@ -137,11 +137,11 @@ func cmdClose(args []string, env Env) error {
 func cmdDrop(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 {
-		return errDelegate
+		return errUsage
 	}
 	rawActor, ok := p.values["--from"]
 	if !ok {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(rawActor)
 	if actor == "" {

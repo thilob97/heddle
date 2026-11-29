@@ -1,9 +1,9 @@
-"""Pfade, die `fab` selbst schreibt oder ungefragt auf main committet.
+"""Pfade, die `heddle` selbst schreibt oder ungefragt auf main committet.
 
 Eine Definition für die Abnahme (`_sync_base` in `cli.py`) und den Autopilot
 (`ensure_clean_main` in `autopilot.py`). Belegte Committer:
 
-- `.fabric/` – `repos.py:482` (`chore(fabric)`), `fab map`, `fab knowledge`
+- `.fabric/` – `repos.py:482` (`chore(fabric)`), `heddle map`, `heddle knowledge`
 - `settings.json`, `keys.json`, `layouts/` – schreibt Herdr; der Autopilot
   committet sie als `chore: UI-Konfiguration (Autopilot)`.
 
@@ -18,8 +18,8 @@ KEYS_FILE = "keys.json"
 LAYOUTS_DIR = "layouts/"
 APP_PATHS = (SETTINGS_FILE, KEYS_FILE, LAYOUTS_DIR)
 
-# Alles, was `fab accept` beim Rebase auf origin/<base> mitnimmt.
-FAB_PATHS = (FABRIC_DIR, *APP_PATHS)
+# Alles, was `heddle accept` beim Rebase auf origin/<base> mitnimmt.
+HEDDLE_PATHS = (FABRIC_DIR, *APP_PATHS)
 # Davon committet der Autopilot ungefragt die App-Konfiguration.
 CONFIG_PATHS = APP_PATHS
 
@@ -35,9 +35,9 @@ def _matches(path, allowed):
     return False
 
 
-def is_fab_path(path):
-    """True, wenn `path` ein fab-verwalteter Pfad ist."""
-    return _matches(path, FAB_PATHS)
+def is_heddle_path(path):
+    """True, wenn `path` ein heddle-verwalteter Pfad ist."""
+    return _matches(path, HEDDLE_PATHS)
 
 
 def is_config_path(path):

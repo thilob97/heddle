@@ -90,7 +90,7 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 			Set("kind", "attention").
 			Set("ticket", ticketID).
 			Set("at", since).
-			Set("from", "fab").
+			Set("from", "heddle").
 			Set("text", "stockt seit "+ageText(since, now)+" – "+reason).
 			Set("agent", orDefault(field(stall, "agent"), "orchestrator")).
 			Set("reason", reason).
@@ -110,7 +110,7 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 			Set("kind", "attention").
 			Set("ticket", ticket).
 			Set("at", field(alarm, "at")).
-			Set("from", "fab").
+			Set("from", "heddle").
 			Set("text", field(alarm, "text")).
 			Set("reason", field(alarm, "reason")).
 			Set("alarm", alarmID).
@@ -160,7 +160,7 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 			Set("kind", kind).
 			Set("ticket", field(ticket, "id")).
 			Set("at", at).
-			Set("from", orDefault(from, "fab")).
+			Set("from", orDefault(from, "heddle")).
 			Set("text", pySlice(text, 300)))
 	}
 
@@ -206,7 +206,7 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 			Set("kind", "attention").
 			Set("ticket", ticketValue).
 			Set("at", at).
-			Set("from", "fab").
+			Set("from", "heddle").
 			Set("text", summary).
 			Set("agent", agent).
 			Set("reason", reason))
@@ -268,7 +268,7 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 				Set("kind", "lesson").
 				Set("ticket", ticketID).
 				Set("at", field(proposal, "at")).
-				Set("from", orDefault(field(proposal, "by"), "fab")).
+				Set("from", orDefault(field(proposal, "by"), "heddle")).
 				Set("text", strOrEmpty(field(proposal, "text"))).
 				Set("proposal", field(proposal, "id")).
 				Set("repo", repo))
@@ -287,7 +287,7 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 				Set("kind", "decision").
 				Set("ticket", ticketID).
 				Set("at", field(proposal, "at")).
-				Set("from", orDefault(field(proposal, "by"), "fab")).
+				Set("from", orDefault(field(proposal, "by"), "heddle")).
 				Set("text", strOrEmpty(field(proposal, "text"))).
 				Set("reason", orDefault(field(proposal, "reason"), "")).
 				Set("proposal", field(proposal, "id")).

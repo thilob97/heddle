@@ -250,14 +250,14 @@ func TestSplitArgv(t *testing.T) {
 }
 
 func TestOrchestratorNamen(t *testing.T) {
-	if got := OrchestratorName("herdr-app"); got != "fab-herdr-app-orchestrator" {
+	if got := OrchestratorName("herdr-app"); got != "heddle-herdr-app-orchestrator" {
 		t.Fatalf("OrchestratorName = %q", got)
 	}
 	long := OrchestratorName("ein-sehr-langer-teamname")
 	if len(long) != NameLimit || !strings.HasSuffix(long, OrchestratorSuffix) {
 		t.Fatalf("langer Name = %q (%d)", long, len(long))
 	}
-	if !IsOrchestrator(long) || IsOrchestrator("fab-zap-t-1") || !IsOrchestrator(LegacyOrchestrator) {
+	if !IsOrchestrator(long) || IsOrchestrator("heddle-zap-t-1") || !IsOrchestrator(LegacyOrchestrator) {
 		t.Fatal("IsOrchestrator falsch")
 	}
 }

@@ -34,7 +34,7 @@ func cmdRepos(args []string, env Env) error {
 	}
 	p, err := parse(rest, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -106,7 +106,7 @@ func splitAdd(args []string) ([]string, []string, error) {
 				index++
 			}
 			if len(extra) == 0 {
-				return nil, nil, errDelegate // argparse: mindestens ein Pfad
+				return nil, nil, errUsage // argparse: mindestens ein Pfad
 			}
 			index--
 			continue
@@ -122,7 +122,7 @@ func splitAdd(args []string) ([]string, []string, error) {
 
 func cmdRepo(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	switch args[0] {
 	case "add", "set":
@@ -131,11 +131,11 @@ func cmdRepo(args []string, env Env) error {
 		return repoTest(args[1:], env)
 	case "show":
 	default:
-		return errDelegate
+		return errUsage
 	}
 	p, err := parse(args[1:], spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

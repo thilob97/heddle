@@ -1,4 +1,4 @@
-// Exklusive Sperre auf `<FAB_HOME>/lock` wie store.locked/_flock der
+// Exklusive Sperre auf `<HEDDLE_HOME>/lock` wie store.locked/_flock der
 // Python-CLI: Beide Fassungen schließen sich damit gegenseitig aus. Die
 // Sperre hält nur kurze Zustandsänderungen; gelesen wird ohne sie.
 package store
@@ -26,10 +26,10 @@ type LockError struct{ Msg string }
 
 func (e *LockError) Error() string { return e.Msg }
 
-// lockTimeout entspricht store._lock_timeout: Sekunden aus FAB_LOCK_TIMEOUT,
+// lockTimeout entspricht store._lock_timeout: Sekunden aus HEDDLE_LOCK_TIMEOUT,
 // sonst der Standard; negative und unlesbare Werte fallen zurück.
 func lockTimeout() time.Duration {
-	raw := os.Getenv("FAB_LOCK_TIMEOUT")
+	raw := os.Getenv("HEDDLE_LOCK_TIMEOUT")
 	if strings.TrimSpace(raw) == "" {
 		return time.Duration(LockTimeoutDefault * float64(time.Second))
 	}
@@ -59,6 +59,11 @@ func (t *Tx) QueryRow(query string, args ...any) *sql.Row {
 	return t.db.SQL.QueryRowContext(t.ctx, query, args...)
 }
 
+// Query liest mehrere Zeilen in der Transaktion.
+func (t *Tx) Query(query string, args ...any) (*sql.Rows, error) {
+	return t.db.SQL.QueryContext(t.ctx, query, args...)
+}
+
 // Locked entspricht store.locked: exklusiver flock, tägliche Sicherung,
 // danach eine Transaktion (`BEGIN IMMEDIATE`), die mit Erfolg festgeschrieben
 // und sonst verworfen wird. `fn` baut die Nutzlast und schreibt sie über die
@@ -73,7 +78,7 @@ func (db *DB) Locked(fn func(*Tx) error) error {
 }
 
 // LockedTimeout entspricht `store.locked(timeout=…)`: dasselbe wie Locked,
-// aber mit einem eigenen Zeitlimit statt FAB_LOCK_TIMEOUT.
+// aber mit einem eigenen Zeitlimit statt HEDDLE_LOCK_TIMEOUT.
 func (db *DB) LockedTimeout(timeout time.Duration, fn func(*Tx) error) error {
 	return db.lockWith(timeout, fn)
 }
@@ -151,7 +156,7 @@ func holderPath(home string) string { return filepath.Join(home, "lock.holder") 
 func holderCommand() string {
 	command := strings.TrimSpace(strings.Join(os.Args, " "))
 	if command == "" {
-		return "fab"
+		return "heddle"
 	}
 	runes := []rune(command)
 	if len(runes) > 120 {
@@ -172,7 +177,7 @@ func writeHolder(home string) error {
 		return err
 	}
 	data = append(data, '\n')
-	fd, err := os.CreateTemp(home, ".fab-*.tmp")
+	fd, err := os.CreateTemp(home, ".heddle-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -220,7 +225,7 @@ func readHolder(home string) (lockHolder, bool) {
 	}
 	command, _ := data["command"].(string)
 	if command == "" {
-		command = "fab"
+		command = "heddle"
 	}
 	holder := lockHolder{PID: int(pid), Command: command}
 	switch started := data["started"].(type) {
@@ -245,7 +250,7 @@ func readHolder(home string) (lockHolder, bool) {
 func lockBusyText(home string) string {
 	holder, ok := readHolder(home)
 	if !ok {
-		return "fabric-Lock gesperrt (Halter unbekannt)"
+		return "heddle-Sperre gesperrt (Halter unbekannt)"
 	}
 	age := 0
 	if holder.HasStarted {
@@ -254,6 +259,6 @@ func lockBusyText(home string) string {
 			age = delta
 		}
 	}
-	return fmt.Sprintf("fabric-Lock gesperrt von PID %d (%s) seit %d s",
+	return fmt.Sprintf("heddle-Sperre gesperrt von PID %d (%s) seit %d s",
 		holder.PID, holder.Command, age)
 }

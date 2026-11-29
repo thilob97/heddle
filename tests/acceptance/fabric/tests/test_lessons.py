@@ -183,13 +183,13 @@ class LessonTests(FabricCase):
 
     def test_verdict_fail_weckt_orchestrator_mit_lehren_auftrag(self):
         repo, tid, worktree = self.ready_ticket()
-        self.set_live({"fab-zap-t-1": "t7", "fab-orchestrator": "t0"})
+        self.set_live({"heddle-zap-t-1": "t7", "heddle-orchestrator": "t0"})
         self.clear_log()
         self.ok("verdict", tid, "fail", "--from", "ada", "Tests fehlen")
         sends = self.hc_calls("send")
         self.assertEqual([row[1] for row in sends], ["t7", "t0"])
         self.assertIn("Urteil fail", sends[0][2])
-        self.assertIn(f"fab lesson propose {tid}", sends[1][2])
+        self.assertIn(f"heddle lesson propose {tid}", sends[1][2])
         self.assertIn("Tests fehlen", sends[1][2])
         self.assertIn("imperativen Satz", sends[1][2])
         self.assertIn("Mensch bestätigt", sends[1][2])
@@ -197,23 +197,23 @@ class LessonTests(FabricCase):
     def test_verdict_fail_nach_kaltstart_sendet_lehren_auftrag(self):
         """Ohne laufenden Orchestrator geht der Auftrag nach dem Start nach."""
         repo, tid, worktree = self.ready_ticket()
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         self.ok("verdict", tid, "fail", "--from", "ada", "Tests fehlen")
         sends = self.hc_calls("send")
         self.assertEqual(sends[0][1], "t7")
         started = [row for row in sends if row[1] == "t900"]
         self.assertEqual(len(started), 1, sends)
-        self.assertIn(f"fab lesson propose {tid}", started[0][2])
+        self.assertIn(f"heddle lesson propose {tid}", started[0][2])
         self.assertIn("imperativen Satz", started[0][2])
 
     def test_reject_weckt_orchestrator_mit_lehren_auftrag(self):
         repo, tid, worktree = self.review_ticket()
-        self.set_live({"fab-zap-t-1": "t7", "fab-orchestrator": "t0"})
+        self.set_live({"heddle-zap-t-1": "t7", "heddle-orchestrator": "t0"})
         self.clear_log()
         self.ok("reject", tid, "Bitte mehr Tests")
         sends = self.hc_calls("send")
         self.assertEqual([row[1] for row in sends], ["t7", "t0"])
         self.assertIn("Zurückweisung", sends[1][2])
-        self.assertIn(f"fab lesson propose {tid}", sends[1][2])
+        self.assertIn(f"heddle lesson propose {tid}", sends[1][2])
         self.assertIn("Bitte mehr Tests", sends[1][2])

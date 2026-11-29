@@ -54,7 +54,7 @@ func parseRepos(args []string, s spec) (parsed, []string, error) {
 		arg := args[i]
 		if arg == "--" {
 			if i+1 >= len(args) {
-				return parsed{}, nil, errDelegate
+				return parsed{}, nil, errUsage
 			}
 			out.rest = append(out.rest, args[i+1:]...)
 			break
@@ -75,7 +75,7 @@ func parseRepos(args []string, s spec) (parsed, []string, error) {
 				collected = append(collected, args[i])
 			}
 			if len(collected) == 0 {
-				return parsed{}, nil, errDelegate
+				return parsed{}, nil, errUsage
 			}
 			repos = append(repos, collected...)
 			hasRepos = true
@@ -87,7 +87,7 @@ func parseRepos(args []string, s spec) (parsed, []string, error) {
 			out.values[name] = args[i+1]
 			i++
 		default:
-			return parsed{}, nil, errDelegate
+			return parsed{}, nil, errUsage
 		}
 	}
 	if !hasRepos {

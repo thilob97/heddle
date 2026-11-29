@@ -452,7 +452,7 @@ func legacyArgv(entry *roster.Object) ([]string, error) {
 		return nil, nil
 	}
 	if !raw.IsList() {
-		return nil, store.ErrDelegate
+		return nil, failf("argv muss eine JSON-Liste sein")
 	}
 	argv := make([]string, len(raw.Items))
 	for index, item := range raw.Items {
@@ -481,7 +481,7 @@ func liveBlockers(live map[string]roster.Value, name string) []string {
 	blockers := []string{}
 	if len(orchestrators) > 0 {
 		blockers = append(blockers, fmt.Sprintf(
-			"Orchestrator %s läuft (stoppe ihn zuerst mit fab orchestrator stop %s)",
+			"Orchestrator %s läuft (stoppe ihn zuerst mit heddle orchestrator stop %s)",
 			strings.Join(orchestrators, ", "), name))
 	}
 	if len(sessions) > 0 {
@@ -578,7 +578,7 @@ func openTicketsForRepos(db *store.DB, repos []string) ([]string, error) {
 
 // runningSessions entspricht config._running_sessions.
 func runningSessions(name string, live map[string]roster.Value) []string {
-	prefix := "fab-" + strings.ToLower(name) + "-"
+	prefix := "heddle-" + strings.ToLower(name) + "-"
 	out := []string{}
 	for terminal, row := range live {
 		if strings.HasPrefix(terminal, prefix) || agentOf(row) == name {
@@ -598,7 +598,7 @@ func agentOf(row roster.Value) string {
 	if !labels.IsObject() {
 		return ""
 	}
-	value := labels.Obj.GetOr("fab.agent")
+	value := labels.Obj.GetOr("heddle.agent")
 	if !value.Truthy() {
 		return ""
 	}

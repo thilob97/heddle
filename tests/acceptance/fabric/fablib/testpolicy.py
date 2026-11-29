@@ -15,8 +15,8 @@ from .errors import FabError
 POLICY = ".fabric/testpolicy.json"
 
 DEFAULTS = {
-    "logic": ["fabric/fablib/**/*.py", "mods/*/**/*.js", "!mods/*/views/**"],
-    "tests": ["fabric/tests/test_*.py", "mods/*/test/**"],
+    "logic": ["mods/*/**/*.js", "!mods/*/views/**"],
+    "tests": ["mods/*/test/**"],
 }
 
 STANDARD_SOURCE = "Standardmuster"

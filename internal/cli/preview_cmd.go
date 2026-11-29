@@ -34,7 +34,7 @@ func hasPreviewPage(page string) bool {
 // cmdPreview entspricht cli.cmd_preview.
 func cmdPreview(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	action := args[0]
 	switch action {
@@ -45,24 +45,24 @@ func cmdPreview(args []string, env Env) error {
 	case "stop":
 		p, err := parse(args[1:], spec{})
 		if err != nil || len(p.rest) != 1 {
-			return errDelegate
+			return errUsage
 		}
 		return previewStop(p.rest[0], env)
 	}
-	return errDelegate
+	return errUsage
 }
 
 func previewStart(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--page"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	page := p.values["--page"]
 	if page == "" {
 		page = "board"
 	}
 	if !hasPreviewPage(page) {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -86,7 +86,7 @@ func previewStart(args []string, env Env) error {
 func previewShot(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

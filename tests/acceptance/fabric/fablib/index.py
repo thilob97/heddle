@@ -154,7 +154,7 @@ def _inbox(stalled, questions, reviews, rows, tickets=(), approvals=(), alarms=(
                 "kind": "attention",
                 "ticket": ticket_id,
                 "at": since,
-                "from": "fab",
+                "from": "heddle",
                 "text": f"stockt seit {_stall_age(since, now)} – {reason}",
                 "agent": stall.get("agent") or "orchestrator",
                 "reason": reason,
@@ -168,7 +168,7 @@ def _inbox(stalled, questions, reviews, rows, tickets=(), approvals=(), alarms=(
             "kind": "attention",
             "ticket": item.get("ticket") or "",
             "at": item.get("at"),
-            "from": "fab",
+            "from": "heddle",
             "text": item.get("text") or "",
             "reason": item.get("reason") or "",
             "alarm": item.get("id"),
@@ -184,7 +184,7 @@ def _inbox(stalled, questions, reviews, rows, tickets=(), approvals=(), alarms=(
                 "kind": kind,
                 "ticket": ticket["id"],
                 "at": at,
-                "from": (last.get("author") if last else ticket.get("assignee")) or "fab",
+                "from": (last.get("author") if last else ticket.get("assignee")) or "heddle",
                 "text": ((last.get("text") if last else ticket.get("title")) or "")[:300],
             }
         )
@@ -217,7 +217,7 @@ def _inbox(stalled, questions, reviews, rows, tickets=(), approvals=(), alarms=(
                 "kind": "attention",
                 "ticket": ticket_id,
                 "at": candidate.get("at"),
-                "from": "fab",
+                "from": "heddle",
                 "text": summary,
                 "agent": agent,
                 "reason": reason,
@@ -231,7 +231,7 @@ def _inbox(stalled, questions, reviews, rows, tickets=(), approvals=(), alarms=(
                 "kind": "approval",
                 "ticket": "",
                 "at": row.get("at"),
-                "from": row.get("actor") or "fab",
+                "from": row.get("actor") or "heddle",
                 "text": row.get("text") or "",
                 "run": row.get("target") or "",
                 "reason": row.get("reason") or "",
@@ -248,7 +248,7 @@ def _inbox(stalled, questions, reviews, rows, tickets=(), approvals=(), alarms=(
                     "kind": "lesson",
                     "ticket": ticket["id"],
                     "at": proposal.get("at"),
-                    "from": proposal.get("by") or "fab",
+                    "from": proposal.get("by") or "heddle",
                     "text": str(proposal.get("text") or ""),
                     "proposal": proposal.get("id"),
                     "repo": ticket.get("repo") or "",
@@ -265,7 +265,7 @@ def _inbox(stalled, questions, reviews, rows, tickets=(), approvals=(), alarms=(
                     "kind": "decision",
                     "ticket": ticket["id"],
                     "at": proposal.get("at"),
-                    "from": proposal.get("by") or "fab",
+                    "from": proposal.get("by") or "heddle",
                     "text": str(proposal.get("text") or ""),
                     "reason": proposal.get("reason") or "",
                     "proposal": proposal.get("id"),
@@ -301,7 +301,7 @@ def _teams(roster):
 
 def build():
     # Lazy: `alarm` zieht `autopilot` und `git`; der Import soll nur den
-    # Index-Lauf kosten, nicht jeden `fab`-Aufruf.
+    # Index-Lauf kosten, nicht jeden `heddle`-Aufruf.
     from . import alarm
 
     tickets = store.all_tickets()

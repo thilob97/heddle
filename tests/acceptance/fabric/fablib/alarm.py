@@ -217,7 +217,7 @@ def _tick_alarm(now):
         "reverted": False,
         "paused": False,
         "reason": "",
-        "text": f"fab tick seit {age} nicht gelaufen – Stillstands-Wächter prüfen",
+        "text": f"heddle tick seit {age} nicht gelaufen – Stillstands-Wächter prüfen",
         "actions": ["ack"],
     }
 

@@ -24,7 +24,7 @@
       "type": "agent",
       "agent": "orchestrator",
       "title": "Nachtschicht: grüne Tickets abnehmen",
-      "prompt": "Prüfe alle Tickets im Status review. Nimm ein Ticket nur ab, wenn checks und verdict auf pass stehen und beide denselben HEAD nennen wie der Worktree des Tickets. Prüfe vorher, dass der Haupt-Checkout auf main sauber ist. Führe danach `fab accept <id>` aus. Leite eine Rückfrage an @mensch genau einmal an @orchestrator weiter. Fasse am Ende zusammen, welche Tickets abgenommen oder übersprungen wurden."
+      "prompt": "Prüfe alle Tickets im Status review. Nimm ein Ticket nur ab, wenn checks und verdict auf pass stehen und beide denselben HEAD nennen wie der Worktree des Tickets. Prüfe vorher, dass der Haupt-Checkout auf main sauber ist. Führe danach `heddle accept <id>` aus. Leite eine Rückfrage an @mensch genau einmal an @orchestrator weiter. Fasse am Ende zusammen, welche Tickets abgenommen oder übersprungen wurden."
     },
     {
       "id": "main-pruefen",
@@ -41,7 +41,7 @@
     {
       "id": "wache",
       "type": "action",
-      "action": "fab",
+      "action": "heddle",
       "command": "tick"
     },
     {

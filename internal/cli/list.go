@@ -16,7 +16,7 @@ func cmdList(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--tree", "--json"},
 		values: []string{"--status", "--team"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	status, filter := p.values["--status"]
 	if filter && !slices.Contains(store.Statuses, status) {

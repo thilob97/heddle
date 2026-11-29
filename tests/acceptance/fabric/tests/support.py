@@ -14,8 +14,8 @@ from unittest import mock
 from fabric.fablib import store
 
 # Scharfschaltung: `store.home()` bricht ab, wenn ein Test ohne temporäres
-# FAB_HOME läuft. Die echten Daten unter dem Standard-Home bleiben unberührt.
-os.environ["FAB_TEST_GUARD"] = "1"
+# HEDDLE_HOME läuft. Die echten Daten unter dem Standard-Home bleiben unberührt.
+os.environ["HEDDLE_TEST_GUARD"] = "1"
 
 FABRIC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -220,7 +220,7 @@ PREAMBLE = (
 class FabricCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="fabtest-")
-        os.environ["FAB_TEST_ROOT"] = self.tmp
+        os.environ["HEDDLE_TEST_ROOT"] = self.tmp
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.home = os.path.join(self.tmp, "data")
         self.fake_home = os.path.join(self.tmp, "home")
@@ -269,15 +269,15 @@ class FabricCase(unittest.TestCase):
         self.env = dict(os.environ)
         self.env.update(
             HOME=self.fake_home,
-            FAB_HOME=self.home,
-            FAB_CLAUDE_JSON=self.claude_json,
+            HEDDLE_HOME=self.home,
+            HEDDLE_CLAUDE_JSON=self.claude_json,
             HC_LOG=self.hc_log,
             HC_LS=self.ls_json,
             HC_GET=self.get_json,
             HC_READ=self.read_json,
             HERDR_LOG=self.herdr_log,
             HERDR_LS=self.herdr_ls,
-            FAB_TICK_AUTOSTART="0",
+            HEDDLE_TICK_AUTOSTART="0",
             TMPDIR=self.tmpdir,
             PATH=self.bin + os.pathsep + os.environ.get("PATH", ""),
             GIT_CONFIG_NOSYSTEM="1",
@@ -292,7 +292,7 @@ class FabricCase(unittest.TestCase):
         Die Tests arbeiten weiter mit Dateien im Rosterordner; der Fab-Betrieb
         liest SQLite. Geändert wird nur, wenn sich eine Datei seit dem letzten
         Lauf bewegt hat — so überschreibt das Seeden keine DB-Änderung einer
-        vorherigen `fab`-Ausführung. Verschwundene Dateien löschen den Eintrag.
+        vorherigen `heddle`-Ausführung. Verschwundene Dateien löschen den Eintrag.
         """
         files = []
         if os.path.isfile(self.roster):
@@ -324,7 +324,7 @@ class FabricCase(unittest.TestCase):
                 pending.append((kind, path, name, None, None, True))
         if not pending:
             return
-        with mock.patch.dict(os.environ, {"FAB_HOME": self.home, "HOME": self.fake_home}):
+        with mock.patch.dict(os.environ, {"HEDDLE_HOME": self.home, "HOME": self.fake_home}):
             with store.locked():
                 for kind, path, name, text, stamp, deleted in pending:
                     if deleted:
@@ -469,6 +469,10 @@ class FabricCase(unittest.TestCase):
                 return value
             time.sleep(0.05)
 
+    def attachment(self, tid, name):
+        """Absoluter Standardpfad einer Cache-Datei."""
+        return os.path.join(self.home, "cache", "attachments", tid, name)
+
     # -- Fixtures
 
     def set_live(self, mapping):
@@ -517,7 +521,7 @@ class FabricCase(unittest.TestCase):
     def store_env(self):
         """`store` im Fixture-Home ausführen, ohne Subprozess."""
         self._sync_config()
-        return mock.patch.dict(os.environ, {"FAB_HOME": self.home, "HOME": self.fake_home})
+        return mock.patch.dict(os.environ, {"HEDDLE_HOME": self.home, "HOME": self.fake_home})
 
     def meta(self, key):
         with self.store_env():
@@ -641,7 +645,7 @@ class FabricCase(unittest.TestCase):
         started = self.ok("dispatch", tid, "--from", "mensch")
         self.assertIn("verteilt", started.stdout)
         worktree = os.path.join(
-            self.fake_home, ".herdr", "worktrees", "repo", f"fab-{tid}-kurzer-titel"
+            self.fake_home, ".herdr", "worktrees", "repo", f"heddle-{tid}-kurzer-titel"
         )
         self.assertTrue(os.path.isdir(worktree))
         return repo, tid, worktree

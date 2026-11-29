@@ -96,7 +96,7 @@ def report(tickets, events, runs, reviewer="ada", days=14, now=None, fresh=True,
            roster=None, team=None, fabric=None):
     """Kennzahlen über `days` Kalendertage bis heute (einschließlich).
 
-    `fresh` liest Sessionkosten wie `fab stats` neu aus den Session-Logs; der
+    `fresh` liest Sessionkosten wie `heddle stats` neu aus den Session-Logs; der
     gespeicherte Schnappschuss im Ticket hinkt sonst hinterher. `team`
     beschränkt alles auf die Tickets dieses Teams („" = ohne Team) und die
     Läufe seiner Tickets und Repos; `fabric` auf die Teams dieses Fabrics.

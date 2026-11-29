@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paralleler Läufer für die Python-Tests: ein eigener Prozess je Testdatei.
 
-Jeder Lauf bekommt ein eigenes ``HOME``, ``FAB_HOME`` und ``TMPDIR``, damit
+Jeder Lauf bekommt ein eigenes ``HOME``, ``HEDDLE_HOME`` und ``TMPDIR``, damit
 Store, Sperre und Temp-Dateien der Testdateien nicht kollidieren. Der
 Exit-Code ist 0 nur, wenn jede Datei grün war; sonst werden die betroffenen
 Dateien mit ihrer vollständigen Ausgabe (inklusive Traceback) gezeigt.
@@ -10,9 +10,9 @@ scheitert ein Test an einem per Signal beendeten Unterprozess, wird die Datei
 genau einmal in einem frischen Prozess wiederholt. Bleibt es beim Signal, gilt
 sie als abgebrochen: ``Abbruch: Signal <n> in <Datei>`` und Exit-Code 3.
 
-Aufruf ohne Dateien lädt alle ``fabric/tests/test_*.py``. Explizite Dateien
+Aufruf ohne Dateien lädt alle ``tests/acceptance/fabric/tests/test_*.py``. Explizite Dateien
 sind für Tests des Läufers selbst gedacht. Die Prozesszahl ist standardmäßig
-die CPU-Zahl und lässt sich per ``--jobs`` oder ``FAB_TEST_JOBS`` setzen.
+die CPU-Zahl und lässt sich per ``--jobs`` oder ``HEDDLE_TEST_JOBS`` setzen.
 """
 import argparse
 import concurrent.futures
@@ -27,7 +27,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 # Auch der Läufer selbst darf nie auf das Standard-Home fallen.
-os.environ["FAB_TEST_GUARD"] = "1"
+os.environ["HEDDLE_TEST_GUARD"] = "1"
 RAN_RE = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
 # Ein unittest-Fehler, dessen Ursache ein per Signal beendeter Unterprozess
 # ist: `assertEqual(r.returncode, 0)` zeigt `-15 != 0`, ein nicht geprüfter
@@ -48,14 +48,14 @@ def discover():
 
 
 def default_jobs(env):
-    raw = (env.get("FAB_TEST_JOBS") or "").strip()
+    raw = (env.get("HEDDLE_TEST_JOBS") or "").strip()
     if raw:
         try:
             jobs = int(raw)
         except ValueError:
-            raise SystemExit(f"FAB_TEST_JOBS ist keine Zahl: {raw!r}")
+            raise SystemExit(f"HEDDLE_TEST_JOBS ist keine Zahl: {raw!r}")
         if jobs < 1:
-            raise SystemExit(f"FAB_TEST_JOBS muss mindestens 1 sein: {jobs}")
+            raise SystemExit(f"HEDDLE_TEST_JOBS muss mindestens 1 sein: {jobs}")
         return jobs
     return os.cpu_count() or 1
 
@@ -92,7 +92,7 @@ def run_one(path, session, index):
     for folder in (home, data, tmp):
         os.makedirs(folder, exist_ok=True)
     env = dict(os.environ)
-    env.update(HOME=home, FAB_HOME=data, TMPDIR=tmp, TMP=tmp, TEMP=tmp)
+    env.update(HOME=home, HEDDLE_HOME=data, TMPDIR=tmp, TMP=tmp, TEMP=tmp)
     pythonpath = env.get("PYTHONPATH")
     env["PYTHONPATH"] = ROOT if not pythonpath else ROOT + os.pathsep + pythonpath
     module = os.path.splitext(os.path.basename(path))[0]
@@ -142,7 +142,7 @@ def main(argv=None):
         "-j",
         type=int,
         default=None,
-        help="gleichzeitige Prozesse (Standard: CPU-Zahl oder FAB_TEST_JOBS)",
+        help="gleichzeitige Prozesse (Standard: CPU-Zahl oder HEDDLE_TEST_JOBS)",
     )
     args = parser.parse_args(argv)
 

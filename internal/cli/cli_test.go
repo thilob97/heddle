@@ -20,7 +20,7 @@ func TestParseKenntNurExakteOptionen(t *testing.T) {
 	}
 	// Abkürzungen, Hilfe, fehlende Werte und Unbekanntes gehen an Python.
 	for _, args := range [][]string{{"--stat", "x"}, {"-h"}, {"--status"}, {"--json"}, {"--tree=1"}} {
-		if _, err := parse(args, s); !errors.Is(err, errDelegate) {
+		if _, err := parse(args, s); !errors.Is(err, errUsage) {
 			t.Errorf("parse(%q) = %v, will Weitergabe", args, err)
 		}
 	}

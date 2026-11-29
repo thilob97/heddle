@@ -18,7 +18,7 @@ import (
 var (
 	nodeTypes    = []string{"trigger", "agent", "action", "condition", "approval", "end"}
 	triggerTypes = []string{"manual", "cron", "ticket_done", "github_issue", "main_red"}
-	actionTypes  = []string{"shell", "fab", "notify"}
+	actionTypes  = []string{"shell", "heddle", "notify"}
 )
 
 func contains(items []string, wanted string) bool {
@@ -65,18 +65,6 @@ func expandUser(path string) string {
 		}
 	}
 	return path
-}
-
-// WorkflowFileReadable prüft nur Lesbarkeit und JSON-Syntax. Ist die Datei
-// unlesbar oder kein gültiges JSON, übernimmt die Python-CLI den Aufruf: ihren
-// OSError-/JSONDecodeError-Wortlaut bildet heddle nicht nach.
-func WorkflowFileReadable(path string) bool {
-	data, err := os.ReadFile(expandUser(path))
-	if err != nil {
-		return false
-	}
-	_, err = pyjson.Parse(data)
-	return err == nil
 }
 
 // Validate entspricht flows.validate: geprüfte, normalisierte Kopie.
@@ -155,7 +143,7 @@ func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
 					name, nodeID, orDash(action))
 			}
 			node.Set("action", action)
-			if action == "shell" || action == "fab" {
+			if action == "shell" || action == "heddle" {
 				commandValue, _ := node.Get("command")
 				if strings.TrimSpace(textOr(commandValue)) == "" {
 					return nil, failf("%s: Aktion %s braucht einen Befehl", name, nodeID)

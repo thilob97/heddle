@@ -1,6 +1,5 @@
 // Package bootstrap legt eine fehlende Ablage an, übernimmt Altdateien und
-// hebt eine bestehende Datenbank auf Schema 4 – der Teil, den bis Phase 4 die
-// Python-CLI beim ersten Aufruf erledigt hat. Die Lesemodelle baut
+// hebt eine bestehende Datenbank auf Schema 5. Die Lesemodelle baut
 // `lifecycle` (store allein kennt `index` nicht).
 package bootstrap
 
@@ -8,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/thilob97/heddle/internal/fallback"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -36,7 +34,7 @@ func EnsureHome(home string) error {
 // RosterDir entspricht store._legacy_roster_dir.
 func RosterDir() string { return rosterDir() }
 
-// Migrate entspricht `fab migrate` (store.migrate).
+// Migrate entspricht `heddle migrate` (store.migrate).
 func Migrate(force bool) (store.MigrateReport, error) {
 	home, err := store.Home()
 	if err != nil {
@@ -45,17 +43,17 @@ func Migrate(force bool) (store.MigrateReport, error) {
 	return store.Migrate(home, rosterDir(), Rebuild, force)
 }
 
-// rosterDir entspricht store._legacy_roster_dir: `FAB_ROSTER` oder der Ordner
-// der Python-CLI (`<repo>/fabric`).
+// LegacyRosterDir ist der Ordner der alten Python-CLI, aus dem Altdateien und
+// ein Roster einmalig übernommen werden.
+const LegacyRosterDir = "~/.config/herdr-app/fabric"
+
+// rosterDir entspricht store._legacy_roster_dir: `HEDDLE_ROSTER` oder der
+// Ordner der alten Python-CLI (`<repo>/fabric`).
 func rosterDir() string {
-	if raw := os.Getenv("FAB_ROSTER"); raw != "" {
+	if raw := os.Getenv("HEDDLE_ROSTER"); raw != "" {
 		return filepath.Dir(expandUser(raw))
 	}
-	path := fallback.Path()
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
-	}
-	return filepath.Dir(path)
+	return expandUser(LegacyRosterDir)
 }
 
 func expandUser(path string) string {

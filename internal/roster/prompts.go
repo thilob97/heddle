@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -52,15 +53,15 @@ func PromptEntries(db *store.DB, d *Data, expansion *Expansion) ([]Value, error)
 	}
 	for _, entry := range d.PromptAgents(expansion) {
 		if !entry.IsObject() {
-			return nil, store.ErrDelegate
+			return nil, failf("Roster: Agent für Prompts ist kein JSON-Objekt")
 		}
 		name, ok := entry.Obj.Get("name")
 		if !ok {
-			return nil, store.ErrDelegate
+			return nil, failf("Roster: Agent für Prompts hat keinen Namen")
 		}
 		path, ok := entry.Obj.Get("prompt")
 		if !ok {
-			return nil, store.ErrDelegate
+			return nil, failf("Roster: Agent „%s“ hat keinen Prompt", pyjson.Repr(name.Text))
 		}
 		sources = append(sources, source{name, String("agent"), path})
 	}
@@ -104,7 +105,7 @@ func promptKey(path Value) (string, bool, error) {
 	case NullKind:
 		return "", false, nil
 	}
-	return "", false, store.ErrDelegate
+	return "", false, failf("Prompt-Pfad ist kein Text: %s", string(Dump(path)))
 }
 
 // PromptShow entspricht prompts.show: der Rohtext des Prompts.
@@ -145,7 +146,7 @@ func (d *Data) resolvePrompt(expansion *Expansion, name, team string) (string, e
 	agents := d.PromptAgents(expansion)
 	for _, entry := range agents {
 		if !entry.IsObject() {
-			return "", store.ErrDelegate
+			return "", failf("Roster: Agent für Prompts ist kein JSON-Objekt")
 		}
 		if equalValues(entry.Obj.GetOr("name"), String(value)) {
 			return orDefault(entry.Obj.GetOr("prompt"), "prompts/"+value+".md")
@@ -154,7 +155,7 @@ func (d *Data) resolvePrompt(expansion *Expansion, name, team string) (string, e
 	known := []string{OrchestratorPrompt, PreamblePrompt}
 	for _, entry := range agents {
 		if !entry.IsObject() {
-			return "", store.ErrDelegate
+			continue
 		}
 		candidate := entry.Obj.GetOr("name")
 		if !candidate.Truthy() {

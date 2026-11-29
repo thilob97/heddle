@@ -53,7 +53,7 @@ func DiffTicket(db *store.DB, ticket *pyjson.Object) (*DiffResult, error) {
 	branch := fieldText(field(ticket, "branch"))
 	if !truthy(field(ticket, "repo")) || !truthy(field(ticket, "base")) ||
 		!truthy(field(ticket, "branch")) {
-		return nil, failf("%s: Repo, Basis oder Branch fehlt; fab dispatch legt sie an", id)
+		return nil, failf("%s: Repo, Basis oder Branch fehlt; heddle dispatch legt sie an", id)
 	}
 	sha, err := ResolveHead(repo, branch, fieldText(field(ticket, "worktree")))
 	if err != nil {
@@ -95,7 +95,7 @@ func DiffFileText(ticket *pyjson.Object, path string) (string, error) {
 	id := fieldText(field(ticket, "id"))
 	if !truthy(field(ticket, "repo")) || !truthy(field(ticket, "base")) ||
 		!truthy(field(ticket, "branch")) {
-		return "", failf("%s: Repo, Basis oder Branch fehlt; fab dispatch legt sie an", id)
+		return "", failf("%s: Repo, Basis oder Branch fehlt; heddle dispatch legt sie an", id)
 	}
 	if _, err := ResolveHead(repo, branch, fieldText(field(ticket, "worktree"))); err != nil {
 		return "", err

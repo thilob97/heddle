@@ -3,7 +3,7 @@
   "argv": [],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
  },
  {
   "argv": [
@@ -12,7 +12,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: unbekannte Argumente: --bogus\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: unbekannte Argumente: --bogus\n"
  },
  {
   "argv": [
@@ -20,7 +20,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab team [-h] AKTION ...\nFehler: fehlende Argumente: AKTION\n"
+  "stderr": "usage: heddle team [-h] AKTION ...\nFehler: fehlende Argumente: AKTION\n"
  },
  {
   "argv": [
@@ -29,7 +29,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab team [-h] AKTION ...\nFehler: Argument AKTION: ungültige Auswahl: 'quatsch' (erlaubt: 'list', 'add', 'edit', 'rm')\n"
+  "stderr": "usage: heddle team [-h] AKTION ...\nFehler: Argument AKTION: ungültige Auswahl: 'quatsch' (erlaubt: 'list', 'add', 'edit', 'rm')\n"
  },
  {
   "argv": [
@@ -38,7 +38,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab edit [-h] [--title T] [--body T | --body-file F] [--repo PFAD]\n                [--base B] [--max-cost USD] --from NAME\n                ID\nFehler: fehlende Argumente: --from\n"
+  "stderr": "usage: heddle edit [-h] [--title T] [--body T | --body-file F] [--repo PFAD]\n                   [--base B] [--max-cost USD] --from NAME\n                   ID\nFehler: fehlende Argumente: --from\n"
  },
  {
   "argv": [
@@ -47,7 +47,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab list [-h] [--status S] [--team NAME] [--tree] [--json]\nFehler: Argument --status: erwartet einen Wert\n"
+  "stderr": "usage: heddle list [-h] [--status S] [--team NAME] [--tree] [--json]\nFehler: Argument --status: erwartet einen Wert\n"
  },
  {
   "argv": [
@@ -58,7 +58,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab link [-h] (--blocked-by ID [ID ...] | --remove ID [ID ...]) --from\n                NAME\n                ID\nFehler: one of the arguments --blocked-by --remove is required\n"
+  "stderr": "usage: heddle link [-h] (--blocked-by ID [ID ...] | --remove ID [ID ...])\n                   --from NAME\n                   ID\nFehler: one of the arguments --blocked-by --remove is required\n"
  },
  {
   "argv": [
@@ -70,7 +70,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab verdict [-h] --from NAME [--head SHA] ID URTEIL ZUSAMMENFASSUNG\nFehler: fehlende Argumente: ZUSAMMENFASSUNG\n"
+  "stderr": "usage: heddle verdict [-h] --from NAME [--head SHA] ID URTEIL ZUSAMMENFASSUNG\nFehler: fehlende Argumente: ZUSAMMENFASSUNG\n"
  },
  {
   "argv": [
@@ -79,7 +79,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: unbekannte Argumente: extra\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: unbekannte Argumente: extra\n"
  },
  {
   "argv": [
@@ -87,7 +87,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
  },
  {
   "argv": [
@@ -99,7 +99,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: unbekannte Argumente: --fabric b\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: unbekannte Argumente: --fabric b\n"
  },
  {
   "argv": [
@@ -111,7 +111,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab report [-h] [--days N] [--team NAME | --fabric NAME] [--json]\nFehler: Argument --fabric: nicht zusammen mit --team erlaubt\n"
+  "stderr": "usage: heddle report [-h] [--days N] [--team NAME | --fabric NAME] [--json]\nFehler: Argument --fabric: nicht zusammen mit --team erlaubt\n"
  },
  {
   "argv": [
@@ -120,7 +120,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab preview start [-h]\n                         [--page {board,ticket,settings,workflows,repos,team,context,pipelines,knowledge}]\n                         ID\nFehler: fehlende Argumente: ID\n"
+  "stderr": "usage: heddle preview start [-h]\n                            [--page {board,ticket,settings,workflows,repos,team,context,pipelines,knowledge}]\n                            ID\nFehler: fehlende Argumente: ID\n"
  },
  {
   "argv": [
@@ -128,7 +128,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab show [-h] [--json] ID\nFehler: fehlende Argumente: ID\n"
+  "stderr": "usage: heddle show [-h] [--json] ID\nFehler: fehlende Argumente: ID\n"
  },
  {
   "argv": [
@@ -137,7 +137,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab list [-h] [--status S] [--team NAME] [--tree] [--json]\nFehler: ambiguous option: --t could match --team, --tree\n"
+  "stderr": "usage: heddle list [-h] [--status S] [--team NAME] [--tree] [--json]\nFehler: ambiguous option: --t could match --team, --tree\n"
  },
  {
   "argv": [
@@ -152,7 +152,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab edit [-h] [--title T] [--body T | --body-file F] [--repo PFAD]\n                [--base B] [--max-cost USD] --from NAME\n                ID\nFehler: Argument --body-file: nicht zusammen mit --body erlaubt\n"
+  "stderr": "usage: heddle edit [-h] [--title T] [--body T | --body-file F] [--repo PFAD]\n                   [--base B] [--max-cost USD] --from NAME\n                   ID\nFehler: Argument --body-file: nicht zusammen mit --body erlaubt\n"
  },
  {
   "argv": [
@@ -162,7 +162,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab new [-h] [--repo PFAD] [--parent ID] [--template NAME] [--issue N]\n               [--from NAME] [--no-wake]\n               [SATZ]\nFehler: Argument --issue: invalid int value: 'x'\n"
+  "stderr": "usage: heddle new [-h] [--repo PFAD] [--parent ID] [--template NAME]\n                  [--issue N] [--from NAME] [--no-wake]\n                  [SATZ]\nFehler: Argument --issue: invalid int value: 'x'\n"
  },
  {
   "argv": [
@@ -171,7 +171,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab new [-h] [--repo PFAD] [--parent ID] [--template NAME] [--issue N]\n               [--from NAME] [--no-wake]\n               [SATZ]\nFehler: Argument --issue: erwartet einen Wert\n"
+  "stderr": "usage: heddle new [-h] [--repo PFAD] [--parent ID] [--template NAME]\n                  [--issue N] [--from NAME] [--no-wake]\n                  [SATZ]\nFehler: Argument --issue: erwartet einen Wert\n"
  },
  {
   "argv": [
@@ -180,7 +180,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab new [-h] [--repo PFAD] [--parent ID] [--template NAME] [--issue N]\n               [--from NAME] [--no-wake]\n               [SATZ]\nFehler: Argument --repo: erwartet einen Wert\n"
+  "stderr": "usage: heddle new [-h] [--repo PFAD] [--parent ID] [--template NAME]\n                  [--issue N] [--from NAME] [--no-wake]\n                  [SATZ]\nFehler: Argument --repo: erwartet einen Wert\n"
  },
  {
   "argv": [
@@ -189,7 +189,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab list [-h] [--status S] [--team NAME] [--tree] [--json]\nFehler: Argument --json: ignored explicit argument ''\n"
+  "stderr": "usage: heddle list [-h] [--status S] [--team NAME] [--tree] [--json]\nFehler: Argument --json: ignored explicit argument ''\n"
  },
  {
   "argv": [
@@ -197,7 +197,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: Argument -h/--help: ignored explicit argument 'x'\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: Argument -h/--help: ignored explicit argument 'x'\n"
  },
  {
   "argv": [
@@ -206,7 +206,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab autopilot [-h] AKTION ...\nFehler: Argument AKTION: ungültige Auswahl: 'quatsch' (erlaubt: 'start', 'stop', 'status', 'resume', 'log', 'run')\n"
+  "stderr": "usage: heddle autopilot [-h] AKTION ...\nFehler: Argument AKTION: ungültige Auswahl: 'quatsch' (erlaubt: 'start', 'stop', 'status', 'resume', 'log', 'run')\n"
  },
  {
   "argv": [
@@ -216,7 +216,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab autopilot run [-h]\nFehler: Argument --until: erwartet einen Wert\n"
+  "stderr": "usage: heddle autopilot run [-h]\nFehler: Argument --until: erwartet einen Wert\n"
  },
  {
   "argv": [
@@ -226,7 +226,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab autopilot [-h] AKTION ...\nFehler: Argument AKTION: ungültige Auswahl: 'x' (erlaubt: 'start', 'stop', 'status', 'resume', 'log', 'run')\n"
+  "stderr": "usage: heddle autopilot [-h] AKTION ...\nFehler: Argument AKTION: ungültige Auswahl: 'x' (erlaubt: 'start', 'stop', 'status', 'resume', 'log', 'run')\n"
  },
  {
   "argv": [
@@ -236,7 +236,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: unbekannte Argumente: --ticket 1\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: unbekannte Argumente: --ticket 1\n"
  },
  {
   "argv": [
@@ -245,7 +245,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab list [-h] [--status S] [--team NAME] [--tree] [--json]\nFehler: Argument --json: ignored explicit argument 'x'\n"
+  "stderr": "usage: heddle list [-h] [--status S] [--team NAME] [--tree] [--json]\nFehler: Argument --json: ignored explicit argument 'x'\n"
  },
  {
   "argv": [
@@ -253,14 +253,14 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
  },
  {
   "argv": [
    "-hx"
   ],
   "exit": 0,
-  "stdout": "usage: fab [-h] BEFEHL ...\n\nTickets, Agenten und Wecken für die Agentic Software Fabric.\n\npositional arguments:\n  BEFEHL\n    new           Ticket aus einem Satz anlegen, optional aus Vorlage oder\n                  GitHub-Issue, und den Orchestrator wecken\n    list          Tickets auflisten\n    show          Ein Ticket mit Verlauf zeigen\n    stats         Kosten je Team und Ticket zeigen\n    report        Statistik: Durchsatz, Kosten je Agent, Prüfungen, Läufe,\n                  Liegezeiten\n    diff          Änderungen des Tickets gegenüber der Basis zeigen\n    edit          Titel, Body, Repo oder Basis eines Tickets ändern\n    status        Status eines Tickets setzen (done über accept, dropped über\n                  drop)\n    assign        Zuständigen aus dem Roster setzen\n    link          Abhängigkeiten eintragen oder entfernen\n    comment       Kommentar schreiben; @name weckt\n    attach        Bild als Anhang an ein Ticket hängen\n    preview       Vorschau-Instanz je Worktree: eigenes Home, eigener Core,\n                  Screenshot\n    dispatch      Branch und Worktree anlegen und den Agenten starten\n    verify        Prüfskript im Worktree ausführen und checks setzen\n    _verify-worker\n                  ==SUPPRESS==\n    verdict       Urteil des Prüfers auf den HEAD schreiben\n    handover      An den Menschen übergeben (Gates: checks und Urteil)\n    accept        Abnahme durch den Menschen: per PR oder lokal mergen,\n                  aufräumen, done\n    reject        Als Mensch zurückweisen mit Feedback\n    close         Ticket abschließen, dessen Arbeit schon auf der Basis liegt\n    drop          Ticket verwerfen; Sessions beenden, Worktree bleibt\n    wake          Wecken von Hand, gleiche Regeln wie bei Erwähnungen\n    orchestrator  Team-Orchestrator starten, beenden, prüfen\n    agents        Roster und laufende Sessions zeigen\n    inbox         Was auf den Menschen wartet\n    roster        Kompletten Roster mit abgeleiteten Feldern zeigen\n    agent         Agenten anlegen, ändern und entfernen\n    blueprint     Blaupausen anlegen, ändern und entfernen\n    fabric        Fabrics anlegen, ändern und entfernen\n    team          Teams anlegen, ändern und entfernen\n    flow          Workflows als JSON-Graph verwalten und ausführen\n    pause         Fabric anhalten: Wächter, Autopilot, Orchestrator und\n                  Agenten aus\n    resume        Fabric fortsetzen: Wächter an, Orchestrator starten\n    tick          Stillstand prüfen, wecken oder melden\n    settings      Einstellungen des Rosters setzen\n    prompt        Prompts auflisten, zeigen und speichern\n    template      Ticket-Vorlagen auflisten, zeigen und speichern\n    issue         GitHub-Issues des Repos auflisten\n    repos         Bekannte Repos zeigen\n    repo          Repo-Dateien zeigen, schreiben, testen und Repos anlegen\n    knowledge     Wissensordner je Repo: Dateien zeigen, hinzufügen, notieren,\n                  entfernen\n    runs          Pipeline-Läufe auflisten\n    run           Gespeicherte Pipeline-Läufe zeigen und wiederholen\n    context       Prompt-Kontext aus Steckbrief und Team-Brief zeigen\n    map           Projektkarte aus Git und Dateisystem erzeugen\n    lesson        Lehren vorschlagen, bestätigen und verwerfen\n    decide        Entscheidungen vorschlagen, bestätigen, verwerfen und\n                  anzeigen\n    autopilot     Autopilot: nimmt Tickets ab, prüft main und hält den Betrieb\n                  am Laufen\n    alarm         Alarme bei rotem main, pausiertem Autopilot oder\n                  ausgefallenem Tick\n    version       Version und Git-HEAD des Fabric-Codes\n    commands      Alle Befehle mit Argumenten auflisten (für das Fenster)\n    index         Lesemodelle in fabric.db neu erzeugen\n    migrate       Altdaten in die SQLite-Datenbank übernehmen\n    backup        Datenbank nach data/fabric/backups sichern\n\noptions:\n  -h, --help      show this help message and exit\n",
+  "stdout": "usage: heddle [-h] BEFEHL ...\n\nTickets, Agenten und Wecken für die Agentic Software Fabric.\n\npositional arguments:\n  BEFEHL\n    new           Ticket aus einem Satz anlegen, optional aus Vorlage oder\n                  GitHub-Issue, und den Orchestrator wecken\n    list          Tickets auflisten\n    show          Ein Ticket mit Verlauf zeigen\n    stats         Kosten je Team und Ticket zeigen\n    report        Statistik: Durchsatz, Kosten je Agent, Prüfungen, Läufe,\n                  Liegezeiten\n    diff          Änderungen des Tickets gegenüber der Basis zeigen\n    edit          Titel, Body, Repo oder Basis eines Tickets ändern\n    status        Status eines Tickets setzen (done über accept, dropped über\n                  drop)\n    assign        Zuständigen aus dem Roster setzen\n    link          Abhängigkeiten eintragen oder entfernen\n    comment       Kommentar schreiben; @name weckt\n    attach        Bild als Anhang an ein Ticket hängen\n    preview       Vorschau-Instanz je Worktree: eigenes Home, eigener Core,\n                  Screenshot\n    dispatch      Branch und Worktree anlegen und den Agenten starten\n    verify        Prüfskript im Worktree ausführen und checks setzen\n    _verify-worker\n                  ==SUPPRESS==\n    verdict       Urteil des Prüfers auf den HEAD schreiben\n    handover      An den Menschen übergeben (Gates: checks und Urteil)\n    accept        Abnahme durch den Menschen: per PR oder lokal mergen,\n                  aufräumen, done\n    reject        Als Mensch zurückweisen mit Feedback\n    close         Ticket abschließen, dessen Arbeit schon auf der Basis liegt\n    drop          Ticket verwerfen; Sessions beenden, Worktree bleibt\n    wake          Wecken von Hand, gleiche Regeln wie bei Erwähnungen\n    orchestrator  Team-Orchestrator starten, beenden, prüfen\n    agents        Roster und laufende Sessions zeigen\n    inbox         Was auf den Menschen wartet\n    roster        Kompletten Roster mit abgeleiteten Feldern zeigen\n    agent         Agenten anlegen, ändern und entfernen\n    blueprint     Blaupausen anlegen, ändern und entfernen\n    fabric        Fabrics anlegen, ändern und entfernen\n    team          Teams anlegen, ändern und entfernen\n    flow          Workflows als JSON-Graph verwalten und ausführen\n    pause         Fabric anhalten: Wächter, Autopilot, Orchestrator und\n                  Agenten aus\n    resume        Fabric fortsetzen: Wächter an, Orchestrator starten\n    tick          Stillstand prüfen, wecken oder melden\n    settings      Einstellungen des Rosters setzen\n    prompt        Prompts auflisten, zeigen und speichern\n    template      Ticket-Vorlagen auflisten, zeigen und speichern\n    issue         GitHub-Issues des Repos auflisten\n    repos         Bekannte Repos zeigen\n    repo          Repo-Dateien zeigen, schreiben, testen und Repos anlegen\n    knowledge     Wissensordner je Repo: Dateien zeigen, hinzufügen, notieren,\n                  entfernen\n    runs          Pipeline-Läufe auflisten\n    run           Gespeicherte Pipeline-Läufe zeigen und wiederholen\n    context       Prompt-Kontext aus Steckbrief und Team-Brief zeigen\n    map           Projektkarte aus Git und Dateisystem erzeugen\n    lesson        Lehren vorschlagen, bestätigen und verwerfen\n    decide        Entscheidungen vorschlagen, bestätigen, verwerfen und\n                  anzeigen\n    autopilot     Autopilot: nimmt Tickets ab, prüft main und hält den Betrieb\n                  am Laufen\n    alarm         Alarme bei rotem main, pausiertem Autopilot oder\n                  ausgefallenem Tick\n    version       Version und Git-HEAD des Fabric-Codes\n    commands      Alle Befehle mit Argumenten auflisten (für das Fenster)\n    index         Lesemodelle in heddle.db neu erzeugen\n    migrate       Altdaten in die SQLite-Datenbank übernehmen\n    backup        Datenbank nach $HEDDLE_HOME/backups sichern\n\noptions:\n  -h, --help      show this help message and exit\n",
   "stderr": ""
  },
  {
@@ -270,7 +270,7 @@
    "extra"
   ],
   "exit": 0,
-  "stdout": "usage: fab list [-h] [--status S] [--team NAME] [--tree] [--json]\n\nTickets auflisten\n\noptions:\n  -h, --help   show this help message and exit\n  --status S   nur dieser Status\n  --team NAME  nur Tickets dieses Teams\n  --tree       Unter-Tickets unter ihrem Eltern-Ticket einrücken\n  --json       maschinenlesbare Ausgabe\n",
+  "stdout": "usage: heddle list [-h] [--status S] [--team NAME] [--tree] [--json]\n\nTickets auflisten\n\noptions:\n  -h, --help   show this help message and exit\n  --status S   nur dieser Status\n  --team NAME  nur Tickets dieses Teams\n  --tree       Unter-Tickets unter ihrem Eltern-Ticket einrücken\n  --json       maschinenlesbare Ausgabe\n",
   "stderr": ""
  },
  {
@@ -279,7 +279,7 @@
    "x"
   ],
   "exit": 0,
-  "stdout": "usage: fab [-h] BEFEHL ...\n\nTickets, Agenten und Wecken für die Agentic Software Fabric.\n\npositional arguments:\n  BEFEHL\n    new           Ticket aus einem Satz anlegen, optional aus Vorlage oder\n                  GitHub-Issue, und den Orchestrator wecken\n    list          Tickets auflisten\n    show          Ein Ticket mit Verlauf zeigen\n    stats         Kosten je Team und Ticket zeigen\n    report        Statistik: Durchsatz, Kosten je Agent, Prüfungen, Läufe,\n                  Liegezeiten\n    diff          Änderungen des Tickets gegenüber der Basis zeigen\n    edit          Titel, Body, Repo oder Basis eines Tickets ändern\n    status        Status eines Tickets setzen (done über accept, dropped über\n                  drop)\n    assign        Zuständigen aus dem Roster setzen\n    link          Abhängigkeiten eintragen oder entfernen\n    comment       Kommentar schreiben; @name weckt\n    attach        Bild als Anhang an ein Ticket hängen\n    preview       Vorschau-Instanz je Worktree: eigenes Home, eigener Core,\n                  Screenshot\n    dispatch      Branch und Worktree anlegen und den Agenten starten\n    verify        Prüfskript im Worktree ausführen und checks setzen\n    _verify-worker\n                  ==SUPPRESS==\n    verdict       Urteil des Prüfers auf den HEAD schreiben\n    handover      An den Menschen übergeben (Gates: checks und Urteil)\n    accept        Abnahme durch den Menschen: per PR oder lokal mergen,\n                  aufräumen, done\n    reject        Als Mensch zurückweisen mit Feedback\n    close         Ticket abschließen, dessen Arbeit schon auf der Basis liegt\n    drop          Ticket verwerfen; Sessions beenden, Worktree bleibt\n    wake          Wecken von Hand, gleiche Regeln wie bei Erwähnungen\n    orchestrator  Team-Orchestrator starten, beenden, prüfen\n    agents        Roster und laufende Sessions zeigen\n    inbox         Was auf den Menschen wartet\n    roster        Kompletten Roster mit abgeleiteten Feldern zeigen\n    agent         Agenten anlegen, ändern und entfernen\n    blueprint     Blaupausen anlegen, ändern und entfernen\n    fabric        Fabrics anlegen, ändern und entfernen\n    team          Teams anlegen, ändern und entfernen\n    flow          Workflows als JSON-Graph verwalten und ausführen\n    pause         Fabric anhalten: Wächter, Autopilot, Orchestrator und\n                  Agenten aus\n    resume        Fabric fortsetzen: Wächter an, Orchestrator starten\n    tick          Stillstand prüfen, wecken oder melden\n    settings      Einstellungen des Rosters setzen\n    prompt        Prompts auflisten, zeigen und speichern\n    template      Ticket-Vorlagen auflisten, zeigen und speichern\n    issue         GitHub-Issues des Repos auflisten\n    repos         Bekannte Repos zeigen\n    repo          Repo-Dateien zeigen, schreiben, testen und Repos anlegen\n    knowledge     Wissensordner je Repo: Dateien zeigen, hinzufügen, notieren,\n                  entfernen\n    runs          Pipeline-Läufe auflisten\n    run           Gespeicherte Pipeline-Läufe zeigen und wiederholen\n    context       Prompt-Kontext aus Steckbrief und Team-Brief zeigen\n    map           Projektkarte aus Git und Dateisystem erzeugen\n    lesson        Lehren vorschlagen, bestätigen und verwerfen\n    decide        Entscheidungen vorschlagen, bestätigen, verwerfen und\n                  anzeigen\n    autopilot     Autopilot: nimmt Tickets ab, prüft main und hält den Betrieb\n                  am Laufen\n    alarm         Alarme bei rotem main, pausiertem Autopilot oder\n                  ausgefallenem Tick\n    version       Version und Git-HEAD des Fabric-Codes\n    commands      Alle Befehle mit Argumenten auflisten (für das Fenster)\n    index         Lesemodelle in fabric.db neu erzeugen\n    migrate       Altdaten in die SQLite-Datenbank übernehmen\n    backup        Datenbank nach data/fabric/backups sichern\n\noptions:\n  -h, --help      show this help message and exit\n",
+  "stdout": "usage: heddle [-h] BEFEHL ...\n\nTickets, Agenten und Wecken für die Agentic Software Fabric.\n\npositional arguments:\n  BEFEHL\n    new           Ticket aus einem Satz anlegen, optional aus Vorlage oder\n                  GitHub-Issue, und den Orchestrator wecken\n    list          Tickets auflisten\n    show          Ein Ticket mit Verlauf zeigen\n    stats         Kosten je Team und Ticket zeigen\n    report        Statistik: Durchsatz, Kosten je Agent, Prüfungen, Läufe,\n                  Liegezeiten\n    diff          Änderungen des Tickets gegenüber der Basis zeigen\n    edit          Titel, Body, Repo oder Basis eines Tickets ändern\n    status        Status eines Tickets setzen (done über accept, dropped über\n                  drop)\n    assign        Zuständigen aus dem Roster setzen\n    link          Abhängigkeiten eintragen oder entfernen\n    comment       Kommentar schreiben; @name weckt\n    attach        Bild als Anhang an ein Ticket hängen\n    preview       Vorschau-Instanz je Worktree: eigenes Home, eigener Core,\n                  Screenshot\n    dispatch      Branch und Worktree anlegen und den Agenten starten\n    verify        Prüfskript im Worktree ausführen und checks setzen\n    _verify-worker\n                  ==SUPPRESS==\n    verdict       Urteil des Prüfers auf den HEAD schreiben\n    handover      An den Menschen übergeben (Gates: checks und Urteil)\n    accept        Abnahme durch den Menschen: per PR oder lokal mergen,\n                  aufräumen, done\n    reject        Als Mensch zurückweisen mit Feedback\n    close         Ticket abschließen, dessen Arbeit schon auf der Basis liegt\n    drop          Ticket verwerfen; Sessions beenden, Worktree bleibt\n    wake          Wecken von Hand, gleiche Regeln wie bei Erwähnungen\n    orchestrator  Team-Orchestrator starten, beenden, prüfen\n    agents        Roster und laufende Sessions zeigen\n    inbox         Was auf den Menschen wartet\n    roster        Kompletten Roster mit abgeleiteten Feldern zeigen\n    agent         Agenten anlegen, ändern und entfernen\n    blueprint     Blaupausen anlegen, ändern und entfernen\n    fabric        Fabrics anlegen, ändern und entfernen\n    team          Teams anlegen, ändern und entfernen\n    flow          Workflows als JSON-Graph verwalten und ausführen\n    pause         Fabric anhalten: Wächter, Autopilot, Orchestrator und\n                  Agenten aus\n    resume        Fabric fortsetzen: Wächter an, Orchestrator starten\n    tick          Stillstand prüfen, wecken oder melden\n    settings      Einstellungen des Rosters setzen\n    prompt        Prompts auflisten, zeigen und speichern\n    template      Ticket-Vorlagen auflisten, zeigen und speichern\n    issue         GitHub-Issues des Repos auflisten\n    repos         Bekannte Repos zeigen\n    repo          Repo-Dateien zeigen, schreiben, testen und Repos anlegen\n    knowledge     Wissensordner je Repo: Dateien zeigen, hinzufügen, notieren,\n                  entfernen\n    runs          Pipeline-Läufe auflisten\n    run           Gespeicherte Pipeline-Läufe zeigen und wiederholen\n    context       Prompt-Kontext aus Steckbrief und Team-Brief zeigen\n    map           Projektkarte aus Git und Dateisystem erzeugen\n    lesson        Lehren vorschlagen, bestätigen und verwerfen\n    decide        Entscheidungen vorschlagen, bestätigen, verwerfen und\n                  anzeigen\n    autopilot     Autopilot: nimmt Tickets ab, prüft main und hält den Betrieb\n                  am Laufen\n    alarm         Alarme bei rotem main, pausiertem Autopilot oder\n                  ausgefallenem Tick\n    version       Version und Git-HEAD des Fabric-Codes\n    commands      Alle Befehle mit Argumenten auflisten (für das Fenster)\n    index         Lesemodelle in heddle.db neu erzeugen\n    migrate       Altdaten in die SQLite-Datenbank übernehmen\n    backup        Datenbank nach $HEDDLE_HOME/backups sichern\n\noptions:\n  -h, --help      show this help message and exit\n",
   "stderr": ""
  },
  {
@@ -289,7 +289,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: unbekannte Argumente: -1\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: unbekannte Argumente: -1\n"
  },
  {
   "argv": [
@@ -299,7 +299,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: unbekannte Argumente: --bogus\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: unbekannte Argumente: --bogus\n"
  },
  {
   "argv": [
@@ -310,7 +310,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: unbekannte Argumente: --bogus\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: unbekannte Argumente: --bogus\n"
  },
  {
   "argv": [
@@ -321,7 +321,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab [-h] BEFEHL ...\nFehler: unbekannte Argumente: extra\n"
+  "stderr": "usage: heddle [-h] BEFEHL ...\nFehler: unbekannte Argumente: extra\n"
  },
  {
   "argv": [
@@ -331,7 +331,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab tick [-h] [--dry-run] [--install | --uninstall]\nFehler: Argument --uninstall: nicht zusammen mit --install erlaubt\n"
+  "stderr": "usage: heddle tick [-h] [--dry-run] [--install | --uninstall]\nFehler: Argument --uninstall: nicht zusammen mit --install erlaubt\n"
  },
  {
   "argv": [
@@ -347,7 +347,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab repo add [-h] --team NAME [--new | --init] [--json] --from NAME\n                    PFAD\nFehler: Argument --init: nicht zusammen mit --new erlaubt\n"
+  "stderr": "usage: heddle repo add [-h] --team NAME [--new | --init] [--json] --from NAME\n                       PFAD\nFehler: Argument --init: nicht zusammen mit --new erlaubt\n"
  },
  {
   "argv": [
@@ -355,7 +355,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr": "usage: fab preview [-h] AKTION ...\nFehler: fehlende Argumente: AKTION\n"
+  "stderr": "usage: heddle preview [-h] AKTION ...\nFehler: fehlende Argumente: AKTION\n"
  },
  {
   "argv": [
@@ -363,7 +363,7 @@
    "-h"
   ],
   "exit": 0,
-  "stdout": "usage: fab edit [-h] [--title T] [--body T | --body-file F] [--repo PFAD]\n                [--base B] [--max-cost USD] --from NAME\n                ID\n\nTitel, Body, Repo oder Basis eines Tickets ändern\n\npositional arguments:\n  ID\n\noptions:\n  -h, --help      show this help message and exit\n  --title T\n  --body T\n  --body-file F\n  --repo PFAD\n  --base B\n  --max-cost USD  Kostenlimit je Ticket; leer löscht es\n  --from NAME     wer ändert\n",
+  "stdout": "usage: heddle edit [-h] [--title T] [--body T | --body-file F] [--repo PFAD]\n                   [--base B] [--max-cost USD] --from NAME\n                   ID\n\nTitel, Body, Repo oder Basis eines Tickets ändern\n\npositional arguments:\n  ID\n\noptions:\n  -h, --help      show this help message and exit\n  --title T\n  --body T\n  --body-file F\n  --repo PFAD\n  --base B\n  --max-cost USD  Kostenlimit je Ticket; leer löscht es\n  --from NAME     wer ändert\n",
   "stderr": ""
  },
  {
@@ -373,7 +373,7 @@
    "-h"
   ],
   "exit": 0,
-  "stdout": "usage: fab team add [-h] --repo PFAD [PFAD ...] --members-json JSON --reviewer\n                    NAME [--fabric NAME] [--max-sessions N]\n                    [--orchestrator-argv-json JSON]\n                    [--orchestrator-prompt PFAD] --from NAME\n                    NAME\n\nTeam anlegen\n\npositional arguments:\n  NAME\n\noptions:\n  -h, --help            show this help message and exit\n  --repo PFAD [PFAD ...]\n                        Checkout-Pfade, mindestens einer\n  --members-json JSON   Mitglieder als JSON, z. B. [{\"blueprint\": \"zap\"}]\n  --reviewer NAME       Prüfer im Team\n  --fabric NAME         Fabric des Teams (Standard: standard)\n  --max-sessions N\n  --orchestrator-argv-json JSON\n  --orchestrator-prompt PFAD\n  --from NAME\n",
+  "stdout": "usage: heddle team add [-h] --repo PFAD [PFAD ...] --members-json JSON\n                       --reviewer NAME [--fabric NAME] [--max-sessions N]\n                       [--orchestrator-argv-json JSON]\n                       [--orchestrator-prompt PFAD] --from NAME\n                       NAME\n\nTeam anlegen\n\npositional arguments:\n  NAME\n\noptions:\n  -h, --help            show this help message and exit\n  --repo PFAD [PFAD ...]\n                        Checkout-Pfade, mindestens einer\n  --members-json JSON   Mitglieder als JSON, z. B. [{\"blueprint\": \"zap\"}]\n  --reviewer NAME       Prüfer im Team\n  --fabric NAME         Fabric des Teams (Standard: standard)\n  --max-sessions N\n  --orchestrator-argv-json JSON\n  --orchestrator-prompt PFAD\n  --from NAME\n",
   "stderr": ""
  }
 ]

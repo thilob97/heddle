@@ -67,17 +67,17 @@ func sampleReport(t *testing.T) *pyjson.Object {
 		ticket("T-3", "Offen", "doing", pyjson.Array{}, 0),
 	}
 	events := []store.Event{
-		event("T-1", "created", msOf(9, 12), "", "fab"),
-		event("T-1", "accept", msOf(10, 12), "", "fab"),
-		event("T-2", "created", msOf(19, 8), "", "fab"),
-		event("T-2", "status", msOf(19, 9), "todo → doing", "fab"),
-		event("T-2", "status", msOf(19, 11), "doing → review", "fab"),
+		event("T-1", "created", msOf(9, 12), "", "heddle"),
+		event("T-1", "accept", msOf(10, 12), "", "heddle"),
+		event("T-2", "created", msOf(19, 8), "", "heddle"),
+		event("T-2", "status", msOf(19, 9), "todo → doing", "heddle"),
+		event("T-2", "status", msOf(19, 11), "doing → review", "heddle"),
 		event("T-2", "verdict", msOf(19, 12), "fail: Test fehlt", "ada"),
 		event("T-2", "comment", msOf(19, 13),
-			"Merge-Stand mit main weicht ab. Das bisherige Urteil wird verworfen.", "fab"),
+			"Merge-Stand mit main weicht ab. Das bisherige Urteil wird verworfen.", "heddle"),
 		event("T-2", "verdict", msOf(20, 10), "pass", "ada"),
-		event("T-2", "accept", msOf(20, 12), "", "fab"),
-		event("T-3", "created", msOf(20, 13), "", "fab"),
+		event("T-2", "accept", msOf(20, 12), "", "heddle"),
+		event("T-3", "created", msOf(20, 13), "", "heddle"),
 		event("T-3", "reject", msOf(20, 14), "nein", "mensch"),
 	}
 	runs := []store.Run{

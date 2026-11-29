@@ -11,12 +11,12 @@ import (
 func blueprintWrite(action string, args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--role", "--color", "--argv-json", "--prompt-text", "--rename", "--from"}})
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	switch action {
 	case "add":
 		if len(p.rest) != 1 || !present(p, "--role", "--argv-json", "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -41,7 +41,7 @@ func blueprintWrite(action string, args []string, env Env) error {
 		return nil
 	case "edit":
 		if len(p.rest) != 1 || !present(p, "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -63,7 +63,7 @@ func blueprintWrite(action string, args []string, env Env) error {
 	}
 	// rm
 	if len(p.rest) != 1 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {
@@ -86,12 +86,12 @@ func blueprintWrite(action string, args []string, env Env) error {
 func agentWrite(action string, args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--role", "--color", "--argv-json", "--prompt-text", "--rename", "--from"}})
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	switch action {
 	case "add":
 		if len(p.rest) != 1 || !present(p, "--role", "--argv-json", "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -116,7 +116,7 @@ func agentWrite(action string, args []string, env Env) error {
 		return nil
 	case "edit":
 		if len(p.rest) != 1 || !present(p, "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -137,7 +137,7 @@ func agentWrite(action string, args []string, env Env) error {
 		return nil
 	}
 	if len(p.rest) != 1 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {

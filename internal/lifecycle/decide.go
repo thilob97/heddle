@@ -4,6 +4,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -57,7 +58,7 @@ func DecideList(db *store.DB, repo *string) (string, error) {
 		}
 		proposals := arrayOf(field(ticket, "decision_proposals"))
 		if proposals == nil && truthy(field(ticket, "decision_proposals")) {
-			return "", store.ErrDelegate
+			return "", failf("Ticket-Feld decision_proposals ist keine Liste")
 		}
 		for _, value := range proposals {
 			proposal := objectOf(value)
@@ -97,7 +98,7 @@ func DecideList(db *store.DB, repo *string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		author, err := stringOr(field(row.entry, "by"), "fab")
+		author, err := stringOr(field(row.entry, "by"), "heddle")
 		if err != nil {
 			return "", err
 		}
@@ -124,7 +125,7 @@ func decideListRepo(raw string) (string, error) {
 	if path == "" {
 		cwd, err := os.Getwd()
 		if err != nil {
-			return "", store.ErrDelegate
+			return "", fmt.Errorf("Arbeitsordner lässt sich nicht lesen: %w", err)
 		}
 		path = cwd
 	}

@@ -5,7 +5,7 @@ from fabric.fablib import store
 from fabric.tests.support import FabricCase
 
 MINUTE = 60 * 1000
-ORCHESTRATOR = "fab-herdr-app-orchestrator"
+ORCHESTRATOR = "heddle-herdr-app-orchestrator"
 TEAM = "herdr-app"
 
 
@@ -30,7 +30,7 @@ class OrchestratorRestartCase(FabricCase):
             [
                 {"at": at, "kind": "dispatch", "ticket": tid,
                  "actor": "orchestrator", "target": "zap",
-                 "text": f"fab/{tid}-test · /tmp/wt"}
+                 "text": f"heddle/{tid}-test · /tmp/wt"}
                 for _ in range(count)
             ]
         )
@@ -50,7 +50,7 @@ class OrchestratorRestartCase(FabricCase):
                 store.set_last_tick(at)
 
     def orchestrator_comment(self, tid, at, text="Stand"):
-        """Ein fab-Aufruf des Orchestrators zu einem festen Zeitpunkt."""
+        """Ein heddle-Aufruf des Orchestrators zu einem festen Zeitpunkt."""
         self.add_events(
             [{"at": at, "kind": "comment", "ticket": tid,
               "actor": "orchestrator", "target": "", "text": text}]
@@ -61,7 +61,7 @@ class OrchestratorRestartCase(FabricCase):
         return json.loads(raw) if raw else None
 
     def assert_no_attention(self, now):
-        result = self.ok("inbox", env={"FAB_NOW": str(now)})
+        result = self.ok("inbox", env={"HEDDLE_NOW": str(now)})
         self.assertNotIn("Start ohne Antwort", result.stdout)
 
     # -- Zähler
@@ -243,14 +243,14 @@ class OrchestratorRestartCase(FabricCase):
         self.set_last_tick(now - 3 * 60 * MINUTE)
         self.orchestrator_comment(tid, now - 2 * 60 * MINUTE)
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(now)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertIn("Schlafzeit", result.stdout)
         self.assertNotIn("neu gestartet", result.stdout)
         self.assertEqual(self.hc_calls("run"), [])
 
         # Der nächste Lauf zählt ab dem Reset neu: kein alter Leerlauf.
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(now + MINUTE)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(now + MINUTE)})
         self.assertNotIn("neu gestartet", result.stdout)
         self.assertEqual(self.hc_calls("run"), [])
 
@@ -262,7 +262,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(now)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertIn("Orchestrator neu gestartet", result.stdout)
         self.assertNotIn("Schlafzeit", result.stdout)
         self.assertEqual(len(self.hc_calls("run")), 1)
@@ -278,7 +278,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
         self.clear_log()
-        first = self.ok("tick", env={"FAB_NOW": str(now)})
+        first = self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertIn("Orchestrator neu gestartet", first.stdout)
         self.assertEqual(len(self.hc_calls("run")), 1)
         state = self.start_state()
@@ -287,14 +287,14 @@ class OrchestratorRestartCase(FabricCase):
 
         # Vor der Frist bleibt der zweite Start aus.
         self.clear_log()
-        early = self.ok("tick", env={"FAB_NOW": str(now + 4 * MINUTE)})
+        early = self.ok("tick", env={"HEDDLE_NOW": str(now + 4 * MINUTE)})
         self.assertNotIn("neu gestartet", early.stdout)
         self.assertEqual(self.hc_calls("run"), [])
 
         # Nach der Frist genau ein zweiter Versuch, noch kein Alarm.
         self.clear_log()
         mark = self.mark()
-        late = self.ok("tick", env={"FAB_NOW": str(now + 6 * MINUTE)})
+        late = self.ok("tick", env={"HEDDLE_NOW": str(now + 6 * MINUTE)})
         self.assertIn("Orchestrator neu gestartet", late.stdout)
         self.assertEqual(len(self.hc_calls("run")), 1)
         restarts = self.events_since(mark, "orchestrator")
@@ -311,7 +311,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(len(self.hc_calls("run")), 1)
         self.assertEqual(self.start_state()["at"], now)
 
@@ -321,7 +321,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_last_tick(now)
         self.clear_log()
         mark = self.mark()
-        result = self.ok("tick", env={"FAB_NOW": str(wake)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(wake)})
         self.assertIn("Startfrist beginnt neu", result.stdout)
         self.assertNotIn("neu gestartet", result.stdout)
         self.assertNotIn("Start ohne Antwort", result.stdout)
@@ -339,16 +339,16 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         wake = now + 60 * MINUTE
         self.set_last_tick(now)
-        self.ok("tick", env={"FAB_NOW": str(wake)})
+        self.ok("tick", env={"HEDDLE_NOW": str(wake)})
 
         # Ohne neue Schlaflücke greift ab dem Aufwachen wieder der bisherige
         # zweite Versuch nach abgelaufener Frist.
         self.clear_log()
         mark = self.mark()
-        late = self.ok("tick", env={"FAB_NOW": str(wake + 6 * MINUTE)})
+        late = self.ok("tick", env={"HEDDLE_NOW": str(wake + 6 * MINUTE)})
         self.assertIn("Orchestrator neu gestartet", late.stdout)
         self.assertEqual(len(self.hc_calls("run")), 1)
         restarts = self.events_since(mark, "orchestrator")
@@ -365,14 +365,14 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
-        self.ok("tick", env={"FAB_NOW": str(now + 6 * MINUTE)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now + 6 * MINUTE)})
         self.assertEqual(len(self.hc_calls("run")), 2)
 
         # Zwei Versuche ohne Turn: einmal melden, nicht erneut starten.
         self.clear_log()
         mark = self.mark()
-        failed = self.ok("tick", env={"FAB_NOW": str(now + 12 * MINUTE)})
+        failed = self.ok("tick", env={"HEDDLE_NOW": str(now + 12 * MINUTE)})
         self.assertIn("Start ohne Antwort", failed.stdout)
         self.assertEqual(self.hc_calls("run"), [])
         state = self.start_state()
@@ -383,16 +383,16 @@ class OrchestratorRestartCase(FabricCase):
         self.assertEqual(reported[0]["text"], "Start ohne Antwort")
         self.assertIn("zwei Startversuche", reported[0]["reason"])
 
-        inbox = self.ok("inbox", env={"FAB_NOW": str(now + 12 * MINUTE)})
+        inbox = self.ok("inbox", env={"HEDDLE_NOW": str(now + 12 * MINUTE)})
         self.assertIn("Start ohne Antwort", inbox.stdout)
         status = self.ok(
-            "orchestrator", "status", env={"FAB_NOW": str(now + 12 * MINUTE)}
+            "orchestrator", "status", env={"HEDDLE_NOW": str(now + 12 * MINUTE)}
         )
         self.assertIn("Start ohne Antwort", status.stdout)
         self.assertNotIn("idle", status.stdout)
 
         self.clear_log()
-        later = self.ok("tick", env={"FAB_NOW": str(now + 60 * MINUTE)})
+        later = self.ok("tick", env={"HEDDLE_NOW": str(now + 60 * MINUTE)})
         self.assertNotIn("neu gestartet", later.stdout)
         self.assertEqual(self.hc_calls("run"), [])
 
@@ -402,7 +402,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(self.start_state()["state"], "pending")
         # Leerlauf abschalten: Der Folgetick darf nur den Startzustand prüfen.
         self.ok(
@@ -414,7 +414,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_last_tick(now + MINUTE)
         wake = now + 60 * MINUTE
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(wake)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(wake)})
         self.assertIn("antwortet wieder", result.stdout)
         self.assertNotIn("Startfrist beginnt neu", result.stdout)
         self.assertFalse(self.start_state())
@@ -422,7 +422,7 @@ class OrchestratorRestartCase(FabricCase):
 
         # Auch der Folgetick startet nicht neu: Die Antwort bleibt gültig.
         self.clear_log()
-        later = self.ok("tick", env={"FAB_NOW": str(wake + 6 * MINUTE)})
+        later = self.ok("tick", env={"HEDDLE_NOW": str(wake + 6 * MINUTE)})
         self.assertNotIn("zweiter Versuch", later.stdout)
         self.assertNotIn("Start ohne Antwort", later.stdout)
         self.assertEqual(self.hc_calls("run"), [])
@@ -435,14 +435,14 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(self.start_state()["state"], "pending")
         # Antwort kurz nach dem Start, dann Schlaf vor dem nächsten Tick.
         self.orchestrator_comment(tid, now + 2 * MINUTE)
         self.set_last_tick(now + MINUTE)
         wake = now + 60 * MINUTE
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(wake)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(wake)})
         self.assertIn("antwortet wieder", result.stdout)
         self.assertFalse(self.start_state())
         self.assertEqual(self.hc_calls("run"), [])
@@ -454,7 +454,7 @@ class OrchestratorRestartCase(FabricCase):
         # Der Folgetick zählt erst ab dem Aufwachen: kein Leerlauf-Neustart.
         self.clear_log()
         mark = self.mark()
-        later = self.ok("tick", env={"FAB_NOW": str(wake + 5 * MINUTE)})
+        later = self.ok("tick", env={"HEDDLE_NOW": str(wake + 5 * MINUTE)})
         self.assertNotIn("Leerlauf", later.stdout)
         self.assertNotIn("neu gestartet", later.stdout)
         self.assertEqual(self.hc_calls("run"), [])
@@ -467,13 +467,13 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(len(self.hc_calls("run")), 1)
         self.assertEqual(self.start_state()["state"], "pending")
         # Ein Orchestrator-Ereignis nach dem Start beantwortet den Prompt.
         self.orchestrator_comment(tid, now + 2 * MINUTE)
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(now + 6 * MINUTE)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(now + 6 * MINUTE)})
         self.assertNotIn("neu gestartet", result.stdout)
         self.assertEqual(self.hc_calls("run"), [])
         self.assertFalse(self.start_state())
@@ -485,7 +485,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator(status="done")
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(len(self.hc_calls("run")), 1)
         self.assertEqual(self.start_state()["state"], "pending")
         # Ein Arbeitsstatus der Session zählt ebenfalls als Antwort.
@@ -494,7 +494,7 @@ class OrchestratorRestartCase(FabricCase):
               "status": "working"}]
         )
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(now + 6 * MINUTE)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(now + 6 * MINUTE)})
         self.assertNotIn("neu gestartet", result.stdout)
         self.assertEqual(self.hc_calls("run"), [])
         self.assertFalse(self.start_state())
@@ -503,13 +503,13 @@ class OrchestratorRestartCase(FabricCase):
     # -- Lesedurchlauf ohne Ereignis (T-141)
 
     def test_lesedurchlauf_ohne_ereignis_gilt_als_antwort(self):
-        """Ein fertiger Lesedurchlauf (`done`) ohne fab-Ereignis beantwortet den Start."""
+        """Ein fertiger Lesedurchlauf (`done`) ohne heddle-Ereignis beantwortet den Start."""
         now = self.now()
         tid = self.ticket_id()
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(len(self.hc_calls("run")), 1)
         self.assertEqual(self.start_state()["terminal"], "t900")
 
@@ -523,7 +523,7 @@ class OrchestratorRestartCase(FabricCase):
             {"t900": {"turn": 1, "status_ms": now + MINUTE, "created_ms": now}}
         )
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(now + 6 * MINUTE)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(now + 6 * MINUTE)})
         self.assertIn("antwortet wieder", result.stdout)
         self.assertNotIn("neu gestartet", result.stdout)
         self.assertEqual(self.hc_calls("run"), [])
@@ -537,7 +537,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(self.start_state()["terminal"], "t900")
         # Fall vom 24.11.: ohne Netz lief der Startauftrag nie; hc zählt die
         # Zustellung schon als Turn, der Status bleibt `idle`.
@@ -551,12 +551,12 @@ class OrchestratorRestartCase(FabricCase):
         )
 
         self.clear_log()
-        retry = self.ok("tick", env={"FAB_NOW": str(now + 6 * MINUTE)})
+        retry = self.ok("tick", env={"HEDDLE_NOW": str(now + 6 * MINUTE)})
         self.assertIn("zweiter Versuch", retry.stdout)
         self.assertEqual(len(self.hc_calls("run")), 1)
 
         self.clear_log()
-        failed = self.ok("tick", env={"FAB_NOW": str(now + 12 * MINUTE)})
+        failed = self.ok("tick", env={"HEDDLE_NOW": str(now + 12 * MINUTE)})
         self.assertIn("Start ohne Antwort", failed.stdout)
         self.assertEqual(self.hc_calls("run"), [])
         self.assertEqual(self.start_state()["state"], "failed")
@@ -568,7 +568,7 @@ class OrchestratorRestartCase(FabricCase):
         self.set_orchestrator()
         self.set_last_tick(now - MINUTE)
         self.orchestrator_comment(tid, now - 31 * MINUTE)
-        self.ok("tick", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(self.start_state()["terminal"], "t900")
         # `hc ls` zeigt noch das alte Terminal t0 mit `done`; das für diesen
         # Versuch gestartete Terminal hat nichts bearbeitet.
@@ -578,6 +578,6 @@ class OrchestratorRestartCase(FabricCase):
              "t900": {"turn": 1, "status": "idle"}}
         )
         self.clear_log()
-        result = self.ok("tick", env={"FAB_NOW": str(now + 6 * MINUTE)})
+        result = self.ok("tick", env={"HEDDLE_NOW": str(now + 6 * MINUTE)})
         self.assertIn("zweiter Versuch", result.stdout)
         self.assertEqual(len(self.hc_calls("run")), 1)

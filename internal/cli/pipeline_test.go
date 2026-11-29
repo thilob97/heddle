@@ -58,15 +58,15 @@ func TestTestPolicyStandardmuster(t *testing.T) {
 		t.Fatal(err)
 	}
 	logic, tests := classifyPolicy(policy, []string{
-		"fabric/fablib/agents.py",
+		"mods/x/main.js",
 		"mods/x/views/a.js",
-		"fabric/tests/test_a.py",
+		"mods/x/test/main.js",
 		"src/a.go",
 	})
-	if len(logic) != 1 || logic[0] != "fabric/fablib/agents.py" {
+	if len(logic) != 2 || logic[0] != "mods/x/main.js" || logic[1] != "mods/x/test/main.js" {
 		t.Fatalf("Logik = %v", logic)
 	}
-	if len(tests) != 1 || tests[0] != "fabric/tests/test_a.py" {
+	if len(tests) != 1 || tests[0] != "mods/x/test/main.js" {
 		t.Fatalf("Tests = %v", tests)
 	}
 }

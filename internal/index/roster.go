@@ -4,6 +4,7 @@ package index
 
 import (
 	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -23,39 +24,20 @@ const rosterConfigKey = "roster"
 // Ein Roster, das die Python-CLI erst migrieren müsste, führt zu
 // store.ErrDelegate: Diese Migration schreibt und gehört ihr.
 func Reviewer(db *store.DB) (string, error) {
-	raw, ok, err := db.ConfigValue(rosterConfigKey)
+	if _, ok, err := db.ConfigValue(rosterConfigKey); err != nil {
+		return "", err
+	} else if !ok {
+		return "ada", nil
+	}
+	data, err := roster.Load(db)
 	if err != nil {
 		return "", err
 	}
-	if !ok {
-		return "ada", nil
-	}
-	parsed, err := pyjson.Parse([]byte(raw))
+	expansion, err := data.Expansion()
 	if err != nil {
-		return "", store.ErrDelegate
+		return "", err
 	}
-	roster := asObject(parsed)
-	if roster == nil {
-		return "", store.ErrDelegate
-	}
-	reviewer := ""
-	if teams := asArray(field(roster, "teams")); len(teams) > 0 {
-		for _, value := range teams {
-			team := asObject(value)
-			if team == nil {
-				continue
-			}
-			reviewer = strOrEmpty(field(team, "reviewer"))
-			break
-		}
-	} else {
-		// Legacy-Roster mit Agenten migriert die Python-CLI beim Laden. Ein
-		// `teams` als Liste (auch leer) ist bereits die neue Form.
-		if migratesOnLoad(roster) {
-			return "", store.ErrDelegate
-		}
-		reviewer = strOrEmpty(field(roster, "reviewer"))
-	}
+	reviewer := expansion.Reviewer
 	if reviewer == "" {
 		return "ada", nil
 	}

@@ -12,7 +12,7 @@ import (
 
 const (
 	// LegacyOrchestrator ist das alte globale Orchestrator-Terminal.
-	LegacyOrchestrator = "fab-orchestrator"
+	LegacyOrchestrator = "heddle-orchestrator"
 	// OrchestratorSuffix endet jedes Team-Orchestrator-Terminal.
 	OrchestratorSuffix = "-orchestrator"
 	// NameLimit ist die Höchstlänge eines Terminalnamens.
@@ -35,18 +35,18 @@ func Digest(raw string) string {
 // OrchestratorName entspricht hc.orchestrator_name.
 func OrchestratorName(team string) string {
 	team = CleanName(team)
-	raw := "fab-" + team + OrchestratorSuffix
+	raw := "heddle-" + team + OrchestratorSuffix
 	if len(raw) <= NameLimit {
 		return raw
 	}
-	room := NameLimit - len("fab-") - len(OrchestratorSuffix) - 1 - 6
+	room := NameLimit - len("heddle-") - len(OrchestratorSuffix) - 1 - 6
 	if room < 1 {
 		room = 1
 	}
 	if room > len(team) {
 		room = len(team)
 	}
-	return "fab-" + team[:room] + "-" + Digest(raw) + OrchestratorSuffix
+	return "heddle-" + team[:room] + "-" + Digest(raw) + OrchestratorSuffix
 }
 
 // IsOrchestrator entspricht hc.is_orchestrator.

@@ -1,11 +1,11 @@
-// Pfade, die `fab` selbst schreibt oder ungefragt auf main committet
+// Pfade, die `heddle` selbst schreibt oder ungefragt auf main committet
 // (fablib/managed.py).
 package gitflow
 
 import "strings"
 
 const (
-	// FabricDir sind die von fab verwalteten .fabric-Pfade.
+	// FabricDir sind die von heddle verwalteten .fabric-Pfade.
 	FabricDir = ".fabric/"
 	// SettingsFile, KeysFile und LayoutsDir schreibt Herdr selbst.
 	SettingsFile = "settings.json"
@@ -16,7 +16,7 @@ const (
 // AppPaths ist die App-Konfiguration.
 var AppPaths = []string{SettingsFile, KeysFile, LayoutsDir}
 
-// FabPaths ist alles, was `fab accept` beim Rebase mitnimmt.
+// FabPaths ist alles, was `heddle accept` beim Rebase mitnimmt.
 var FabPaths = append([]string{FabricDir}, AppPaths...)
 
 // ConfigPaths committet der Autopilot ungefragt.
@@ -37,8 +37,8 @@ func matchesPath(path string, allowed []string) bool {
 	return false
 }
 
-// IsFabPath entspricht managed.is_fab_path.
-func IsFabPath(path string) bool { return matchesPath(path, FabPaths) }
+// IsHeddlePath entspricht managed.is_heddle_path.
+func IsHeddlePath(path string) bool { return matchesPath(path, FabPaths) }
 
 // IsConfigPath entspricht managed.is_config_path.
 func IsConfigPath(path string) bool { return matchesPath(path, ConfigPaths) }

@@ -29,28 +29,28 @@ func teamField(entry *pyjson.Object, key string) any {
 }
 
 // LoadTeams entspricht `agents.load(required=False)` für die Team-Liste:
-// fehlt der Roster, gibt es keine Teams. Ist er unlesbar, entscheidet die
-// Python-CLI.
+// fehlt der Roster, gibt es keine Teams. Eine Altform migriert roster.Load.
 func LoadTeams(db *store.DB) ([]TeamSpec, error) {
-	raw, found, err := db.ConfigGet(store.RosterKey)
+	_, found, err := db.ConfigGet(store.RosterKey)
 	if err != nil {
 		return nil, err
 	}
 	if !found {
-		if roster.LegacyImportPending(db) {
-			return nil, store.ErrDelegate
-		}
 		return nil, nil
 	}
-	parsed, err := pyjson.Parse([]byte(raw))
+	data, err := roster.Load(db)
 	if err != nil {
-		return nil, store.ErrDelegate
+		return nil, err
 	}
-	roster, ok := parsed.(*pyjson.Object)
+	parsed, err := pyjson.Parse(roster.Dump(roster.ObjectValue(data.Root())))
+	if err != nil {
+		return nil, err
+	}
+	rosterObject, ok := parsed.(*pyjson.Object)
 	if !ok {
-		return nil, store.ErrDelegate
+		return nil, failf("Roster ist kein JSON-Objekt")
 	}
-	teamsValue, _ := roster.Get("teams")
+	teamsValue, _ := rosterObject.Get("teams")
 	entries, ok := teamsValue.(pyjson.Array)
 	if !ok {
 		return nil, nil
@@ -95,21 +95,25 @@ func TeamRepos(db *store.DB) ([]string, error) {
 // FabricNames entspricht teams.fabric_names: `standard` steht vorn und
 // existiert immer.
 func FabricNames(db *store.DB) ([]string, error) {
-	raw, found, err := db.ConfigGet(store.RosterKey)
+	_, found, err := db.ConfigGet(store.RosterKey)
 	if err != nil {
 		return nil, err
 	}
 	var names []string
 	if found {
-		parsed, err := pyjson.Parse([]byte(raw))
+		data, err := roster.Load(db)
 		if err != nil {
-			return nil, store.ErrDelegate
+			return nil, err
 		}
-		roster, ok := parsed.(*pyjson.Object)
+		parsed, err := pyjson.Parse(roster.Dump(roster.ObjectValue(data.Root())))
+		if err != nil {
+			return nil, err
+		}
+		rosterObject, ok := parsed.(*pyjson.Object)
 		if !ok {
-			return nil, store.ErrDelegate
+			return nil, failf("Roster ist kein JSON-Objekt")
 		}
-		entries, _ := roster.Get("fabrics")
+		entries, _ := rosterObject.Get("fabrics")
 		if list, ok := entries.(pyjson.Array); ok {
 			seen := map[string]bool{}
 			for _, value := range list {

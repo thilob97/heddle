@@ -5,6 +5,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/thilob97/heddle/internal/bootstrap"
 	"github.com/thilob97/heddle/internal/pyjson"
@@ -29,7 +30,7 @@ var migrateLabels = [][2]string{
 func cmdMigrate(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	report, err := bootstrap.Migrate(false)
 	if err != nil {
@@ -54,16 +55,28 @@ func cmdMigrate(args []string, env Env) error {
 func migrateText(report store.MigrateReport) string {
 	switch report.Status {
 	case "empty":
-		return "Keine Altdaten: nichts zu migrieren."
+		return "Keine Altdaten: nichts zu migrieren.\n"
 	case "already":
-		return "Datenbank ist aktuell: " + report.DB
+		return "Datenbank ist aktuell: " + report.DB + "\n"
 	case "failed":
 		detail := report.Error
 		if detail == "" {
 			detail = "unbekannter Fehler"
 		}
 		return "Migration fehlgeschlagen: " + detail +
-			"; Altdaten bleiben unverändert unter " + report.Legacy
+			"; Altdaten bleiben unverändert unter " + report.Legacy + "\n"
+	case "upgraded":
+		out := "Datenbank aktualisiert: " + report.DB + "\n"
+		if report.Adopted {
+			out += "  Datenbankdatei übernommen: fabric.db → heddle.db\n"
+		}
+		if report.SchemaTo > report.SchemaFrom {
+			out += fmt.Sprintf("  Schema %d → %d\n", report.SchemaFrom, report.SchemaTo)
+		}
+		if len(report.Upgraded) > 0 {
+			out += "  Altdateien übernommen: " + strings.Join(report.Upgraded, ", ") + "\n"
+		}
+		return out
 	}
 	counts := func(value store.MigrateCounts) map[string]int64 {
 		return map[string]int64{
@@ -75,6 +88,12 @@ func migrateText(report store.MigrateReport) string {
 	oldCounts := counts(report.Old)
 	newCounts := counts(report.New)
 	out := "Datenbank: " + report.DB + "\n"
+	if report.Adopted {
+		out += "Datenbankdatei übernommen: fabric.db → heddle.db\n"
+	}
+	if report.SchemaTo > report.SchemaFrom {
+		out += fmt.Sprintf("Schema %d → %d\n", report.SchemaFrom, report.SchemaTo)
+	}
 	out += "Altdaten nach " + report.Legacy + " verschoben:\n"
 	for _, path := range report.Moved {
 		out += "  - " + path + "\n"

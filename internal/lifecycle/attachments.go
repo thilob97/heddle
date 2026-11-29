@@ -1,5 +1,5 @@
-// Bild-Anhänge: Bytes in der Datenbank, Cache-Datei unter `$FAB_HOME`, Pfad
-// fürs Lesemodell – wie store.attachment_add und store.attachment_models.
+// Bild-Anhänge: Bytes in der Datenbank, Cache-Datei unter `$HEDDLE_HOME`; das
+// Lesemodell nennt den absoluten Pfad.
 package lifecycle
 
 import (
@@ -17,8 +17,7 @@ import (
 // attachmentSuffixes entspricht cli._ATTACHMENT_SUFFIXES.
 var attachmentSuffixes = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
-// mimeBySuffix sind die Typen, die Pythons mimetypes für die erlaubten
-// Bildendungen liefert; andere Endungen übernimmt die Python-CLI.
+// mimeBySuffix sind die Typen für die erlaubten Bildendungen.
 var mimeBySuffix = map[string]string{
 	".png":  "image/png",
 	".jpg":  "image/jpeg",
@@ -33,7 +32,7 @@ func pyMime(name string) (string, error) {
 	if mime, ok := mimeBySuffix[suffix]; ok {
 		return mime, nil
 	}
-	return "", store.ErrDelegate
+	return "", failf("Unbekannter Anhangstyp: %s", suffix)
 }
 
 // attachmentModels entspricht store.attachment_models samt Materialisierung.
@@ -60,7 +59,7 @@ func attachmentModels(db *store.DB, tid string, materialize bool) (pyjson.Array,
 				}
 			}
 		}
-		rel := store.AttachmentCacheRelPath(tid, row.Position, display)
+		rel := db.AttachmentCachePath(tid, row.Position, display)
 		if materialize {
 			rel, err = materializeAttachment(db, tid, row.Position, display, row.Data)
 			if err != nil {
@@ -81,7 +80,7 @@ func attachmentModels(db *store.DB, tid string, materialize bool) (pyjson.Array,
 // materializeAttachment entspricht store._materialize: fehlende Cache-Datei
 // schreiben, sonst steht die vorhandene.
 func materializeAttachment(db *store.DB, tid string, position int64, name string, data []byte) (string, error) {
-	rel := store.AttachmentCacheRelPath(tid, position, name)
+	rel := db.AttachmentCachePath(tid, position, name)
 	if data == nil {
 		return rel, nil
 	}
@@ -90,10 +89,10 @@ func materializeAttachment(db *store.DB, tid string, position int64, name string
 		return rel, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		return "", store.ErrDelegate
+		return "", err
 	}
 	if err := os.WriteFile(path, data, 0o666); err != nil {
-		return "", store.ErrDelegate
+		return "", err
 	}
 	return rel, nil
 }
@@ -148,7 +147,7 @@ func slugify(text string, limit int) (string, error) {
 	value = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss").Replace(value)
 	for _, runeValue := range value {
 		if runeValue > 0x7f {
-			return "", store.ErrDelegate
+			return "", failf("Anhangsname enthält ein Zeichen außerhalb von ASCII: %s", text)
 		}
 	}
 	var out strings.Builder
@@ -180,7 +179,7 @@ func slugify(text string, limit int) (string, error) {
 func attachmentAdd(db *store.DB, tx *store.Tx, tid, source, wanted string, dedupe bool) (string, string, error) {
 	data, err := os.ReadFile(source)
 	if err != nil {
-		return "", "", store.ErrDelegate
+		return "", "", failf("Datei ist nicht lesbar: %s", source)
 	}
 	if dedupe {
 		position, name, found, err := db.AttachmentByData(tx, tid, data)
@@ -200,7 +199,7 @@ func attachmentAdd(db *store.DB, tx *store.Tx, tid, source, wanted string, dedup
 	if err != nil {
 		return "", "", err
 	}
-	rel := store.AttachmentCacheRelPath(tid, position, name)
+	rel := db.AttachmentCachePath(tid, position, name)
 	at, err := clock.NowMS()
 	if err != nil {
 		return "", "", err

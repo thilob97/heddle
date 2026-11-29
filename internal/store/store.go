@@ -1,7 +1,6 @@
 // Package store öffnet die gemeinsame SQLite-Datenbank. Schema und Migration
-// gehören (noch) der Python-CLI: Findet heddle eine fehlende, alte oder
-// nicht migrierte Ablage vor, meldet es ErrDelegate und der Befehl läuft
-// über die Python-CLI, die dabei migriert.
+// gehören heddle selbst; bootstrap legt eine fehlende Ablage an und hebt eine
+// bestehende auf die aktuelle Schema-Version.
 package store
 
 import (
@@ -12,36 +11,25 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/delegate"
-
 	_ "modernc.org/sqlite"
 )
 
 // SchemaVersion ist die Version (`PRAGMA user_version`), die heddle versteht.
-const SchemaVersion = 4
+const SchemaVersion = 5
 
-// DefaultHome ist der Datenordner ohne FAB_HOME.
-const DefaultHome = "~/.config/herdr-app/data/fabric"
+// DefaultHome ist der Datenordner ohne HEDDLE_HOME.
+const DefaultHome = "~/.local/share/heddle"
 
-// ErrDelegate: Diese Ablage soll die Python-CLI bedienen.
-var ErrDelegate = delegate.Err
-
-// Altdateien, die nur die Python-Migration übernimmt.
-var legacyNames = []string{
-	"counter", "events.jsonl", "index.json", "herdr.json", "autopilot.json",
-	"autopilot.log", "autopilot-pause", "tick-off", "tickets", "attachments",
-}
-
-// Home liefert den Datenordner. In Tests (FAB_TEST_GUARD) muss FAB_HOME
+// Home liefert den Datenordner. In Tests (HEDDLE_TEST_GUARD) muss HEDDLE_HOME
 // unter einem Temp-Ordner liegen: dort laufen nie die echten Daten.
 func Home() (string, error) {
-	raw := os.Getenv("FAB_HOME")
-	if os.Getenv("FAB_TEST_GUARD") != "" {
+	raw := os.Getenv("HEDDLE_HOME")
+	if os.Getenv("HEDDLE_TEST_GUARD") != "" {
 		if raw == "" {
-			return "", errors.New("Test ohne FAB_HOME: Fabric-Tests brauchen ein temporäres FAB_HOME unter dem Temp-Ordner")
+			return "", errors.New("Test ohne HEDDLE_HOME: Fabric-Tests brauchen ein temporäres HEDDLE_HOME unter dem Temp-Ordner")
 		}
 		if !underTemp(raw) {
-			return "", fmt.Errorf("Test-FAB_HOME liegt nicht unter einem Temp-Ordner: %s", raw)
+			return "", fmt.Errorf("Test-HEDDLE_HOME liegt nicht unter einem Temp-Ordner: %s", raw)
 		}
 	}
 	if raw == "" {
@@ -56,7 +44,7 @@ func underTemp(raw string) bool {
 		path = filepath.Clean(expand(raw))
 	}
 	roots := []string{os.TempDir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"}
-	if extra := os.Getenv("FAB_TEST_ROOT"); extra != "" {
+	if extra := os.Getenv("HEDDLE_TEST_ROOT"); extra != "" {
 		roots = append(roots, extra)
 	}
 	for _, root := range roots {
@@ -80,26 +68,22 @@ func expand(path string) string {
 	return path
 }
 
-// DB ist eine offene Fabric-Datenbank.
+// DB ist eine offene heddle-Datenbank.
 type DB struct {
 	SQL  *sql.DB
 	Home string
 }
 
-// Open öffnet die Datenbank, wenn heddle sie bedienen kann; sonst ErrDelegate.
+// Open öffnet die Datenbank. Eine fehlende oder nicht migrierte Ablage ist
+// ein Fehler; bootstrap.Ensure legt sie vorher an bzw. hebt sie.
 func Open() (*DB, error) {
 	home, err := Home()
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(home, "fabric.db")
+	path := filepath.Join(home, "heddle.db")
 	if _, err := os.Stat(path); err != nil {
-		return nil, ErrDelegate
-	}
-	for _, name := range legacyNames {
-		if _, err := os.Stat(filepath.Join(home, name)); err == nil {
-			return nil, ErrDelegate
-		}
+		return nil, fmt.Errorf("Datenbank fehlt: %s (heddle migrate anlegen lassen)", path)
 	}
 	conn, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
 	if err != nil {
@@ -112,7 +96,7 @@ func Open() (*DB, error) {
 	}
 	if version != SchemaVersion {
 		conn.Close()
-		return nil, ErrDelegate
+		return nil, fmt.Errorf("Datenbank %s hat Schema %d, heddle versteht %d (heddle migrate ausführen)", path, version, SchemaVersion)
 	}
 	abs, err := filepath.Abs(home)
 	if err == nil {
@@ -125,7 +109,7 @@ func Open() (*DB, error) {
 // Aufrufer hat sie vorher angelegt (bootstrap.EnsureHome); Altdateien und
 // Versionsprüfung bleiben hier außen vor.
 func OpenHome(home string) (*DB, error) {
-	conn, err := openPath(filepath.Join(home, "fabric.db"))
+	conn, err := openPath(filepath.Join(home, "heddle.db"))
 	if err != nil {
 		return nil, err
 	}

@@ -26,8 +26,8 @@ type testPolicy struct {
 	source string
 }
 
-var defaultLogic = []string{"fabric/fablib/**/*.py", "mods/*/**/*.js", "!mods/*/views/**"}
-var defaultTests = []string{"fabric/tests/test_*.py", "mods/*/test/**"}
+var defaultLogic = []string{"mods/*/**/*.js", "!mods/*/views/**"}
+var defaultTests = []string{"mods/*/test/**"}
 
 // loadTestPolicy entspricht testpolicy.load samt Fehlertexten.
 func loadTestPolicy(repo string) (*testPolicy, error) {
@@ -306,7 +306,7 @@ func removeWorktree(repo, folder string) {
 	_, _ = gitText(repo, "worktree", "prune")
 }
 
-var mergeWorktreeRE = regexp.MustCompile(`^fab-merge-.+-(\d+)-(\d+)$`)
+var mergeWorktreeRE = regexp.MustCompile(`^heddle-merge-.+-(\d+)-(\d+)$`)
 
 // pruneMergeWorktrees entspricht git.prune_merge_worktrees.
 func pruneMergeWorktrees(repo string, now float64) int {
@@ -356,11 +356,11 @@ func verifyMergeState(db *store.DB, shell *ticketShell, ref, tree string) (pipel
 	repo := shell.repo
 	pruneMergeWorktrees(repo, float64(time.Now().UnixNano())/1e9)
 	commit, err := mergeCommit(repo, tree, ref, textField(shell.ticket, "branch"),
-		"fab: Merge-Stand "+shell.id+" prüfen")
+		"heddle: Merge-Stand "+shell.id+" prüfen")
 	if err != nil {
 		return pipeline.Result{}, err
 	}
-	folder := filepath.Join(os.TempDir(), fmt.Sprintf("fab-merge-%s-%d-%d",
+	folder := filepath.Join(os.TempDir(), fmt.Sprintf("heddle-merge-%s-%d-%d",
 		shell.id, os.Getpid(), time.Now().UnixNano()))
 	defer removeWorktree(repo, folder)
 	if err := createDetachedWorktree(repo, folder, commit); err != nil {

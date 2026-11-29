@@ -17,7 +17,7 @@ func TestSplitAddLiestMehrerePfade(t *testing.T) {
 	if err != nil || len(extra) != 1 || extra[0] != "x" || len(rest) != 1 {
 		t.Fatalf("--add=x = %v %v %v", extra, rest, err)
 	}
-	if _, _, err := splitAdd([]string{"--add", "--json"}); !errors.Is(err, errDelegate) {
+	if _, _, err := splitAdd([]string{"--add", "--json"}); !errors.Is(err, errUsage) {
 		t.Errorf("leeres --add = %v, will Weitergabe", err)
 	}
 }

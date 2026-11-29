@@ -4,6 +4,7 @@
 package sessions
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -260,7 +261,7 @@ func finished(ticket *pyjson.Object, id string, session *pyjson.Object,
 		return &Item{Session: session, Summary: summary}, nil
 	}
 	text := Clip(tail)
-	*events = append(*events, Event{Kind: "session_ended", Ticket: id, Actor: "fab",
+	*events = append(*events, Event{Kind: "session_ended", Ticket: id, Actor: "heddle",
 		Target: name, Text: text, Reason: summary})
 	at := finishedValue
 	if !at.Truthy() {
@@ -301,7 +302,7 @@ func markEnded(id string, session *pyjson.Object, name, summary string,
 		*lines = append(*lines, id+": geplant: session_ended für "+name+" – "+summary)
 		return &Item{Session: session, Summary: summary}, nil
 	}
-	*events = append(*events, Event{Kind: "session_ended", Ticket: id, Actor: "fab",
+	*events = append(*events, Event{Kind: "session_ended", Ticket: id, Actor: "heddle",
 		Target: name, Reason: summary})
 	now, err := clock.NowMS()
 	if err != nil {
@@ -443,7 +444,7 @@ func ticketID(ticket *pyjson.Object) (string, error) {
 	value, _ := ticket.Get("id")
 	text, ok := value.(string)
 	if !ok {
-		return "", store.ErrDelegate
+		return "", fmt.Errorf("Ticket hat keine gültige ID (%T)", value)
 	}
 	return text, nil
 }
@@ -566,7 +567,7 @@ func intOrZero(value any) (int64, error) {
 	case float64:
 		return int64(typed), nil
 	}
-	return 0, store.ErrDelegate
+	return 0, fmt.Errorf("Ticket-Feld ist keine Zahl (%T)", value)
 }
 
 // intOrZeroValue liest eine Zahl aus dem geordneten Modell.

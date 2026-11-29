@@ -11,7 +11,7 @@ import (
 //go:embed commands.json
 var catalogJSON []byte
 
-// Catalog liefert die Bytes des Katalogs, wie `fab commands --json` sie
+// Catalog liefert die Bytes des Katalogs, wie `heddle commands --json` sie
 // ausgibt (einzeilig, mit abschließendem Zeilenumbruch).
 func Catalog() []byte { return catalogJSON }
 

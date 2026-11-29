@@ -1,6 +1,6 @@
 package roster
 
-// Die Leseansicht des Rosters für `fab roster` (config.payload).
+// Die Leseansicht des Rosters für `heddle roster` (config.payload).
 
 import (
 	"sort"
@@ -79,7 +79,7 @@ func Payload(db *store.DB, d *Data, live map[string]Value) (Value, error) {
 		return Value{}, err
 	}
 	return Fields(
-		"path", String("fabric.db/config.roster"),
+		"path", String("heddle.db/config.roster"),
 		"max_sessions", Integer(expansion.MaxSessions),
 		"max_sessions_total", Integer(expansion.MaxSessionsTotal),
 		"max_verify", Integer(expansion.MaxVerify),
@@ -98,7 +98,7 @@ func Payload(db *store.DB, d *Data, live map[string]Value) (Value, error) {
 
 // agentSessions entspricht config._sessions: Terminals eines Agenten.
 func agentSessions(name string, live map[string]Value) ([]Value, error) {
-	prefix := "fab-" + strings.ToLower(name) + "-"
+	prefix := "heddle-" + strings.ToLower(name) + "-"
 	rows := []Value{}
 	for terminal, row := range live {
 		matched := strings.HasPrefix(terminal, prefix)
@@ -133,7 +133,7 @@ func agentSessions(name string, live map[string]Value) ([]Value, error) {
 	return rows, nil
 }
 
-// agentLabel entspricht config._agent_of: `fab.agent` aus den Labels.
+// agentLabel entspricht config._agent_of: `heddle.agent` aus den Labels.
 func agentLabel(row Value) (string, error) {
 	if !row.IsObject() {
 		return "", nil
@@ -142,7 +142,7 @@ func agentLabel(row Value) (string, error) {
 	if !labels.IsObject() {
 		return "", nil
 	}
-	value := labels.Obj.GetOr("fab.agent")
+	value := labels.Obj.GetOr("heddle.agent")
 	if !value.Truthy() {
 		return "", nil
 	}

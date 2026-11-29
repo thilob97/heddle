@@ -1,6 +1,6 @@
-"""`fab verify` löst den Lauf vom Aufrufer und nimmt ihn wieder auf (T-143).
+"""`heddle verify` löst den Lauf vom Aufrufer und nimmt ihn wieder auf (T-143).
 
-Die Tests starten echte `fab verify`-Aufrufe als Unterprozess. Beendet das
+Die Tests starten echte `heddle verify`-Aufrufe als Unterprozess. Beendet das
 Werkzeug-Zeitlimit des Agenten den Aufrufer per SIGTERM, muss der Lauf
 weiterlaufen und seinen Endstatus schreiben; ein zweiter Aufruf auf demselben
 Ticket und HEAD wartet auf diesen Lauf, statt einen neuen zu starten.

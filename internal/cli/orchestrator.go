@@ -24,11 +24,11 @@ func cmdOrchestrator(args []string, env Env) error {
 		values:   []string{"--from"},
 	})
 	if err != nil || len(p.rest) < 1 || len(p.rest) > 2 {
-		return errDelegate
+		return errUsage
 	}
 	action := p.rest[0]
 	if action != "start" && action != "stop" && action != "restart" && action != "status" {
-		return errDelegate
+		return errUsage
 	}
 	rawTeam := ""
 	if len(p.rest) == 2 {
@@ -96,7 +96,7 @@ func resolveTeam(data *roster.Data, raw string) (wake.Team, error) {
 		return wake.Team{}, err
 	}
 	if !ok || team.Name == "" {
-		return wake.Team{}, &roster.Error{Msg: "Kein Team im Roster; fab team add …"}
+		return wake.Team{}, &roster.Error{Msg: "Kein Team im Roster; heddle team add …"}
 	}
 	return team, nil
 }
@@ -327,7 +327,7 @@ func orchestratorStart(db *store.DB, data *roster.Data, team wake.Team, env Env)
 		if warning != "" {
 			text += " (" + warning + ")"
 		}
-		if err := db.AppendEvent(tx, "orchestrator", "", "fab", team.Name, text, ""); err != nil {
+		if err := db.AppendEvent(tx, "orchestrator", "", "heddle", team.Name, text, ""); err != nil {
 			return err
 		}
 		if err := config.RebuildIndex(db, tx); err != nil {
@@ -360,7 +360,7 @@ func orchestratorStop(db *store.DB, data *roster.Data, team wake.Team, env Env) 
 			return nil
 		}
 		hc.Kill(name)
-		if err := db.AppendEvent(tx, "orchestrator", "", "fab", team.Name, "beendet", ""); err != nil {
+		if err := db.AppendEvent(tx, "orchestrator", "", "heddle", team.Name, "beendet", ""); err != nil {
 			return err
 		}
 		if err := config.RebuildIndex(db, tx); err != nil {

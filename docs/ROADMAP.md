@@ -1,12 +1,11 @@
 # Umzug von `fab` (Python) nach `heddle` (Go)
 
-Regel: Ein Befehl gilt als übernommen, wenn `make conformance` (bis zur
-Umbenennung) und `make acceptance` für die ganze Suite grün sind und die Ausgabe gegen die echte Ablage byte-gleich zu `fab`
-ist. Bis dahin gibt heddle ihn – oder nur die noch fehlenden Optionen – an die
-Python-CLI weiter.
+Abgeschlossen. Maßstab ist `make test` und `make acceptance`; eine Weitergabe
+an die Python-CLI gibt es nicht mehr. heddle ist Eigentümer seines Verhaltens.
 
-Vertrag: `docs/contract/commands.json` (96 Befehle mit Argumenten) und
-`docs/contract/schema.sql` (SQLite, Schema 4).
+Vertrag: `docs/contract/commands.json` (96 Befehle mit Argumenten),
+`docs/contract/parser.json` (argparse-Baum) und `docs/contract/schema.sql`
+(SQLite, Schema 5). Erzeugt `make contract` aus heddle selbst.
 
 ## Phase 0 – Gerüst ✅
 
@@ -130,15 +129,20 @@ einige `nargs="+"`-Formen mit abgekürzten Optionen).
   CLI-Tests der Python-Suite, immer gegen `bin/heddle`, ohne Weitergabe;
   `fablib` nur noch als eingefrorenes Orakel zum Seeden. Reine
   Python-In-Process-Tests sind entfallen (siehe `tests/acceptance/README.md`).
-- [ ] Weitergabe (`internal/fallback`) entfernen; `version` nativ.
+- [x] Weitergabe (`internal/fallback`) entfernt; `version` nativ.
 - [x] Stufe 1: heddle ist sein eigenes Programm. launchd-Plist,
   `autopilot start` und Workflow-`fab`-Aktionen zeigen auf das laufende
   heddle (`internal/selfpath`); Wächter-Autostart wie in Python nur außerhalb
   von `/worktrees/`. `make install` legt einen sauberen, versionierten Build
   nach `~/.local/bin/heddle`; `~/.local/bin/fab` zeigt darauf.
-- [ ] Noch über PATH `fab`: Autopilot-Schleife (`fab …`), Vorschau-Seeding
-  (`fab new`) → mit der Umbenennung auf `heddle`.
+- [x] Unteraufrufe gehen an das laufende heddle (`internal/selfpath`), nicht
+  mehr über PATH `fab`.
 - [x] Mods rufen `${home()}/.local/bin/heddle`.
-- Umgebungsvariablen `FAB_*` → `HEDDLE_*`, Datenordner nach
-  `~/.local/share/heddle` (mit Umzug).
-- Python-CLI aus `herdr-config` entfernen.
+- [x] Umgebungsvariablen `HEDDLE_*`, Datenordner `~/.local/share/heddle`,
+  Datenbank `heddle.db`, launchd `dev.heddle.tick`, Akteur und
+  Sessionnamen/Labels `heddle`.
+- [x] Schema 5: Akteur `fab` → `heddle`, Workflow-Aktion `fab` → `heddle`,
+  Anhangspfade absolut, Lesemodelle neu; `heddle migrate` und automatisch
+  beim Öffnen. Eine alte `fabric.db` im Datenordner wird übernommen.
+- [x] `docs/contract/` wird von heddle selbst erzeugt (`make contract`).
+- Python-CLI aus `herdr-config` entfernen (außerhalb dieses Repos).

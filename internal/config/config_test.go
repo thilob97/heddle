@@ -18,7 +18,7 @@ import (
 func openTestDB(t *testing.T) *store.DB {
 	t.Helper()
 	dir := t.TempDir()
-	path := filepath.Join(dir, "fabric.db")
+	path := filepath.Join(dir, "heddle.db")
 	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func migratedTeam(t *testing.T) string {
 }
 
 func TestAddAgentMigriertUndSchreibtAlles(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
 	db := openTestDB(t)
 	seedRoster(t, db)
@@ -303,7 +303,7 @@ func TestAddAgentMigriertUndSchreibtAlles(t *testing.T) {
 }
 
 func TestPromptSetSchreibtMigrationUndPrompt(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
 	db := openTestDB(t)
 	seedRoster(t, db)
@@ -334,7 +334,7 @@ func TestPromptSetSchreibtMigrationUndPrompt(t *testing.T) {
 }
 
 func TestValidierungsfehlerSchreibenNichts(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
 	db := openTestDB(t)
 	seedRoster(t, db)
@@ -382,7 +382,7 @@ func TestValidierungsfehlerSchreibenNichts(t *testing.T) {
 // Python-CLI zuerst den Roster lädt: Die Migration wird geschrieben, der
 // unbekannte Prompt aber nicht.
 func TestUnbekannterPromptMigriertVorzuerst(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
 	db := openTestDB(t)
 	seedRoster(t, db)
@@ -422,7 +422,7 @@ func diffText(before, after string) string {
 }
 
 func TestTeamAddUndSettingsPruefungen(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
 	db := openTestDB(t)
 	seedRoster(t, db)

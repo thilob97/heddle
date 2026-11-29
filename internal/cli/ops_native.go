@@ -21,7 +21,7 @@ func init() {
 func cmdPause(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
@@ -39,7 +39,7 @@ func cmdPause(args []string, env Env) error {
 	for _, line := range lines {
 		fmt.Fprintln(env.Stdout, line)
 	}
-	fmt.Fprintln(env.Stdout, "Fabric pausiert. Fortsetzen mit fab resume.")
+	fmt.Fprintln(env.Stdout, "Fabric pausiert. Fortsetzen mit heddle resume.")
 	return nil
 }
 
@@ -47,7 +47,7 @@ func cmdPause(args []string, env Env) error {
 func cmdResume(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
@@ -67,7 +67,7 @@ func cmdResume(args []string, env Env) error {
 	for _, result := range caught {
 		fmt.Fprintf(env.Stdout, "@%s: %s\n", result.Name, result.Line)
 	}
-	fmt.Fprintln(env.Stdout, "Fabric läuft. Autopilot bei Bedarf: fab autopilot start --until done")
+	fmt.Fprintln(env.Stdout, "Fabric läuft. Autopilot bei Bedarf: heddle autopilot start --until done")
 	return nil
 }
 
@@ -75,13 +75,13 @@ func cmdResume(args []string, env Env) error {
 func cmdTick(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--dry-run", "--install", "--uninstall"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	install := p.switches["--install"]
 	uninstall := p.switches["--uninstall"]
 	if install && uninstall {
 		// Beide zugleich lehnt argparse ab.
-		return errDelegate
+		return errUsage
 	}
 	if (install || uninstall) && p.switches["--dry-run"] {
 		return UserError{Msg: "--dry-run gilt nur für den Prüflauf, nicht für launchd"}
@@ -120,8 +120,8 @@ func cmdTick(args []string, env Env) error {
 	}
 	fmt.Fprintln(env.Stdout, "launchd-Auftrag entfernt: "+path)
 	fmt.Fprintln(env.Stdout,
-		"Wächter aus: fab tick weckt und startet nichts mehr, auch nicht "+
-			"aus dem Fabric-Fenster; fab tick --install schaltet ihn wieder ein.")
+		"Wächter aus: heddle tick weckt und startet nichts mehr, auch nicht "+
+			"aus dem Fabric-Fenster; heddle tick --install schaltet ihn wieder ein.")
 	if !ok {
 		fmt.Fprintln(env.Stdout, "Hinweis: launchctl bootout: "+detail)
 	}
@@ -132,7 +132,7 @@ func cmdTick(args []string, env Env) error {
 func cmdBackup(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

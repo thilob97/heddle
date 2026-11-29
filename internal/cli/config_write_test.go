@@ -20,11 +20,11 @@ import (
 func prepareWriteDB(t *testing.T) (*store.DB, string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("FAB_HOME", home)
+	t.Setenv("HEDDLE_HOME", home)
 	t.Setenv("HOME", filepath.Join(home, "home"))
-	t.Setenv("FAB_NOW", "1800000000000")
-	t.Setenv("FAB_TICK_AUTOSTART", "0")
-	path := filepath.Join(home, "fabric.db")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
+	t.Setenv("HEDDLE_TICK_AUTOSTART", "0")
+	path := filepath.Join(home, "heddle.db")
 	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +34,7 @@ func prepareWriteDB(t *testing.T) (*store.DB, string) {
 		t.Fatal(err)
 	}
 	text := strings.ReplaceAll(string(schema), "CREATE TABLE sqlite_sequence(name,seq);", "")
-	for _, statement := range []string{text, "PRAGMA user_version=4"} {
+	for _, statement := range []string{text, "PRAGMA user_version=5"} {
 		if _, err := sqlDB.Exec(statement); err != nil {
 			t.Fatalf("Schema: %v", err)
 		}
@@ -176,7 +176,7 @@ func TestSchreibbefehleOhneAkteurGehenAnPython(t *testing.T) {
 		{"agents", cmdAgents, []string{"-h"}},
 	}
 	for _, call := range calls {
-		if err := call.fn(call.args, env); !errors.Is(err, errDelegate) {
+		if err := call.fn(call.args, env); !errors.Is(err, errUsage) {
 			t.Errorf("%s %v = %v, will Weitergabe", call.name, call.args, err)
 		}
 	}

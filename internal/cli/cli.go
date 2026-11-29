@@ -1,7 +1,5 @@
-// Package cli verteilt Aufrufe auf die Befehle, die heddle schon selbst kann.
-// Alles andere – unbekannte Befehle, noch nicht übernommene Optionen, eine
-// Ablage, die migriert werden muss – geht unverändert an die Python-CLI.
-// Ziel ist identisches Verhalten: gleiche Argumente, Ausgaben, Exit-Codes.
+// Package cli verteilt Aufrufe auf die Befehle. Jeder Befehl des Vertrags läuft
+// nativ; es gibt keine Weitergabe an eine Python-CLI mehr.
 package cli
 
 import (
@@ -13,7 +11,6 @@ import (
 
 	"github.com/thilob97/heddle/internal/argparse"
 	"github.com/thilob97/heddle/internal/bootstrap"
-	"github.com/thilob97/heddle/internal/fallback"
 	"github.com/thilob97/heddle/internal/ops"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -24,11 +21,20 @@ type Env struct {
 	Stderr io.Writer
 }
 
-// UserError ist ein erwarteter Fehler; er erscheint wie bei `fab` als
+// UserError ist ein erwarteter Fehler; er erscheint als
 // „Fehler: …“ und endet mit Exit-Code 1.
 type UserError struct{ Msg string }
 
 func (e UserError) Error() string { return e.Msg }
+
+// UsageError meldet ungültige Argumente; Run beendet mit Exit-Code 2 wie
+// argparse.
+type UsageError struct{ Msg string }
+
+func (e UsageError) Error() string { return e.Msg }
+
+// errUsage ist der gemeinsame Bedienfehler der Befehls-Parser.
+var errUsage = UsageError{Msg: "ungültige Argumente"}
 
 // ExitError beendet den Aufruf mit einem Code, ohne „Fehler: …“ zu drucken.
 // Befehle wie `verify` melden ein rotes Prüfergebnis über die Ausgabe, nicht
@@ -37,11 +43,7 @@ type ExitError struct{ Code int }
 
 func (e ExitError) Error() string { return fmt.Sprintf("Exit %d", e.Code) }
 
-// errDelegate: Der Befehl kann diese Eingabe nicht selbst bedienen.
-var errDelegate = store.ErrDelegate
-
-// Command führt einen Befehl aus. Es liefert errDelegate, wenn es eine
-// Option nicht kennt; dann übernimmt die Python-CLI den ganzen Aufruf.
+// Command führt einen Befehl aus.
 type Command func(args []string, env Env) error
 
 // commands sind die nativ umgesetzten Befehle nach ihrem ersten Wort. Jede
@@ -55,10 +57,9 @@ func register(name string, command Command) {
 	commands[name] = command
 }
 
-// openDB öffnet die Ablage für einen nativen Befehl. Eine fehlende oder alte
-// Ablage legt heddle selbst an bzw. hebt sie (bootstrap) – wie die Python-CLI
-// beim ersten Aufruf. Die Nebenwirkungen jedes Aufrufs (launchd-Wächter,
-// Wächter-Alarm) hat Run vorher selbst erledigt.
+// openDB öffnet die Ablage für einen Befehl. Eine fehlende oder alte Ablage
+// legt heddle selbst an bzw. hebt sie (bootstrap). Die Nebenwirkungen jedes
+// Aufrufs (launchd-Wächter, Wächter-Alarm) hat Run vorher selbst erledigt.
 func openDB() (*store.DB, error) {
 	if err := bootstrap.Ensure(); err != nil {
 		return nil, err
@@ -66,8 +67,7 @@ func openDB() (*store.DB, error) {
 	return store.Open()
 }
 
-// Run führt einen Aufruf aus und liefert den Exit-Code. `--version` meldet
-// heddle selbst; `version` bleibt Vertrag der Python-CLI („fab …“).
+// Run führt einen Aufruf aus und liefert den Exit-Code.
 func Run(args []string, env Env) int {
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Fprintln(env.Stdout, Version())
@@ -80,39 +80,39 @@ func Run(args []string, env Env) int {
 	if _, decision := argparse.Parse(args); decision != nil {
 		return decision.WriteTo(env.Stdout, env.Stderr, argparse.ColumnsFor(env.Stdout))
 	}
-	if len(args) > 0 {
-		if command, ok := commands[args[0]]; ok {
-			// Wie `fab main()`: Wächter anlegen und den Wächter-Alarm
-			// veröffentlichen, bevor der Befehl läuft. Müsste dafür erst die
-			// Python-CLI migrieren, übernimmt sie den ganzen Aufruf.
-			if !ops.Preflight(args) {
-				err := command(args[1:], env)
-				switch {
-				case err == nil:
-					return 0
-				case errors.Is(err, errDelegate):
-					// weiter unten an die Python-CLI
-				default:
-					var user UserError
-					if errors.As(err, &user) {
-						fmt.Fprintf(env.Stderr, "Fehler: %s\n", user.Msg)
-						return 1
-					}
-					var exit ExitError
-					if errors.As(err, &exit) {
-						return exit.Code
-					}
-					fmt.Fprintf(env.Stderr, "Fehler: %v\n", err)
-					return 1
-				}
-			}
-		}
+	if len(args) == 0 {
+		fmt.Fprintln(env.Stderr, "Fehler: fehlende Argumente: BEFEHL")
+		return 2
 	}
-	if err := fallback.Exec(args); err != nil {
-		fmt.Fprintf(env.Stderr, "Fehler: %v\n", err)
+	command, ok := commands[args[0]]
+	if !ok {
+		fmt.Fprintf(env.Stderr, "Fehler: unbekannter Befehl: %s\n", args[0])
+		return 2
+	}
+	// Wie `heddle main()`: Wächter anlegen und den Wächter-Alarm
+	// veröffentlichen, bevor der Befehl läuft.
+	ops.Preflight(args)
+	err := command(args[1:], env)
+	switch {
+	case err == nil:
+		return 0
+	}
+	var usage UsageError
+	if errors.As(err, &usage) {
+		fmt.Fprintf(env.Stderr, "Fehler: %s\n", usage.Msg)
+		return 2
+	}
+	var user UserError
+	if errors.As(err, &user) {
+		fmt.Fprintf(env.Stderr, "Fehler: %s\n", user.Msg)
 		return 1
 	}
-	return 0 // unerreichbar: Exec ersetzt den Prozess
+	var exit ExitError
+	if errors.As(err, &exit) {
+		return exit.Code
+	}
+	fmt.Fprintf(env.Stderr, "Fehler: %v\n", err)
+	return 1
 }
 
 // DefaultEnv nutzt die Standardausgaben des Prozesses.

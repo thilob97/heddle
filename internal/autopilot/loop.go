@@ -1,6 +1,6 @@
 // Die Schleife des Autopiloten: Abnahme, main-Prüfung, Rückfragen,
-// Stillstand und Verteilen. Externe Aufrufe gehen wie in der Python-CLI an
-// `fab` (via PATH), `hc`, `git` und `gh`.
+// Stillstand und Verteilen. Unteraufrufe gehen an das laufende heddle
+// (`selfpath`), alles andere an `hc`, `git` und `gh`.
 package autopilot
 
 import (
@@ -20,6 +20,7 @@ import (
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
 	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -78,9 +79,9 @@ func sh(timeout time.Duration, args ...string) (int, string) {
 // defaultTimeout entspricht dem Standard von _run/_sh.
 const defaultTimeout = 900 * time.Second
 
-// fabJSON entspricht autopilot.fab_json.
-func fabJSON(args ...string) *pyjson.Object {
-	code, out := sh(defaultTimeout, append(append([]string{"fab"}, args...), "--json")...)
+// heddleJSON entspricht autopilot.heddle_json.
+func heddleJSON(args ...string) *pyjson.Object {
+	code, out := sh(defaultTimeout, append(append([]string{selfpath.Executable()}, args...), "--json")...)
 	if code != 0 || out == "" {
 		return nil
 	}
@@ -94,7 +95,7 @@ func fabJSON(args ...string) *pyjson.Object {
 
 // ticketIDs entspricht autopilot.ticket_ids.
 func ticketIDs() []string {
-	code, out := sh(defaultTimeout, "fab", "list")
+	code, out := sh(defaultTimeout, selfpath.Executable(), "list")
 	if code != 0 {
 		return nil
 	}
@@ -122,7 +123,7 @@ func liveSessions() []*pyjson.Object {
 			continue
 		}
 		name, err := row.Obj.GetOr("name").PyStr()
-		if err != nil || !strings.HasPrefix(name, "fab-") {
+		if err != nil || !strings.HasPrefix(name, "heddle-") {
 			continue
 		}
 		if row.Obj.GetOr("state").Text != "live" {
@@ -221,7 +222,7 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	if conflictSent[tid] == current {
 		return false, nil
 	}
-	code, out := sh(0, "fab", "accept", tid)
+	code, out := sh(0, selfpath.Executable(), "accept", tid)
 	if _, err := Log(db, fmt.Sprintf("accept %s: exit %d: %s",
 		tid, code, lastChars(out, 300))); err != nil {
 		return false, err
@@ -235,10 +236,10 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 			if agent == "" {
 				agent = "orchestrator"
 			}
-			sh(defaultTimeout, "fab", "comment", tid, "--from", "mensch", "--",
+			sh(defaultTimeout, selfpath.Executable(), "comment", tid, "--from", "mensch", "--",
 				"@"+agent+" Autopilot: Die Abnahme scheitert an einem Merge-Konflikt mit main. "+
 					"Bitte main in deinen Branch mergen (git fetch origin && git merge origin/main), "+
-					"Konflikte auflösen, fab verify "+tid+" --from "+agent+", danach die Prüferin erneut "+
+					"Konflikte auflösen, heddle verify "+tid+" --from "+agent+", danach die Prüferin erneut "+
 					"bitten und übergeben.")
 			if _, err := Log(db, "Konflikt "+tid+": an "+agent+" übergeben"); err != nil {
 				return false, err
@@ -278,14 +279,14 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	paths := attachOutput(db, tid, stdout, stderr)
 	message := []string{
 		"@orchestrator Autopilot: " + reason + ". Weitere Abnahmen sind pausiert; " +
-			"bitte die Ursache prüfen und danach `fab autopilot resume` ausführen.",
+			"bitte die Ursache prüfen und danach `heddle autopilot resume` ausführen.",
 	}
 	if len(paths) > 0 {
 		message = append(message, "Anhänge: "+strings.Join(paths, ", "))
 	}
 	message = append(message, errorQuote(stdout, stderr))
-	message = append(message, fmt.Sprintf("Lauf: #%d (fab run show %d)", runID, runID))
-	sh(defaultTimeout, "fab", "comment", tid, "--from", "mensch", "--",
+	message = append(message, fmt.Sprintf("Lauf: #%d (heddle run show %d)", runID, runID))
+	sh(defaultTimeout, selfpath.Executable(), "comment", tid, "--from", "mensch", "--",
 		strings.Join(message, "\n"))
 	if _, err := Log(db, fmt.Sprintf("ROT nach %s: %s; Abnahmen pausiert", tid, reason)); err != nil {
 		return false, err
@@ -305,7 +306,7 @@ func ForwardQuestion(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	}
 	if waitsMensch && textOf(valueOf(ticket, "status")) != "review" && !forwarded[tid] {
 		forwarded[tid] = true
-		_, out := sh(defaultTimeout, "fab", "comment", tid, "--from", "mensch", "--", Decide)
+		_, out := sh(defaultTimeout, selfpath.Executable(), "comment", tid, "--from", "mensch", "--", Decide)
 		if _, err := Log(db, fmt.Sprintf("Rückfrage %s an Orchestrator: %s",
 			tid, lastChars(out, 120))); err != nil {
 			return false, err
@@ -362,8 +363,8 @@ func Nudge(db *store.DB, ticket *pyjson.Object, live []*pyjson.Object) (bool, er
 	if target == "" {
 		return false, nil
 	}
-	_, out := sh(defaultTimeout, "fab", "wake", tid, target, "--from", "mensch", "--",
-		"Autopilot: Hier bewegt sich seit über 20 Minuten nichts. Lies fab show und "+
+	_, out := sh(defaultTimeout, selfpath.Executable(), "wake", tid, target, "--from", "mensch", "--",
+		"Autopilot: Hier bewegt sich seit über 20 Minuten nichts. Lies heddle show und "+
 			"mach weiter oder sag im Ticket, was fehlt.")
 	nudges[tid] = nudgeState{count: state.count + 1, at: epoch()}
 	if _, err := Log(db, fmt.Sprintf("Stillstand %s: %s geweckt (%d): %s",
@@ -414,7 +415,7 @@ func NudgeDispatch(db *store.DB, tickets []*pyjson.Object, live []*pyjson.Object
 		return false, nil
 	}
 	tid := textOf(valueOf(ready[0], "id"))
-	_, out := sh(defaultTimeout, "fab", "comment", tid, "--from", "mensch", "--",
+	_, out := sh(defaultTimeout, selfpath.Executable(), "comment", tid, "--from", "mensch", "--",
 		"@orchestrator Autopilot: Es gibt geplante Tickets ohne offene Blocker. Bitte "+
 			"nach deiner Überlappungsregel das nächste verteilen.")
 	lastDispatchNudge = epoch()
@@ -469,7 +470,7 @@ func onceInner(db *store.DB) (bool, error) {
 	live := liveSessions()
 	var tickets []*pyjson.Object
 	for _, tid := range ticketIDs() {
-		ticket := fabJSON("show", tid)
+		ticket := heddleJSON("show", tid)
 		if ticket == nil {
 			continue
 		}
@@ -623,7 +624,7 @@ func revertMain(db *store.DB, repo string) (string, error) {
 	}
 	parents, _, code, err := gitflow.Git([]string{"rev-list", "--parents", "-n", "1", local}, repo)
 	if err != nil || code != 0 || len(strings.Fields(parents)) < 3 {
-		return "HEAD ist kein Merge-Commit aus fab accept – kein Revert", nil
+		return "HEAD ist kein Merge-Commit aus heddle accept – kein Revert", nil
 	}
 	reverted, err := gitflow.Revert(repo, local)
 	if err != nil {
@@ -661,7 +662,7 @@ func shortHead(value string) string {
 // attachOutput entspricht autopilot._attach_output.
 func attachOutput(db *store.DB, tid, stdout, stderr string) []string {
 	stamp := now().Format("20060102-150405")
-	folder, err := os.MkdirTemp("", "fab-verify-")
+	folder, err := os.MkdirTemp("", "heddle-verify-")
 	if err != nil {
 		_, _ = Log(db, "Anhänge "+tid+" fehlgeschlagen: "+err.Error())
 		return nil

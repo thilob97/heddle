@@ -4,8 +4,8 @@ import (
 	_ "embed"
 )
 
-// ParserKatalog ist der argparse-Baum der Python-CLI (prog, Beschreibung,
-// Aktionen, Unterbefehle). Er wird mit `make contract` erzeugt.
+// ParserKatalog ist heddles argparse-Baum (prog, Beschreibung, Aktionen,
+// Unterbefehle). `make contract` schreibt ihn nach docs/contract/.
 //
 //go:embed parser.json
 var parserKatalog []byte

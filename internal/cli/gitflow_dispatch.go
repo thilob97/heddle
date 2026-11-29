@@ -33,11 +33,11 @@ func init() {
 func cmdDispatch(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--agent", "--from"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	rawActor, ok := p.values["--from"]
 	if !ok {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(rawActor)
 	if actor == "" {
@@ -58,7 +58,7 @@ func cmdDispatch(args []string, env Env) error {
 	}
 	id, err := lifecycle.TicketText(ticket, "id")
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	agent := p.values["--agent"]
 	if agent == "" {
@@ -66,7 +66,7 @@ func cmdDispatch(args []string, env Env) error {
 	}
 	if agent == "" {
 		return UserError{fmt.Sprintf(
-			"%s: kein Agent; nutze --agent NAME oder fab assign %s NAME", id, id)}
+			"%s: kein Agent; nutze --agent NAME oder heddle assign %s NAME", id, id)}
 	}
 	var result dispatchResult
 	var persistErr error
@@ -131,7 +131,7 @@ func dispatchTicket(db *store.DB, ticket *pyjson.Object,
 	repo := textField(ticket, "repo")
 	if repo == "" {
 		return dispatchResult{}, fmt.Errorf(
-			"%s hat kein Repo; fab edit %s --repo PFAD --from %s", id, id, actor)
+			"%s hat kein Repo; heddle edit %s --repo PFAD --from %s", id, id, actor)
 	}
 	top := gitflow.Toplevel(repo)
 	if top == "" {
@@ -155,7 +155,7 @@ func dispatchTicket(db *store.DB, ticket *pyjson.Object,
 	}
 	if len(blockers) > 0 {
 		return dispatchResult{}, fmt.Errorf(
-			"%s ist blockiert durch %s; erst abschließen oder fab link ändern",
+			"%s ist blockiert durch %s; erst abschließen oder heddle link ändern",
 			id, strings.Join(blockers, ", "))
 	}
 	live, liveErr := hc.Live()
@@ -242,7 +242,7 @@ func dispatchTicket(db *store.DB, ticket *pyjson.Object,
 	}
 	base := gitflow.Branch(top)
 	start := gitflow.Head(top)
-	branch := "fab/" + id + "-" + mustSlug(textField(ticket, "title"))
+	branch := "heddle/" + id + "-" + mustSlug(textField(ticket, "title"))
 	folder := worktreeFor(top, branch)
 	folder, err = gitflow.CreateWorktree(top, folder, branch, start)
 	if err != nil {
@@ -333,15 +333,18 @@ func hasCriteria(body string) bool {
 // openBlockers entspricht cli._open_blockers.
 func openBlockers(db *store.DB, ticket *pyjson.Object) ([]string, error) {
 	raw, _ := ticket.Get("blocked_by")
+	if raw == nil {
+		return nil, nil
+	}
 	items, ok := raw.(pyjson.Array)
 	if !ok {
-		return nil, store.ErrDelegate
+		return nil, UserError{Msg: "Ticket-Feld blocked_by ist keine Liste"}
 	}
 	open := []string{}
 	for _, item := range items {
 		blockerID, ok := item.(string)
 		if !ok {
-			return nil, store.ErrDelegate
+			return nil, UserError{Msg: "Ticket-Feld blocked_by enthält keine Ticket-ID"}
 		}
 		blocker, err := lifecycle.LoadTicket(db, blockerID)
 		if err != nil {
@@ -438,7 +441,7 @@ func autostartNote(db *store.DB, ticket *pyjson.Object, rev, reason string, env 
 	id := textField(ticket, "id")
 	text := "automatisch nicht gestartet: " + reason
 	events := []ticketEvent{}
-	stageEvent(&events, "dispatch", id, "fab", textField(ticket, "assignee"), text, "")
+	stageEvent(&events, "dispatch", id, "heddle", textField(ticket, "assignee"), text, "")
 	if _, err := commitTicketEvents(db, ticket, rev, &events); err != nil {
 		return err
 	}
@@ -455,7 +458,7 @@ func recordAutostartFailure(db *store.DB, id string, cause error, env Env) {
 		if err != nil {
 			return err
 		}
-		if err := db.AppendEvent(tx, "dispatch", id, "fab",
+		if err := db.AppendEvent(tx, "dispatch", id, "heddle",
 			textField(fresh, "assignee"), text, ""); err != nil {
 			return err
 		}
@@ -509,7 +512,7 @@ func autostart(db *store.DB, ids []string, env Env) error {
 			continue
 		}
 		result, dispatchErr := dispatchTicket(db, ticket,
-			textField(ticket, "assignee"), "fab", data)
+			textField(ticket, "assignee"), "heddle", data)
 		if dispatchErr != nil {
 			recordAutostartFailure(db, id, dispatchErr, env)
 			continue
@@ -632,7 +635,7 @@ func ticketTerminals(ticket *pyjson.Object, live map[string]pyjson.Value) []stri
 		}
 		labels := row.Obj.GetOr("labels")
 		if labels.IsObject() {
-			value := labels.Obj.GetOr("fab.ticket")
+			value := labels.Obj.GetOr("heddle.ticket")
 			if value.Kind == pyjson.StringKind && strings.ToUpper(value.Text) == tid {
 				found = append(found, name)
 				continue

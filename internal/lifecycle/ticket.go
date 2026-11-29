@@ -73,8 +73,7 @@ func ticketID(ticket *pyjson.Object) (string, error) {
 	value, _ := ticket.Get("id")
 	raw, ok := value.(string)
 	if !ok {
-		// Python formatiert hier repr(raw); diesen Fall übernimmt die CLI.
-		return "", store.ErrDelegate
+		return "", failf("Ticket hat keine gültige ID (%T)", value)
 	}
 	return normalizeID(raw)
 }
@@ -205,11 +204,7 @@ func writeTicketModel(db *store.DB, tx *store.Tx, tid, reviewer string) error {
 	return db.WriteReadModel(tx, "ticket:"+tid, text+"\n")
 }
 
-// errNoState ist ein Abbruch ohne Zustandsänderung; die Transaktion wird
-// verworfen und der Aufruf geht an die Python-CLI.
-var errNoState = store.ErrDelegate
-
-// failf meldet einen Bedienfehler wie `fab`.
+// failf meldet einen Bedienfehler wie `heddle`.
 func failf(format string, args ...any) error {
 	return store.UserError{Msg: fmt.Sprintf(format, args...)}
 }
@@ -294,7 +289,7 @@ func strValue(value any) (string, error) {
 	case float64:
 		return pyjson.Float(typed), nil
 	}
-	return "", store.ErrDelegate
+	return "", fmt.Errorf("Wert lässt sich nicht als Text schreiben (%T)", value)
 }
 
 // intOrZero entspricht `int(value or 0)` für Zähler und Positionen.
@@ -317,11 +312,11 @@ func intOrZero(value any) (int64, error) {
 	case string:
 		number, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
 		if err != nil {
-			return 0, store.ErrDelegate
+			return 0, fmt.Errorf("Zahl ist ungültig: %s", pyjson.Repr(typed))
 		}
 		return number, nil
 	}
-	return 0, store.ErrDelegate
+	return 0, fmt.Errorf("Wert ist keine Zahl (%T)", value)
 }
 
 // foreignTilde meldet `~name`, das Go nicht auflöst; die Python-CLI kennt

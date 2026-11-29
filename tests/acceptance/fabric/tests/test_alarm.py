@@ -13,7 +13,7 @@ class AlarmTests(FabricCase):
         super().setUp()
         patcher = mock.patch.dict(
             os.environ,
-            {"FAB_HOME": self.home, "FAB_NOW": ""},
+            {"HEDDLE_HOME": self.home, "HEDDLE_NOW": ""},
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -45,11 +45,11 @@ class AlarmTests(FabricCase):
         return run
 
     def run_at(self, now, **kwargs):
-        with mock.patch.dict(os.environ, {"FAB_NOW": str(now)}):
+        with mock.patch.dict(os.environ, {"HEDDLE_NOW": str(now)}):
             return self.main_run(**kwargs)
 
     def test_pause_alarm_verschwindet_nach_resume_im_index(self):
-        with mock.patch.dict(os.environ, {"FAB_NOW": "1800000000000"}):
+        with mock.patch.dict(os.environ, {"HEDDLE_NOW": "1800000000000"}):
             autopilot.write_state("paused", reason="rot")
             autopilot._rebuild_index()
         self.assertEqual(

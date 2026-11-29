@@ -235,7 +235,7 @@ func addBlueprint(db *store.DB, tx *store.Tx, data *roster.Data, name, role stri
 	}
 	for _, candidate := range known {
 		if candidate == name {
-			return roster.Value{}, failf("„%s“ gibt es schon; nimm einen anderen Namen oder fab blueprint edit %s", name, name)
+			return roster.Value{}, failf("„%s“ gibt es schon; nimm einen anderen Namen oder heddle blueprint edit %s", name, name)
 		}
 	}
 	value := ""
@@ -496,7 +496,7 @@ func removeEntry(root *roster.Object, key string, entries []roster.Value, entry 
 			return nil
 		}
 	}
-	return store.ErrDelegate
+	return failf("Eintrag nicht gefunden: %s", key)
 }
 
 // equalName meldet, ob `obj["name"] == target` (String-Vergleich).

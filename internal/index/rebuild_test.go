@@ -17,7 +17,7 @@ import (
 func openTestDB(t *testing.T) *store.DB {
 	t.Helper()
 	dir := t.TempDir()
-	path := filepath.Join(dir, "fabric.db")
+	path := filepath.Join(dir, "heddle.db")
 	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func mustExec(t *testing.T, db *store.DB, query string, args ...any) {
 }
 
 func TestBuildLeereAblage(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	db := openTestDB(t)
 	payload, err := Build(db)
 	if err != nil {
@@ -64,7 +64,7 @@ func TestBuildLeereAblage(t *testing.T) {
 }
 
 func TestBuildMitRosterUndTicket(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	db := openTestDB(t)
 	rosterJSON := `{"blueprints": [{"name": "zap", "role": "u", "color": "c1", ` +
 		`"argv": ["omp", "--model=m", "--x"]}], ` +
@@ -120,7 +120,7 @@ func TestBuildMitRosterUndTicket(t *testing.T) {
 }
 
 func TestTickStateUndPause(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	db := openTestDB(t)
 	mustExec(t, db, "INSERT INTO meta(key,value) VALUES ('last_tick','1799997000000')")
 	tick, err := tickState(db, 1800000000000)
@@ -158,7 +158,7 @@ func TestSplitArgv(t *testing.T) {
 }
 
 func TestBuildGrenztEreignisseAuf300(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	db := openTestDB(t)
 	for index := range 305 {
 		mustExec(t, db, "INSERT INTO events(at,kind,ticket,actor,target,text,reason) "+
@@ -183,7 +183,7 @@ func TestBuildGrenztEreignisseAuf300(t *testing.T) {
 }
 
 func TestInboxVorschlaegeErstAlleLehren(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	db := openTestDB(t)
 	// Gleiches `at` über Tickets: Python hängt erst alle Lehren, dann alle
 	// Entscheidungen an; stabil sortiert bleibt diese Reihenfolge erhalten.

@@ -250,7 +250,7 @@ func TestRepoSchreibbefehleOhneAkteurGehenAnPython(t *testing.T) {
 		} else {
 			err = cmdKnowledge(call.args, env)
 		}
-		if !errors.Is(err, errDelegate) {
+		if !errors.Is(err, errUsage) {
 			t.Errorf("%s %v = %v, will Weitergabe", call.name, call.args, err)
 		}
 	}

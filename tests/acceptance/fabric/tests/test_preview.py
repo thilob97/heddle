@@ -18,10 +18,10 @@ from fabric.tests.support import FABRIC, FabricCase
 
 class PreviewTests(FabricCase):
     def preview_root(self, tid):
-        return os.path.join(self.env["FAB_PREVIEW_ROOT"], tid)
+        return os.path.join(self.env["HEDDLE_PREVIEW_ROOT"], tid)
 
     def preview_ticket(self):
-        self.env["FAB_PREVIEW_ROOT"] = os.path.join(self.tmp, "preview")
+        self.env["HEDDLE_PREVIEW_ROOT"] = os.path.join(self.tmp, "preview")
         repo, tid, worktree = self.ready_ticket()
         self.write_file(
             os.path.join(worktree, "mods", "demo", "main.js"), "export default {}\n"
@@ -50,10 +50,10 @@ class PreviewTests(FabricCase):
         with self.store_env():
             return store.read_model(key)
 
-    def seeded_tickets(self, fab_home):
+    def seeded_tickets(self, heddle_home):
         import sqlite3
 
-        conn = sqlite3.connect(os.path.join(fab_home, "fabric.db"))
+        conn = sqlite3.connect(os.path.join(heddle_home, "heddle.db"))
         try:
             rows = conn.execute(
                 "SELECT key,value FROM read_models WHERE key LIKE 'ticket:%'"
@@ -72,15 +72,15 @@ class PreviewTests(FabricCase):
 
     def preview_area(self):
         root = os.path.join(self.tmp, "preview")
-        self.env["FAB_PREVIEW_ROOT"] = root
-        previous = os.environ.get("FAB_PREVIEW_ROOT")
-        os.environ["FAB_PREVIEW_ROOT"] = root
+        self.env["HEDDLE_PREVIEW_ROOT"] = root
+        previous = os.environ.get("HEDDLE_PREVIEW_ROOT")
+        os.environ["HEDDLE_PREVIEW_ROOT"] = root
 
         def restore():
             if previous is None:
-                os.environ.pop("FAB_PREVIEW_ROOT", None)
+                os.environ.pop("HEDDLE_PREVIEW_ROOT", None)
             else:
-                os.environ["FAB_PREVIEW_ROOT"] = previous
+                os.environ["HEDDLE_PREVIEW_ROOT"] = previous
 
         self.addCleanup(restore)
         return root
@@ -107,7 +107,7 @@ class PreviewTests(FabricCase):
     def spawn(self, code, *, cwd=None, marker=None, arg=None):
         env = dict(self.env)
         if marker is not None:
-            env["FAB_PREVIEW_ID"] = marker
+            env["HEDDLE_PREVIEW_ID"] = marker
         proc = subprocess.Popen(
             [sys.executable, "-c", code, arg or self.tmp],
             cwd=cwd or self.tmp,
@@ -135,7 +135,7 @@ class PreviewTests(FabricCase):
             "session": preview_mod._session_name(tid),
             "home": home,
             "userhome": os.path.join(root, "userhome"),
-            "fab_home": os.path.join(home, "data", "fabric"),
+            "heddle_home": os.path.join(home, "data", "fabric"),
             "log": os.path.join(root, "app.log"),
         }
         preview_mod._write_state(tid, state)
@@ -174,11 +174,11 @@ class PreviewTests(FabricCase):
             self._text(os.path.join(home, "layouts", "fabric.json")), '{"l": 1}\n'
         )
 
-        fab_home = os.path.join(home, "data", "fabric")
-        self.assertTrue(os.path.isdir(fab_home))
-        self.assertTrue(os.path.isfile(os.path.join(fab_home, "fabric.db")))
-        seeded = self.seeded_tickets(fab_home)
-        self.assertTrue(seeded, fab_home)
+        heddle_home = os.path.join(home, "data", "fabric")
+        self.assertTrue(os.path.isdir(heddle_home))
+        self.assertTrue(os.path.isfile(os.path.join(heddle_home, "heddle.db")))
+        seeded = self.seeded_tickets(heddle_home)
+        self.assertTrue(seeded, heddle_home)
         self.assertIn("Vorschau", seeded[0]["title"])
 
         self.assertEqual(self._bytes(canary), canary_before)
@@ -203,7 +203,7 @@ class PreviewTests(FabricCase):
             ticket["attachments"],
         )
         self.assertIn("![", ticket["body"])
-        self.assertIn("data/fabric/cache/attachments/", result.stdout)
+        self.assertIn(os.path.join(self.home, "cache", "attachments"), result.stdout)
 
     def test_stop_beendet_prozess_und_raeumt_auf(self):
         repo, tid, worktree = self.preview_ticket()
@@ -256,8 +256,8 @@ class PreviewTests(FabricCase):
         self.assertEqual(seeded["fabric.route"], {"page": "repos"})
         self.assertEqual(seeded["fabric.repoTab"], "wissen")
 
-        fab_home = os.path.join(home, "data", "fabric")
-        tickets = self.seeded_tickets(fab_home)
+        heddle_home = os.path.join(home, "data", "fabric")
+        tickets = self.seeded_tickets(heddle_home)
         demo = next(row for row in tickets if "Vorschau" in row["title"])
         self.assertEqual(
             os.path.realpath(demo["repo"]), os.path.realpath(home)

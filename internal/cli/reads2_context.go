@@ -17,7 +17,7 @@ func init() { register("context", cmdContext) }
 func cmdContext(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}, values: []string{"--team"}})
 	if err != nil || len(p.rest) > 1 {
-		return errDelegate
+		return errUsage
 	}
 	id := ""
 	if len(p.rest) == 1 {
@@ -57,7 +57,7 @@ func cmdContext(args []string, env Env) error {
 		}
 		entry, err := data.TeamForRepo(repo)
 		if err != nil {
-			return errDelegate
+			return errUsage
 		}
 		if repo != "" {
 			options.Repos = []string{repo}
@@ -67,7 +67,7 @@ func cmdContext(args []string, env Env) error {
 			if briefValue.Truthy() {
 				brief, err := briefValue.PyStr()
 				if err != nil {
-					return errDelegate
+					return errUsage
 				}
 				options.Brief = brief
 			}
@@ -78,7 +78,7 @@ func cmdContext(args []string, env Env) error {
 			return rosterUserError(err)
 		}
 		if !found {
-			return errDelegate
+			return errUsage
 		}
 		repos, brief, err := teamPaths(entry)
 		if err != nil {
@@ -131,7 +131,7 @@ func teamPaths(entry roster.Value) ([]string, string, error) {
 	for _, item := range entry.Obj.GetOr("repos").ItemsOrNil() {
 		text, err := item.PyStr()
 		if err != nil {
-			return nil, "", errDelegate
+			return nil, "", errUsage
 		}
 		repos = append(repos, text)
 	}
@@ -141,7 +141,7 @@ func teamPaths(entry roster.Value) ([]string, string, error) {
 	}
 	brief, err := briefValue.PyStr()
 	if err != nil {
-		return nil, "", errDelegate
+		return nil, "", errUsage
 	}
 	return repos, brief, nil
 }

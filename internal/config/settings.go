@@ -2,12 +2,26 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
+
+// expandSettingPath löst ein führendes `~` auf.
+func expandSettingPath(path string) (string, error) {
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", failf("Home-Ordner nicht ermittelbar: %s", err.Error())
+		}
+		return filepath.Join(home, strings.TrimPrefix(path, "~")), nil
+	}
+	return path, nil
+}
 
 // Tick-Keys in der Reihenfolge von config.TICK_KEYS.
 var tickKeys = []string{
@@ -32,7 +46,7 @@ var orchestratorKeys = []struct {
 // Settings sind die erlaubten Schlüssel in der Reihenfolge der Fehlermeldung.
 var Settings = func() []string {
 	keys := []string{"max_sessions", "reviewer", "orchestrator_argv",
-		"max_sessions_total", "max_verify", "context_limit"}
+		"max_sessions_total", "max_verify", "context_limit", "attachment_cache"}
 	keys = append(keys, tickKeys...)
 	for _, entry := range orchestratorKeys {
 		keys = append(keys, entry.Key)
@@ -124,6 +138,28 @@ func SetSetting(db *store.DB, actor, key, value string, team *string) (string, e
 				return "", err
 			}
 			text = "max_verify: " + oldText + " → " + strconv.Itoa(number)
+		case "attachment_cache":
+			value := strings.TrimSpace(raw)
+			if value == "" {
+				return "", failf("attachment_cache braucht einen absoluten Pfad")
+			}
+			if strings.HasPrefix(value, "~") {
+				expanded, err := expandSettingPath(value)
+				if err != nil {
+					return "", err
+				}
+				value = expanded
+			}
+			if !filepath.IsAbs(value) {
+				return "", failf("attachment_cache muss ein absoluter Pfad sein, nicht %s", raw)
+			}
+			old := root.GetOr(key)
+			root.Set(key, roster.String(value))
+			oldText, err := valueOrDash(old)
+			if err != nil {
+				return "", err
+			}
+			text = "attachment_cache: " + oldText + " → " + value
 		case "context_limit":
 			number, err := roster.CheckContextLimitText(raw)
 			if err != nil {
@@ -183,7 +219,7 @@ func SetSetting(db *store.DB, actor, key, value string, team *string) (string, e
 				}
 			}
 			if entry == nil || !entry.GetOr("name").Truthy() {
-				return "", failf("Kein Team im Roster; fab team add …")
+				return "", failf("Kein Team im Roster; heddle team add …")
 			}
 			orchestrator := roster.TeamOrchestrator(entry)
 			old := orchestrator.GetOr(spec.Field)
@@ -240,7 +276,7 @@ func orchestratorKeyList() string {
 // valueText entspricht `f"{wert}"` für alte Einstellungswerte.
 func valueText(value roster.Value) (string, error) {
 	if value.Kind == roster.ObjectKind || value.Kind == roster.ArrayKind {
-		return "", store.ErrDelegate
+		return string(roster.Dump(value)), nil
 	}
 	return value.PyStr()
 }

@@ -21,7 +21,7 @@ func init() {
 func cmdRuns(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}, values: []string{"--ticket"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	var ticket *string
 	if value, ok := p.values["--ticket"]; ok {
@@ -64,11 +64,11 @@ func cmdRun(args []string, env Env) error {
 		return runRerun(args[1:], env)
 	}
 	if len(args) == 0 || args[0] != "show" {
-		return errDelegate
+		return errUsage
 	}
 	p, err := parse(args[1:], spec{switches: []string{"--json"}, values: []string{"--step"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	runID, err := runNumber(p.rest[0])
 	if err != nil {
@@ -146,7 +146,7 @@ func cmdRun(args []string, env Env) error {
 func runRerun(args []string, env Env) error {
 	p, err := parse(args, spec{})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	old, err := runNumber(p.rest[0])
 	if err != nil {

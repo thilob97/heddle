@@ -1,6 +1,6 @@
 """Systemweite Slots für gleichzeitige Prüfläufe (Ticket T-105).
 
-Ein Slot ist eine dauerhafte Datei unter `<FAB_HOME>/verify-slots/slot-<i>.lock`,
+Ein Slot ist eine dauerhafte Datei unter `<HEDDLE_HOME>/verify-slots/slot-<i>.lock`,
 die exklusiv per `flock` belegt wird. Die Sperre hält der Kernel und gibt sie
 beim Prozessende frei – auch nach `SIGKILL`. Ein getöteter Lauf kann den Slot
 damit nicht blockieren. Die Dateien werden bewusst nie gelöscht: Wartende
@@ -10,7 +10,7 @@ wäre gebrochen. Die PID im Inhalt dient nur der Diagnose; PID-Wiederverwendung
 ist damit unkritisch.
 
 Ein Lauf belegt zusätzlich eine Besitzdatei
-`<FAB_HOME>/verify-runs/run-<id>.lock` (Ticket T-113). Auch sie hält der
+`<HEDDLE_HOME>/verify-runs/run-<id>.lock` (Ticket T-113). Auch sie hält der
 Kernel: Ein später startender Lauf erkennt daran, dass der Besitzer eines
 `queued`/`running`-Laufs nicht mehr lebt, und kann den Lauf aufräumen.
 """
@@ -29,8 +29,8 @@ WAIT_TIMEOUT_DEFAULT = 1800.0
 
 
 def wait_timeout():
-    """Zeitlimit fürs Warten auf einen Slot aus `FAB_VERIFY_WAIT` (Sekunden)."""
-    raw = os.environ.get("FAB_VERIFY_WAIT")
+    """Zeitlimit fürs Warten auf einen Slot aus `HEDDLE_VERIFY_WAIT` (Sekunden)."""
+    raw = os.environ.get("HEDDLE_VERIFY_WAIT")
     if raw is None or not str(raw).strip():
         return WAIT_TIMEOUT_DEFAULT
     try:
@@ -256,7 +256,7 @@ def acquire(limit, on_wait=None, timeout=None, on_poll=None, poll_every=30.0):
             raise FabError(
                 f"Warteschlange: nach {waited:.0f} s kein Prüfslot frei "
                 f"(max. {count} gleichzeitig). Laufende Prüfläufe abwarten "
-                f"oder FAB_VERIFY_WAIT erhöhen."
+                f"oder HEDDLE_VERIFY_WAIT erhöhen."
             )
         if not announced:
             announced = True

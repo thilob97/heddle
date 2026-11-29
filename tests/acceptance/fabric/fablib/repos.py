@@ -384,7 +384,7 @@ def knowledge_add(raw, source, name=None, force=False, actor="mensch"):
             raise FabError(f"„{wanted}“ existiert schon; --force überschreibt")
         if os.path.islink(target):
             os.unlink(target)
-    fd, temporary = tempfile.mkstemp(dir=folder, prefix=".fab-", suffix=".tmp")
+    fd, temporary = tempfile.mkstemp(dir=folder, prefix=".heddle-", suffix=".tmp")
     os.close(fd)
     try:
         shutil.copyfile(source, temporary)
@@ -590,7 +590,7 @@ def test(raw):
     if not os.path.isfile(script) and not os.path.isfile(steps_file):
         raise FabError(
             f"Prüfskript fehlt: {script}; lege es im UI unter Repos an oder mit "
-            f'fab repo set "{top}" verify --text "…" --from mensch'
+            f'heddle repo set "{top}" verify --text "…" --from mensch'
         )
     result = pipeline.run(top, "repo-test", repo=top, tail_lines=TAIL_LINES)
     return {

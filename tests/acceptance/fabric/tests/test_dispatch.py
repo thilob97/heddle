@@ -64,15 +64,15 @@ class DispatchTests(FabricCase):
         self.assertEqual(ticket["status"], "doing")
         self.assertEqual(ticket["assignee"], "zap")
         self.assertEqual(ticket["base"], "main")
-        self.assertEqual(ticket["branch"], "fab/T-1-kurzer-titel")
+        self.assertEqual(ticket["branch"], "heddle/T-1-kurzer-titel")
         expected = os.path.join(
-            self.fake_home, ".herdr", "worktrees", "repo", "fab-T-1-kurzer-titel"
+            self.fake_home, ".herdr", "worktrees", "repo", "heddle-T-1-kurzer-titel"
         )
         self.assertEqual(ticket["worktree"], expected)
         self.assertTrue(os.path.isdir(expected))
         self.assertEqual(
             self.git_out(expected, "rev-parse", "--abbrev-ref", "HEAD"),
-            "fab/T-1-kurzer-titel",
+            "heddle/T-1-kurzer-titel",
         )
         self.assertEqual(self.git_out(expected, "rev-parse", "HEAD"), base_head)
         self.assertEqual(len(ticket["sessions"]), 1)
@@ -80,10 +80,10 @@ class DispatchTests(FabricCase):
         runs = self.hc_calls("run")
         self.assertEqual(len(runs), 1)
         args = runs[0]
-        self.assertEqual(args[args.index("--name") + 1], "fab-herdr-app-zap-t-1")
+        self.assertEqual(args[args.index("--name") + 1], "heddle-herdr-app-zap-t-1")
         self.assertEqual(args[args.index("--cwd") + 1], expected)
-        self.assertIn("fab.agent=zap", args)
-        self.assertIn(f"fab.ticket={tid}", args)
+        self.assertIn("heddle.agent=zap", args)
+        self.assertIn(f"heddle.ticket={tid}", args)
         self.assertIn("--no-parent", args)
         self.assertIn("--outlive-parent", args)
         dispatched = [row for row in self.events() if row["kind"] == "dispatch"]
@@ -154,7 +154,7 @@ class DispatchTests(FabricCase):
         self.assertIn("Herdr-Seitenleiste", result.stdout)
         self.assertIn("kein Fenster", result.stdout)
         args = self.hc_calls("run")[0]
-        self.assertIn("fab.agent=zap", args)
+        self.assertIn("heddle.agent=zap", args)
         self.assertFalse(any(part.startswith("herdr.") for part in args))
         self.assertEqual(self.ticket(tid)["sessions"][0]["terminal"], "t900")
         dispatched = [row for row in self.events() if row["kind"] == "dispatch"]
@@ -164,7 +164,7 @@ class DispatchTests(FabricCase):
         repo = self.make_repo()
         tid = self.prepared_ticket(repo)
         self.ok("dispatch", tid, "--from", "mensch")
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         self.clear_herdr_log()
         result = self.ok("dispatch", tid, "--from", "mensch")
@@ -180,10 +180,10 @@ class DispatchTests(FabricCase):
         tid = self.prepared_ticket(repo)
         self.set_live(
             {
-                "fab-ada-t-1": "t1",
-                "fab-ada-t-2": "t2",
-                "fab-ada-t-3": "t3",
-                "fab-ada-t-4": "t4",
+                "heddle-ada-t-1": "t1",
+                "heddle-ada-t-2": "t2",
+                "heddle-ada-t-3": "t3",
+                "heddle-ada-t-4": "t4",
             }
         )
         result = self.cli("dispatch", tid, "--from", "mensch")
@@ -197,9 +197,9 @@ class DispatchTests(FabricCase):
         self.write_roster(max_sessions=2)
         self.set_terminals(
             [
-                {"address": "t1", "name": "fab-ada-t-1", "state": "live",
+                {"address": "t1", "name": "heddle-ada-t-1", "state": "live",
                  "status": "working"},
-                {"address": "t2", "name": "fab-ada-t-2", "state": "live",
+                {"address": "t2", "name": "heddle-ada-t-2", "state": "live",
                  "status": "idle"},
             ]
         )
@@ -215,7 +215,7 @@ class DispatchTests(FabricCase):
             old,
             status="done",
             sessions=[
-                {"agent": "ada", "name": "fab-ada-t-1", "terminal": "t1",
+                {"agent": "ada", "name": "heddle-ada-t-1", "terminal": "t1",
                  "started_at": 1}
             ],
         )
@@ -223,7 +223,7 @@ class DispatchTests(FabricCase):
         self.write_roster(max_sessions=1)
         self.set_terminals(
             [
-                {"address": "t1", "name": "fab-ada-t-1", "state": "live",
+                {"address": "t1", "name": "heddle-ada-t-1", "state": "live",
                  "status": "working"},
             ]
         )
@@ -238,9 +238,9 @@ class DispatchTests(FabricCase):
         self.write_roster(max_sessions=2)
         self.set_terminals(
             [
-                {"address": "t1", "name": "fab-ada-t-1", "state": "live",
+                {"address": "t1", "name": "heddle-ada-t-1", "state": "live",
                  "status": "working"},
-                {"address": "t2", "name": "fab-ada-t-2", "state": "live",
+                {"address": "t2", "name": "heddle-ada-t-2", "state": "live",
                  "status": "blocked"},
             ]
         )
@@ -266,7 +266,7 @@ class DispatchTests(FabricCase):
 
 
 class AutostartTests(FabricCase):
-    """Nach accept oder dem letzten link --remove startet fab frei gewordene Tickets."""
+    """Nach accept oder dem letzten link --remove startet heddle frei gewordene Tickets."""
 
     def ready(self, repo, title, blockers=(), status="todo", body=BODY):
         tid = self.new(title)
@@ -296,7 +296,7 @@ class AutostartTests(FabricCase):
         self.assertIn("automatisch", result.stdout)
         ticket = self.ticket(follow)
         self.assertEqual(ticket["status"], "doing")
-        self.assertEqual(ticket["branch"], f"fab/{follow}-danach")
+        self.assertEqual(ticket["branch"], f"heddle/{follow}-danach")
         self.assertTrue(os.path.isdir(ticket["worktree"]))
         self.assertEqual(len(ticket["sessions"]), 1)
         dispatched = [
@@ -363,7 +363,7 @@ class AutostartTests(FabricCase):
         follow = self.ready(repo, "Danach", blockers=[blocker])
         self.write_roster(max_sessions=1)
         self.set_terminals([
-            {"address": "t1", "name": "fab-ada-t-1", "state": "live",
+            {"address": "t1", "name": "heddle-ada-t-1", "state": "live",
              "status": "working"},
         ])
         mark = self.mark()

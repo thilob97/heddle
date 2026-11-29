@@ -108,7 +108,7 @@ class VerifyQueueCase(FabricCase):
         ready = os.path.join(self.tmp, f"holder-{count}-{time.time_ns()}.ready")
         env = self.child_env()
         if home is not None:
-            env["FAB_HOME"] = home
+            env["HEDDLE_HOME"] = home
         proc = subprocess.Popen(
             [sys.executable, "-c", HOLDER, str(count), ready],
             env=env,
@@ -130,9 +130,9 @@ class VerifyQueueCase(FabricCase):
             proc.communicate()
 
     def lock_is_free(self):
-        """Sperre in-process ohne Wartezeit prüfen (`FAB_LOCK_TIMEOUT=0`)."""
+        """Sperre in-process ohne Wartezeit prüfen (`HEDDLE_LOCK_TIMEOUT=0`)."""
         with self.store_env(), mock.patch.dict(
-            os.environ, {"FAB_LOCK_TIMEOUT": "0"}
+            os.environ, {"HEDDLE_LOCK_TIMEOUT": "0"}
         ):
             try:
                 with store.locked():

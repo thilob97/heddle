@@ -1,4 +1,4 @@
-"""`fab diff`: Dateien, Commits, Nachweise und Datei-Diff eines Tickets."""
+"""`heddle diff`: Dateien, Commits, Nachweise und Datei-Diff eines Tickets."""
 import json
 import os
 

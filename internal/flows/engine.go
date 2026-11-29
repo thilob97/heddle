@@ -177,13 +177,13 @@ func (s *session) startLocked(definition *pyjson.Object, chain []string, advance
 	return Result{Workflow: name, Run: &runID, Status: run.Status, Lines: lines}, nil
 }
 
-// DueRuns entspricht flows.tick ohne Probelauf; `fab tick` hängt die Zeilen
+// DueRuns entspricht flows.tick ohne Probelauf; `heddle tick` hängt die Zeilen
 // an seine eigene Ausgabe.
 func DueRuns(db *store.DB, now int64) ([]string, error) {
 	return Tick(db, now, false)
 }
 
-// Step setzt genau einen benannten Lauf einmal fort; für `fab tick`.
+// Step setzt genau einen benannten Lauf einmal fort; für `heddle tick`.
 func Step(db *store.DB, workflow string, runID int64) (bool, error) {
 	var changed bool
 	err := db.Locked(func(tx *store.Tx) error {

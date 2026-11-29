@@ -431,7 +431,7 @@ func fallbackSource(data *roster.Data) string {
 	if data == nil {
 		return ""
 	}
-	return "fabric.db/config.roster"
+	return "heddle.db/config.roster"
 }
 
 // decisionBlock entspricht context._decision_block.

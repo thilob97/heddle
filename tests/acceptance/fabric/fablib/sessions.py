@@ -120,7 +120,7 @@ def _finished(ticket, session, row, lines, dry):
         )
         return {"session": session, "summary": summary, "line": ""}
     text = _clip(tail)
-    events.append("session_ended", ticket["id"], "fab", name, text, reason=summary)
+    events.append("session_ended", ticket["id"], "heddle", name, text, reason=summary)
     session["ended"] = {
         "at": finished_ms or store.now_ms(),
         "code": code,
@@ -140,7 +140,7 @@ def _missing(ticket, session, lines, dry):
             f"{ticket['id']}: geplant: session_ended für {name} – {summary}"
         )
         return {"session": session, "summary": summary, "line": ""}
-    events.append("session_ended", ticket["id"], "fab", name, "", reason=summary)
+    events.append("session_ended", ticket["id"], "heddle", name, "", reason=summary)
     session["ended"] = {
         "at": store.now_ms(),
         "code": None,
@@ -161,7 +161,7 @@ def _vanished(ticket, session, lines, dry):
             f"{ticket['id']}: geplant: session_ended für {name} – {summary}"
         )
         return {"session": session, "summary": summary, "line": ""}
-    events.append("session_ended", ticket["id"], "fab", name, "", reason=summary)
+    events.append("session_ended", ticket["id"], "heddle", name, "", reason=summary)
     session["ended"] = {
         "at": store.now_ms(),
         "code": None,

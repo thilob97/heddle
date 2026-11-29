@@ -16,7 +16,7 @@ func Backup(db *store.DB) (string, []string, error) {
 		return "", nil, err
 	}
 	if path == "" {
-		return "", nil, errors.New("Keine Datenbank vorhanden; vorher `fab migrate` ausführen")
+		return "", nil, errors.New("Keine Datenbank vorhanden; vorher `heddle migrate` ausführen")
 	}
 	return path, store.BackupFiles(db.Home), nil
 }

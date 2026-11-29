@@ -114,7 +114,7 @@ func checkTeam(db *store.DB, name, path string) (string, []string, error) {
 	if rawLimit.Kind != roster.NullKind {
 		text, err := rawLimit.PyStr()
 		if err != nil {
-			return "", nil, store.ErrDelegate
+			return "", nil, failf("max_sessions ist kein Text: %s", err.Error())
 		}
 		limit, err = roster.CheckSessionsText(text, "max_sessions")
 		if err != nil {
@@ -127,7 +127,7 @@ func checkTeam(db *store.DB, name, path string) (string, []string, error) {
 	}
 	reviewer, err := optionalString(entry.GetOr("reviewer"))
 	if err != nil {
-		return "", nil, store.ErrDelegate
+		return "", nil, failf("reviewer ist kein Text: %s", err.Error())
 	}
 	if err := roster.ValidateTeam(data, teamName, append(append([]string{}, current...), path),
 		members, reviewer, limit, teamName); err != nil {
@@ -178,7 +178,7 @@ func repoOwner(data *roster.Data, repo string) (string, error) {
 			if path == target {
 				name, err := optionalString(entry.Obj.GetOr("name"))
 				if err != nil {
-					return "", store.ErrDelegate
+					return "", failf("Team-Name ist kein Text: %s", err.Error())
 				}
 				return name, nil
 			}
@@ -193,13 +193,13 @@ func stringsOf(value roster.Value) ([]string, error) {
 		return nil, nil
 	}
 	if !value.IsList() {
-		return nil, store.ErrDelegate
+		return nil, failf("Wert muss eine JSON-Liste sein")
 	}
 	out := make([]string, 0, len(value.Items))
 	for _, item := range value.Items {
 		text, err := item.PyStr()
 		if err != nil {
-			return nil, store.ErrDelegate
+			return nil, failf("Listeneintrag ist kein Text: %s", err.Error())
 		}
 		out = append(out, text)
 	}

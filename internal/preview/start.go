@@ -22,6 +22,7 @@ import (
 	"github.com/thilob97/heddle/internal/config"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -40,7 +41,7 @@ func Start(db *store.DB, ticket *pyjson.Object, page string) (State, error) {
 			shown = "kein Pfad"
 		}
 		return nil, fmt.Errorf(
-			"%s: Worktree fehlt (%s); fab dispatch legt ihn an", ticketID, shown)
+			"%s: Worktree fehlt (%s); heddle dispatch legt ihn an", ticketID, shown)
 	}
 	if LoadState(ticketID) != nil {
 		if _, err := Stop(ticketID); err != nil {
@@ -62,23 +63,23 @@ func Start(db *store.DB, ticket *pyjson.Object, page string) (State, error) {
 		page = "board"
 	}
 	state := State{
-		"ticket":     ticketID,
-		"pid":        nil,
-		"pgid":       nil,
-		"started":    nil,
-		"marker":     marker,
-		"session":    SessionName(ticketID),
-		"home":       Home(ticketID),
-		"userhome":   filepath.Join(base, "userhome"),
-		"fab_home":   FabHome(ticketID),
-		"log":        filepath.Join(base, "app.log"),
-		"page":       page,
-		"started_at": startedAt,
+		"ticket":      ticketID,
+		"pid":         nil,
+		"pgid":        nil,
+		"started":     nil,
+		"marker":      marker,
+		"session":     SessionName(ticketID),
+		"home":        Home(ticketID),
+		"userhome":    filepath.Join(base, "userhome"),
+		"heddle_home": HeddleHome(ticketID),
+		"log":         filepath.Join(base, "app.log"),
+		"page":        page,
+		"started_at":  startedAt,
 	}
 	for _, folder := range []string{
 		Home(ticketID),
 		filepath.Join(Home(ticketID), "data"),
-		FabHome(ticketID),
+		HeddleHome(ticketID),
 		filepath.Join(base, "userhome"),
 		filepath.Join(base, "shots"),
 	} {
@@ -182,7 +183,7 @@ func writeState(ticketID string, state State) error {
 	object := pyjson.New()
 	for _, key := range []string{
 		"ticket", "pid", "pgid", "started", "marker", "session", "home",
-		"userhome", "fab_home", "log", "page", "started_at",
+		"userhome", "heddle_home", "log", "page", "started_at",
 	} {
 		if value, ok := state[key]; ok {
 			object.Set(key, value)
@@ -370,7 +371,7 @@ func seedConfig(db *store.DB, state State) error {
 	if err != nil {
 		return err
 	}
-	home := pyjsonText(state["fab_home"])
+	home := pyjsonText(state["heddle_home"])
 	if err := bootstrap.EnsureHome(home); err != nil {
 		return err
 	}
@@ -386,10 +387,10 @@ func seedConfig(db *store.DB, state State) error {
 
 // openPreviewDB öffnet die Vorschau-Datenbank.
 func openPreviewDB(state State) (*store.DB, error) {
-	return store.OpenHome(pyjsonText(state["fab_home"]))
+	return store.OpenHome(pyjsonText(state["heddle_home"]))
 }
 
-// seedTicket entspricht preview._seed: `fab new` im Vorschau-Home.
+// seedTicket entspricht preview._seed: `heddle new` im Vorschau-Home.
 func seedTicket(state State, ticket *pyjson.Object, worktree, repo string) error {
 	ticketID := pyjsonText(valueOf(ticket, "id"))
 	title := pyjsonText(valueOf(ticket, "title"))
@@ -397,7 +398,7 @@ func seedTicket(state State, ticket *pyjson.Object, worktree, repo string) error
 	if repo != "" {
 		args = append(args, "--repo", repo)
 	}
-	command := exec.Command("fab", args...)
+	command := exec.Command(selfpath.Executable(), args...)
 	command.Dir = worktree
 	command.Env = environment(state)
 	var stdout, stderr bytes.Buffer
@@ -446,9 +447,9 @@ func seedMetrics(state State) error {
 		return err
 	}
 	sessions := pyjson.Array{
-		pyjson.New().Set("agent", "zap").Set("name", "fab-herdr-app-zap-t-1").
+		pyjson.New().Set("agent", "zap").Set("name", "heddle-herdr-app-zap-t-1").
 			Set("terminal", "t1").Set("started_at", now-3300000),
-		pyjson.New().Set("agent", "ada").Set("name", "fab-herdr-app-ada-t-1").
+		pyjson.New().Set("agent", "ada").Set("name", "heddle-herdr-app-ada-t-1").
 			Set("terminal", "t2").Set("started_at", now-1500000),
 	}
 	cost := pyjson.New().
@@ -456,10 +457,10 @@ func seedMetrics(state State) error {
 		Set("total", 0.42).
 		Set("today", 0.42).
 		Set("sessions", pyjson.Array{
-			pyjson.New().Set("agent", "zap").Set("name", "fab-herdr-app-zap-t-1").
+			pyjson.New().Set("agent", "zap").Set("name", "heddle-herdr-app-zap-t-1").
 				Set("started_at", now-3300000).Set("cost", 0.31).
 				Set("source", "omp").Set("files", 1),
-			pyjson.New().Set("agent", "ada").Set("name", "fab-herdr-app-ada-t-1").
+			pyjson.New().Set("agent", "ada").Set("name", "heddle-herdr-app-ada-t-1").
 				Set("started_at", now-1500000).Set("cost", 0.11).
 				Set("source", "claude").Set("files", 1),
 		}).
@@ -486,7 +487,7 @@ func seedMetrics(state State) error {
 			return err
 		}
 		for _, row := range events {
-			actor := "fab"
+			actor := "heddle"
 			if value, ok := row["actor"]; ok {
 				actor = pyjsonText(value)
 			}
@@ -518,7 +519,7 @@ func seedPipelines(state State) error {
 			"ran 42 tests in 7,1 s\n\nOK", ""); err != nil {
 			return err
 		}
-		if err := insertPipelineStep(tx, green, 1, "check-fabric", "fab check mods",
+		if err := insertPipelineStep(tx, green, 1, "check-fabric", "heddle check mods",
 			"pass", new(int64(11100)), new(int64(0)),
 			"fabric: 12 Module geprüft\nkeine Befunde", ""); err != nil {
 			return err
@@ -540,7 +541,7 @@ func seedPipelines(state State) error {
 		}
 		branch := pyjsonText(valueOf(ticket, "branch"))
 		if branch == "" {
-			branch = "fab/T-1-pipeline-badges"
+			branch = "heddle/T-1-pipeline-badges"
 		}
 		head := pyjsonText(valueOf(ticket, "head"))
 		if head == "" {
@@ -564,8 +565,8 @@ func seedPipelines(state State) error {
 				"prüfung ok\nzweite zeile", ""},
 			{1, "mod-fabric", "node --test", "fail", new(int64(2100)), new(int64(1)),
 				"# tests 42\n# pass 41", "not ok 7 - Pipeline-Badge\n  AssertionError: erwartet grün"},
-			{2, "check-fabric", "fab check mods", "skipped", nil, nil, "", ""},
-			{3, "check-toast", "fab check toast", "skipped", nil, nil, "", ""},
+			{2, "check-fabric", "heddle check mods", "skipped", nil, nil, "", ""},
+			{3, "check-toast", "heddle check toast", "skipped", nil, nil, "", ""},
 		}
 		for _, step := range steps {
 			if err := insertPipelineStep(tx, red, step.position, step.name,
@@ -602,7 +603,7 @@ func seedAlarm(state State) error {
 			return err
 		}
 		if err := insertPipelineStep(tx, run, 1, "check-fabric",
-			"fab check mods", "skipped", nil, nil, "", ""); err != nil {
+			"heddle check mods", "skipped", nil, nil, "", ""); err != nil {
 			return err
 		}
 		if err := finishPipelineRun(tx, run, "fail", 3200); err != nil {

@@ -496,7 +496,7 @@ func RemoveWorktree(repo, folder string) error {
 }
 
 // mergeWorktreeRE entspricht git._MERGE_WORKTREE.
-var mergeWorktreeRE = regexp.MustCompile(`^fab-merge-.+-([0-9]+)-([0-9]+)$`)
+var mergeWorktreeRE = regexp.MustCompile(`^heddle-merge-.+-([0-9]+)-([0-9]+)$`)
 
 // MergeWorktreeMaxAge entspricht git.MERGE_WORKTREE_MAX_AGE.
 const MergeWorktreeMaxAge = 12 * 3600

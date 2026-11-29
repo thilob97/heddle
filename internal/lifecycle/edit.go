@@ -99,11 +99,6 @@ func maxCost(raw string) (any, error) {
 	}
 	value, err := strconv.ParseFloat(text, 64)
 	if err != nil && !errors.Is(err, strconv.ErrRange) {
-		// Pythons float() kennt Zeichen außerhalb von ASCII und Vorzeichen
-		// vor nan; solche Formen entscheidet die Python-CLI.
-		if !isASCII(text) || strings.Contains(lower, "nan") {
-			return nil, store.ErrDelegate
-		}
 		return nil, failf("Ungültiges Kostenlimit: %s", pyjson.Repr(raw))
 	}
 	// ErrRange liefert wie Python unendlich bzw. null; die Bereichsprüfung
@@ -137,10 +132,10 @@ func Status(db *store.DB, rawID, status, actor string) (string, error) {
 		return "", failf("Unbekannter Status %s; erlaubt: %s", status, strings.Join(store.Statuses, ", "))
 	}
 	if status == "done" {
-		return "", failf("%s: „done“ gibt es nur über fab accept", rawID)
+		return "", failf("%s: „done“ gibt es nur über heddle accept", rawID)
 	}
 	if status == "dropped" {
-		return "", failf("%s: „dropped“ gibt es nur über fab drop %s mit einem Grund", rawID, rawID)
+		return "", failf("%s: „dropped“ gibt es nur über heddle drop %s mit einem Grund", rawID, rawID)
 	}
 	var line string
 	err := db.Locked(func(tx *store.Tx) error {

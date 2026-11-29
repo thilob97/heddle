@@ -1,12 +1,10 @@
 package pipeline
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
-
-	"github.com/thilob97/heddle/internal/store"
 )
 
 func TestLoadStepsAusPipelineJSON(t *testing.T) {
@@ -60,7 +58,7 @@ func TestTailBegrenztZeilen(t *testing.T) {
 	}
 }
 
-func TestLoadStepsKaputtesJSONDelegiert(t *testing.T) {
+func TestLoadStepsMeldetKaputtesJSON(t *testing.T) {
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".fabric"), 0o777); err != nil {
 		t.Fatal(err)
@@ -68,7 +66,7 @@ func TestLoadStepsKaputtesJSONDelegiert(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, StepsFile), []byte(`{"steps": [`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadSteps(repo); !errors.Is(err, store.ErrDelegate) {
-		t.Fatalf("LoadSteps = %v, will Weitergabe", err)
+	if _, err := LoadSteps(repo); err == nil || !strings.Contains(err.Error(), "kein gültiges JSON") {
+		t.Fatalf("LoadSteps = %v, will JSON-Fehler", err)
 	}
 }

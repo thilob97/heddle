@@ -17,7 +17,7 @@ func TestRunHilfeUndFehlerNativ(t *testing.T) {
 	if code := Run([]string{"--help"}, env); code != 0 {
 		t.Fatalf("--help: Exit %d, stderr %q", code, stderr.String())
 	}
-	if !strings.HasPrefix(stdout.String(), "usage: fab [-h] BEFEHL ...\n") ||
+	if !strings.HasPrefix(stdout.String(), "usage: heddle [-h] BEFEHL ...\n") ||
 		!strings.Contains(stdout.String(), "positional arguments:") {
 		t.Fatalf("--help: unerwartete Ausgabe %q", stdout.String())
 	}
@@ -30,7 +30,7 @@ func TestRunHilfeUndFehlerNativ(t *testing.T) {
 	if code := Run([]string{"team", "-h"}, env); code != 0 {
 		t.Fatalf("team -h: Exit %d, stderr %q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "usage: fab team [-h] AKTION ...") {
+	if !strings.Contains(stdout.String(), "usage: heddle team [-h] AKTION ...") {
 		t.Fatalf("team -h: unerwartete Ausgabe %q", stdout.String())
 	}
 
@@ -39,7 +39,7 @@ func TestRunHilfeUndFehlerNativ(t *testing.T) {
 	if code := Run(nil, env); code != 2 {
 		t.Fatalf("ohne Argumente: Exit %d", code)
 	}
-	want := "usage: fab [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
+	want := "usage: heddle [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
 	if stderr.String() != want || stdout.Len() != 0 {
 		t.Fatalf("ohne Argumente: stderr %q, stdout %q", stderr.String(), stdout.String())
 	}

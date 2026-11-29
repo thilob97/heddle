@@ -32,7 +32,7 @@ func parseTicket(args []string, s spec) (parsed, error) {
 		arg := args[i]
 		if arg == "--" {
 			if i+1 >= len(args) {
-				return parsed{}, errDelegate
+				return parsed{}, errUsage
 			}
 			out.rest = append(out.rest, args[i+1:]...)
 			break
@@ -52,7 +52,7 @@ func parseTicket(args []string, s spec) (parsed, error) {
 			out.values[name] = args[i+1]
 			i++
 		default:
-			return parsed{}, errDelegate
+			return parsed{}, errUsage
 		}
 	}
 	return out, nil
@@ -77,14 +77,14 @@ func cmdNew(args []string, env Env) error {
 		values:   []string{"--repo", "--parent", "--template", "--issue", "--from"},
 	})
 	if err != nil || len(p.rest) > 1 {
-		return errDelegate
+		return errUsage
 	}
 	var issue *int64
 	if raw, ok := p.values["--issue"]; ok {
 		number, convErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 		if convErr != nil {
 			// argparse `type=int` meldet den Wortlaut der Python-CLI.
-			return errDelegate
+			return errUsage
 		}
 		issue = &number
 	}
@@ -127,11 +127,11 @@ func cmdEdit(args []string, env Env) error {
 		"--title", "--body", "--body-file", "--repo", "--base", "--max-cost", "--from",
 	}})
 	if err != nil || len(p.rest) != 1 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	if _, both := p.values["--body"]; both {
 		if _, also := p.values["--body-file"]; also {
-			return errDelegate
+			return errUsage
 		}
 	}
 	actor, err := writeActor(p)
@@ -170,7 +170,7 @@ func cmdEdit(args []string, env Env) error {
 func cmdStatus(args []string, env Env) error {
 	p, err := parseTicket(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {
@@ -193,7 +193,7 @@ func cmdStatus(args []string, env Env) error {
 func cmdAssign(args []string, env Env) error {
 	p, err := parseTicket(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {
@@ -228,7 +228,7 @@ type linkOptions struct {
 func cmdLink(args []string, env Env) error {
 	options, ok := parseLink(args)
 	if !ok || len(options.rest) != 1 || options.blocked == options.removed || !options.hasFrom {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(options.from)
 	if actor == "" {
@@ -318,7 +318,7 @@ func cmdComment(args []string, env Env) error {
 		values:   []string{"--from"},
 	})
 	if err != nil || len(p.rest) != 2 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {
@@ -342,7 +342,7 @@ func cmdAttach(args []string, env Env) error {
 		values:   []string{"--from"},
 	})
 	if err != nil || len(p.rest) != 2 {
-		return errDelegate
+		return errUsage
 	}
 	actor := p.values["--from"]
 	if actor == "" {
@@ -365,13 +365,13 @@ func cmdAttach(args []string, env Env) error {
 // laufen nativ, confirm gehört der Python-CLI.
 func cmdDecide(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	switch args[0] {
 	case "list":
 		p, err := parseTicket(args[1:], spec{values: []string{"--repo"}})
 		if err != nil || len(p.rest) > 0 {
-			return errDelegate
+			return errUsage
 		}
 		db, err := openDB()
 		if err != nil {
@@ -387,7 +387,7 @@ func cmdDecide(args []string, env Env) error {
 	case "propose":
 		p, err := parseTicket(args[1:], spec{values: []string{"--from", "--reason"}})
 		if err != nil || len(p.rest) != 2 || !present(p, "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -407,7 +407,7 @@ func cmdDecide(args []string, env Env) error {
 	case "reject":
 		p, err := parseTicket(args[1:], spec{values: []string{"--from"}})
 		if err != nil || len(p.rest) != 2 || !present(p, "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -427,7 +427,7 @@ func cmdDecide(args []string, env Env) error {
 	case "confirm":
 		p, err := parseTicket(args[1:], spec{values: []string{"--from"}})
 		if err != nil || len(p.rest) != 2 || !present(p, "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -445,22 +445,22 @@ func cmdDecide(args []string, env Env) error {
 		fmt.Fprintln(env.Stdout, line)
 		return nil
 	}
-	return errDelegate
+	return errUsage
 }
 
 // cmdLesson entspricht cli.cmd_lesson; propose und discard laufen nativ,
 // confirm schreibt in die Repo-Datei.
 func cmdLesson(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	action := args[0]
 	if action != "propose" && action != "discard" && action != "confirm" {
-		return errDelegate
+		return errUsage
 	}
 	p, err := parseTicket(args[1:], spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {
@@ -500,7 +500,7 @@ func ticketError(err error) error {
 func readBodyFile(path string) (string, error) {
 	raw := path
 	if strings.HasPrefix(path, "~") && path != "~" && !strings.HasPrefix(path, "~/") {
-		return "", errDelegate
+		return "", errUsage
 	}
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -511,12 +511,12 @@ func readBodyFile(path string) (string, error) {
 	if err != nil {
 		detail, ok := pythonOSError(err)
 		if !ok {
-			return "", errDelegate
+			return "", errUsage
 		}
 		return "", UserError{Msg: "Body-Datei nicht lesbar: " + raw + ": " + detail}
 	}
 	if !utf8.Valid(data) {
-		return "", errDelegate
+		return "", errUsage
 	}
 	return string(data), nil
 }

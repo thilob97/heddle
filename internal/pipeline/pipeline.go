@@ -1,6 +1,6 @@
 // Package pipeline führt Prüf-Pipelines aus wie fablib.pipeline: Schritte aus
 // `.fabric/pipeline.json` (oder `verify.sh`), ein Lauf je Ticket/Repo/Worktree,
-// systemweite Slots unter `<FAB_HOME>/verify-slots`.
+// systemweite Slots unter `<HEDDLE_HOME>/verify-slots`.
 package pipeline
 
 import (
@@ -133,7 +133,7 @@ func scriptPath(worktree string) string { return filepath.Join(worktree, VerifyS
 
 // stallSeconds entspricht pipeline.stall_seconds.
 func stallSeconds() float64 {
-	raw := strings.TrimSpace(os.Getenv("FAB_VERIFY_STALL"))
+	raw := strings.TrimSpace(os.Getenv("HEDDLE_VERIFY_STALL"))
 	if raw == "" {
 		return StallDefault
 	}
@@ -168,13 +168,11 @@ func LoadSteps(worktree string) ([]Step, error) {
 func loadEntries(path string) ([]Step, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		// Pythons Meldung trägt die OSError-Form; der ganze Aufruf geht dorthin.
-		return nil, store.ErrDelegate
+		return nil, store.UserError{Msg: fmt.Sprintf("%s ist nicht lesbar: %s", path, err.Error())}
 	}
 	value, err := pyjson.Decode(data)
 	if err != nil {
-		// Pythons json.loads nennt Zeile und Spalte; der Aufruf geht dorthin.
-		return nil, store.ErrDelegate
+		return nil, store.UserError{Msg: fmt.Sprintf("%s ist kein gültiges JSON: %s", path, err.Error())}
 	}
 	if !value.IsObject() {
 		return nil, store.UserError{Msg: fmt.Sprintf(
@@ -233,11 +231,11 @@ func stepEnv(slots int) []string {
 	env := os.Environ()
 	for _, item := range env {
 		name, value, _ := strings.Cut(item, "=")
-		if name == "FAB_TEST_JOBS" && strings.TrimSpace(value) != "" {
+		if name == "HEDDLE_TEST_JOBS" && strings.TrimSpace(value) != "" {
 			return env
 		}
 	}
-	return append(env, "FAB_TEST_JOBS="+strconv.Itoa(testJobs(slots)))
+	return append(env, "HEDDLE_TEST_JOBS="+strconv.Itoa(testJobs(slots)))
 }
 
 // execute entspricht pipeline._execute: eigener Prozess, Ausgabe in Dateien,
@@ -406,7 +404,7 @@ func atomicWrite(path, text string) error {
 	if err := os.MkdirAll(folder, 0o777); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(folder, ".fab-*.tmp")
+	tmp, err := os.CreateTemp(folder, ".heddle-*.tmp")
 	if err != nil {
 		return err
 	}

@@ -10,7 +10,7 @@
 - Weckt bei Stillstand den Zuständigen (höchstens dreimal), danach den
   Orchestrator; stößt das Verteilen höchstens alle 30 Minuten an.
 
-Status, Log und Pausemarke liegen in `fabric.db` (`meta.autopilot`,
+Status, Log und Pausemarke liegen in `heddle.db` (`meta.autopilot`,
 `autopilot_log`, `meta.autopilot_pause`).
 """
 import datetime
@@ -27,7 +27,7 @@ from .errors import FabError, HcError
 
 TERMINAL = "autopilot"
 FABRIC_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-FAB = os.path.join(FABRIC_DIR, "fab")
+FAB = os.path.join(FABRIC_DIR, "heddle")
 INTERVAL = 120
 STALL_MIN = 20
 DISPATCH_MIN = 30 * 60
@@ -62,7 +62,7 @@ _round_repo = ""
 
 
 def now():
-    """Jetzt aus der zentralen Uhr; `FAB_NOW` friert sie ein (Tests)."""
+    """Jetzt aus der zentralen Uhr; `HEDDLE_NOW` friert sie ein (Tests)."""
     return datetime.datetime.fromtimestamp(store.now_ms() / 1000)
 
 
@@ -207,9 +207,9 @@ def _sh(*args, cwd=None, timeout=900):
     return code, (out + err).strip()
 
 
-def fab_json(*args):
-    """`fab … --json`; ohne brauchbare Antwort None."""
-    code, out = _sh("fab", *args, "--json")
+def heddle_json(*args):
+    """`heddle … --json`; ohne brauchbare Antwort None."""
+    code, out = _sh("heddle", *args, "--json")
     if code != 0 or not out:
         return None
     try:
@@ -220,7 +220,7 @@ def fab_json(*args):
 
 
 def ticket_ids():
-    code, out = _sh("fab", "list")
+    code, out = _sh("heddle", "list")
     if code != 0:
         return []
     return [line.split()[0] for line in out.splitlines() if line.startswith("T-")]
@@ -235,7 +235,7 @@ def live_sessions():
     return [
         row for row in rows
         if isinstance(row, dict)
-        and str(row.get("name", "")).startswith("fab-")
+        and str(row.get("name", "")).startswith("heddle-")
         and row.get("state") == "live"
     ]
 
@@ -547,7 +547,7 @@ def _attach_output(tid, stdout, stderr):
     """Vollständige Ausgabe als zwei Anhänge ablegen; liefert ihre Pfade."""
     stamp = now().strftime("%Y%m%d-%H%M%S")
     paths = []
-    with tempfile.TemporaryDirectory(prefix="fab-verify-") as folder:
+    with tempfile.TemporaryDirectory(prefix="heddle-verify-") as folder:
         for stream, text in (("stdout", stdout), ("stderr", stderr)):
             source = os.path.join(folder, f"{stream}.log")
             with open(source, "w", encoding="utf-8") as handle:
@@ -574,7 +574,7 @@ def _revert_main(repo):
     """Merge-Commit an HEAD zurücknehmen und nach origin/main pushen.
 
     Die Basisreferenz wird hier genau einmal bestimmt: origin/main nach einem
-    Fetch. Erlaubt ist nur der Merge-Commit von `fab accept`, also HEAD als
+    Fetch. Erlaubt ist nur der Merge-Commit von `heddle accept`, also HEAD als
     Merge ohne fremde Commits über origin/main (0 Commits: der PR-Weg hat den
     Merge schon gepusht; 1 Commit: der lokale Weg hat ihn noch nicht gepusht).
     Liefert den Pausengrund; "" nur, wenn der Revert auf origin/main liegt.
@@ -605,7 +605,7 @@ def _revert_main(repo):
         )
     parents = git.git(["rev-list", "--parents", "-n", "1", local], repo)
     if parents.returncode != 0 or len(parents.stdout.split()) < 3:
-        return "HEAD ist kein Merge-Commit aus fab accept – kein Revert"
+        return "HEAD ist kein Merge-Commit aus heddle accept – kein Revert"
     try:
         reverted = git.revert(repo, local)
     except FabError as exc:
@@ -635,7 +635,7 @@ def check_main(repo=None):
     Rückgabe `(grün, stdout, stderr, run_id, grund)`. `grund` ist "" bei Grün
     und sonst der Pausengrund: ein Abbruch (Grund beginnt mit `Abbruch:`) wird
     nicht revertiert; ein gewöhnliches Rot nur, wenn HEAD ein Merge-Commit von
-    `fab accept` ohne fremde lokale Commits ist, und der Revert wird nach
+    `heddle accept` ohne fremde lokale Commits ist, und der Revert wird nach
     origin/main gepusht. Ein fehlgeschlagener Revert ändert nichts an der
     Entscheidung: der Aufrufer pausiert die Abnahmen in jedem Fall.
     """
@@ -670,7 +670,7 @@ def start(until="done", cwd=None):
     repo = git.main_toplevel(folder)
     if not repo:
         raise FabError(
-            f"{folder} ist kein Git-Repository; fab autopilot start im Checkout "
+            f"{folder} ist kein Git-Repository; heddle autopilot start im Checkout "
             "des Repos ausführen (z. B. cd ~/.config/herdr-app)"
         )
     if TERMINAL in hc.live():
@@ -680,7 +680,7 @@ def start(until="done", cwd=None):
         cwd=repo,
         argv=[sys.executable, FAB, "autopilot", "run", "--until", value],
         prompt=None,
-        labels={"fab.role": "autopilot"},
+        labels={"heddle.role": "autopilot"},
     )
     log(f"Autopilot gestartet in {repo}, Ende {value}")
     pause_active = paused()
@@ -756,7 +756,7 @@ def is_live():
 def try_accept(ticket):
     """Ticket abnehmen, wenn Prüfung und Urteil auf demselben HEAD passen.
 
-    Ein bereits begonnenes `fab accept` (Schritte oder gemergter PR) wird
+    Ein bereits begonnenes `heddle accept` (Schritte oder gemergter PR) wird
     fortgesetzt, ohne das HEAD-/Urteil-Gate erneut zu verlangen; die
     Abnahme selbst prüft ihre Vorbedingungen.
     """
@@ -796,11 +796,11 @@ def try_accept(ticket):
         return False
     if _conflict_sent.get(tid) == current:
         return False
-    # Kein Gesamtlimit um `fab accept` (T-142): Es schlösse die Wartezeit des
+    # Kein Gesamtlimit um `heddle accept` (T-142): Es schlösse die Wartezeit des
     # Merge-Stand-Laufs auf einen Prüfplatz ein. Die eigentliche Prüfung ist
     # je Schritt begrenzt (`pipeline.DEFAULT_TIMEOUT`), das Warten über
     # `verifyslots.wait_timeout()`, git/gh über `git.PUSH_TIMEOUT`.
-    code, out = _sh("fab", "accept", tid, timeout=None)
+    code, out = _sh("heddle", "accept", tid, timeout=None)
     log(f"accept {tid}: exit {code}: {out[-300:]}")
     if code != 0:
         lowered = out.lower()
@@ -808,10 +808,10 @@ def try_accept(ticket):
             _conflict_sent[tid] = current
             agent = ticket.get("assignee") or "orchestrator"
             _sh(
-                "fab", "comment", tid, "--from", "mensch", "--",
+                "heddle", "comment", tid, "--from", "mensch", "--",
                 f"@{agent} Autopilot: Die Abnahme scheitert an einem Merge-Konflikt mit main. "
                 "Bitte main in deinen Branch mergen (git fetch origin && git merge origin/main), "
-                f"Konflikte auflösen, fab verify {tid} --from {agent}, danach die Prüferin erneut "
+                f"Konflikte auflösen, heddle verify {tid} --from {agent}, danach die Prüferin erneut "
                 "bitten und übergeben.",
             )
             log(f"Konflikt {tid}: an {agent} übergeben")
@@ -837,14 +837,14 @@ def try_accept(ticket):
         paths = []
     message = [
         f"@orchestrator Autopilot: {reason}. Weitere Abnahmen sind pausiert; "
-        "bitte die Ursache prüfen und danach `fab autopilot resume` ausführen."
+        "bitte die Ursache prüfen und danach `heddle autopilot resume` ausführen."
     ]
     if paths:
         message.append("Anhänge: " + ", ".join(paths))
     message.append(_error_quote(out, err))
-    message.append(f"Lauf: #{run_id} (fab run show {run_id})")
+    message.append(f"Lauf: #{run_id} (heddle run show {run_id})")
     _sh(
-        "fab", "comment", tid, "--from", "mensch", "--",
+        "heddle", "comment", tid, "--from", "mensch", "--",
         "\n".join(message),
     )
     log(f"ROT nach {tid}: {reason}; Abnahmen pausiert")
@@ -860,7 +860,7 @@ def forward_question(ticket):
         and tid not in _forwarded
     ):
         _forwarded.add(tid)
-        code, out = _sh("fab", "comment", tid, "--from", "mensch", "--", DECIDE)
+        code, out = _sh("heddle", "comment", tid, "--from", "mensch", "--", DECIDE)
         log(f"Rückfrage {tid} an Orchestrator: {out[-120:]}")
         return True
     return False
@@ -903,8 +903,8 @@ def nudge(ticket, live):
     if not target:
         return False
     code, out = _sh(
-        "fab", "wake", tid, target, "--from", "mensch", "--",
-        "Autopilot: Hier bewegt sich seit über 20 Minuten nichts. Lies fab show und "
+        "heddle", "wake", tid, target, "--from", "mensch", "--",
+        "Autopilot: Hier bewegt sich seit über 20 Minuten nichts. Lies heddle show und "
         "mach weiter oder sag im Ticket, was fehlt.",
     )
     _nudges[tid] = (count + 1, epoch())
@@ -936,7 +936,7 @@ def nudge_dispatch(tickets, live):
         return False
     tid = ready[0]["id"]
     code, out = _sh(
-        "fab", "comment", tid, "--from", "mensch", "--",
+        "heddle", "comment", tid, "--from", "mensch", "--",
         "@orchestrator Autopilot: Es gibt geplante Tickets ohne offene Blocker. Bitte "
         "nach deiner Überlappungsregel das nächste verteilen.",
     )
@@ -971,7 +971,7 @@ def once():
         live = live_sessions()
         tickets = []
         for tid in ticket_ids():
-            ticket = fab_json("show", tid)
+            ticket = heddle_json("show", tid)
             if not ticket or ticket.get("status") in ("done", "dropped"):
                 continue
             tickets.append(ticket)
@@ -997,7 +997,7 @@ def run(until="done"):
     _paused = paused()
     log(f"Autopilot gestartet, Ende {_end_text or 'offen'}")
     while _end is None or now() < _end:
-        # `fab autopilot resume` läuft in einem anderen Prozess: die Marke ist
+        # `heddle autopilot resume` läuft in einem anderen Prozess: die Marke ist
         # die Wahrheit, nicht das Gedächtnis dieser Schleife.
         _paused = paused()
         try:

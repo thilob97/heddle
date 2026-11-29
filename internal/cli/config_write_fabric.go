@@ -11,12 +11,12 @@ import (
 func fabricWrite(action string, args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--note", "--rename", "--from"}})
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	switch action {
 	case "add":
 		if len(p.rest) != 1 || !present(p, "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -41,7 +41,7 @@ func fabricWrite(action string, args []string, env Env) error {
 		return nil
 	case "edit":
 		if len(p.rest) != 1 || !present(p, "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -60,7 +60,7 @@ func fabricWrite(action string, args []string, env Env) error {
 		return nil
 	}
 	if len(p.rest) != 1 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {

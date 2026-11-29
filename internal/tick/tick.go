@@ -1,4 +1,4 @@
-// Stillstands-Wächter `fab tick` – Regeln 1–6 aus Abschnitt 4 des Vertrags,
+// Stillstands-Wächter `heddle tick` – Regeln 1–6 aus Abschnitt 4 des Vertrags,
 // wie fablib/tick.py. Ein Lauf prüft jedes offene Ticket und führt höchstens
 // eine Regel aus; jede Aktion schreibt ein `tick`-Ereignis, zugestellte
 // Aktionen zusätzlich ein `wake`-Ereignis.
@@ -65,7 +65,7 @@ var delivered = []string{"geweckt", "gestartet", "an orchestrator"}
 var silent = []string{"unterdrückt: voll", "unterdrückt: ping-pong"}
 
 // nobody sind Namen ohne eigenes Terminal.
-var nobody = []string{"orchestrator", "mensch", "fab"}
+var nobody = []string{"orchestrator", "mensch", "heddle"}
 
 // frozen bleiben unangetastet.
 var frozen = []string{"draft", "review", "done", "dropped"}
@@ -682,7 +682,7 @@ func plan(ticket *pyjson.Object, rule string, payload planPayload, now int64) (
 		reason := "keine Aktivität seit " + mins(age) + "; letzter Verlauf: " + entry
 		text := "Ticket " + id + " „" + title + "“ wartet seit " + mins(age) +
 			" in `doing` ohne laufende Session. Letzter Verlauf: " + entry +
-			". Bitte arbeite weiter oder schreibe im Ticket mit `fab comment " + id +
+			". Bitte arbeite weiter oder schreibe im Ticket mit `heddle comment " + id +
 			" --from " + payload.agent + " \"…\"`."
 		return payload.agent, reason, text, age, nil
 	case "mention":
@@ -702,8 +702,8 @@ func plan(ticket *pyjson.Object, rule string, payload planPayload, now int64) (
 		reason := "Prüferwunsch von " + payload.author + " an " + payload.agent +
 			" seit " + mins(age)
 		text := "Ticket " + id + " „" + title + "“: @" + payload.author +
-			" bittet um Prüfung: „" + snippet(payload.text) + "“. Lies `fab show " +
-			id + "`, prüfe den Stand und schreibe ein Urteil mit `fab verdict " + id +
+			" bittet um Prüfung: „" + snippet(payload.text) + "“. Lies `heddle show " +
+			id + "`, prüfe den Stand und schreibe ein Urteil mit `heddle verdict " + id +
 			" pass|fail --from " + payload.agent + " \"…\"`."
 		return payload.agent, reason, text, age, nil
 	}
@@ -714,7 +714,7 @@ func plan(ticket *pyjson.Object, rule string, payload planPayload, now int64) (
 	}
 	text := "Ticket " + id + " „" + title + "“ ist `todo`, hat keine Blocker und keine " +
 		"laufende Session. Bitte dispatch den zuständigen Agenten und " +
-		"koordiniere den Start (`fab dispatch " + id + " --from " + who + "`)."
+		"koordiniere den Start (`heddle dispatch " + id + " --from " + who + "`)."
 	return "orchestrator", reason, text, 0, nil
 }
 

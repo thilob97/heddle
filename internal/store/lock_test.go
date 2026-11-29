@@ -15,7 +15,7 @@ import (
 func openLockTestDB(t *testing.T) *DB {
 	t.Helper()
 	dir := t.TempDir()
-	path := filepath.Join(dir, "fabric.db")
+	path := filepath.Join(dir, "heddle.db")
 	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +33,7 @@ func openLockTestDB(t *testing.T) *DB {
 }
 
 func TestLockedSchreibtLesemodellUndRev(t *testing.T) {
-	t.Setenv("FAB_NOW", "1800000000000")
+	t.Setenv("HEDDLE_NOW", "1800000000000")
 	db := openLockTestDB(t)
 	for want := int64(1); want <= 2; want++ {
 		var rev int64
@@ -97,13 +97,13 @@ func TestLockZeitlimitMeldetHalter(t *testing.T) {
 	if err := writeHolder(db.Home); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FAB_LOCK_TIMEOUT", "0")
+	t.Setenv("HEDDLE_LOCK_TIMEOUT", "0")
 	err = db.Locked(func(*Tx) error { return nil })
 	var lockErr *LockError
 	if !errors.As(err, &lockErr) {
 		t.Fatalf("Locked = %v", err)
 	}
-	if !strings.Contains(lockErr.Msg, "fabric-Lock gesperrt von PID") ||
+	if !strings.Contains(lockErr.Msg, "heddle-Sperre gesperrt von PID") ||
 		!strings.Contains(lockErr.Msg, "seit 0 s") {
 		t.Fatalf("Meldung = %q", lockErr.Msg)
 	}
@@ -120,13 +120,13 @@ func TestLockZeitlimitOhneHalter(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer syscall.Flock(int(handle.Fd()), syscall.LOCK_UN) //nolint:errcheck
-	t.Setenv("FAB_LOCK_TIMEOUT", "0")
+	t.Setenv("HEDDLE_LOCK_TIMEOUT", "0")
 	err = db.Locked(func(*Tx) error { return nil })
 	var lockErr *LockError
 	if !errors.As(err, &lockErr) {
 		t.Fatalf("Locked = %v", err)
 	}
-	if lockErr.Msg != "fabric-Lock gesperrt (Halter unbekannt)" {
+	if lockErr.Msg != "heddle-Sperre gesperrt (Halter unbekannt)" {
 		t.Fatalf("Meldung = %q", lockErr.Msg)
 	}
 }

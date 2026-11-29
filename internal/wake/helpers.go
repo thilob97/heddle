@@ -257,7 +257,7 @@ func pyG(value float64) string {
 	return strconv.FormatFloat(value, 'g', 6, 64)
 }
 
-// nowMS entspricht store.now_ms und beachtet FAB_NOW.
+// nowMS entspricht store.now_ms und beachtet HEDDLE_NOW.
 func nowMS() (int64, error) {
 	return clock.NowMS()
 }

@@ -1,4 +1,4 @@
-// `index`: Lesemodelle in fabric.db neu erzeugen – wie cli.cmd_index.
+// `index`: Lesemodelle in heddle.db neu erzeugen – wie cli.cmd_index.
 package cli
 
 import (
@@ -16,7 +16,7 @@ func init() { register("index", cmdIndex) }
 func cmdIndex(args []string, env Env) error {
 	p, err := parse(args, spec{})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -49,7 +49,7 @@ func cmdIndex(args []string, env Env) error {
 		return err
 	}
 
-	fmt.Fprintf(env.Stdout, "fabric.db/read_models: %d Tickets, %d Inbox-Einträge, %d Ereignisse (meta.rev %d)\n",
+	fmt.Fprintf(env.Stdout, "heddle.db/read_models: %d Tickets, %d Inbox-Einträge, %d Ereignisse (meta.rev %d)\n",
 		payloadLen(payload, "tickets"), payloadLen(payload, "inbox"),
 		payloadLen(payload, "events"), rev)
 	return nil

@@ -198,7 +198,7 @@ func Start(db *store.DB, until string, cwd string) (StartResult, error) {
 	repo := reports.MainToplevel(folder)
 	if repo == "" {
 		return StartResult{}, fmt.Errorf(
-			"%s ist kein Git-Repository; fab autopilot start im Checkout des Repos ausführen (z. B. cd ~/.config/herdr-app)",
+			"%s ist kein Git-Repository; heddle autopilot start im Checkout des Repos ausführen (z. B. cd ~/.config/herdr-app)",
 			folder)
 	}
 	live, err := hc.Live()
@@ -210,7 +210,7 @@ func Start(db *store.DB, until string, cwd string) (StartResult, error) {
 	}
 	argv := []string{selfpath.Executable(), "autopilot", "run", "--until", value}
 	if _, err := hc.Run(AutopilotTerminal, repo, argv, nil,
-		[][2]string{{"fab.role", "autopilot"}}, true); err != nil {
+		[][2]string{{"heddle.role", "autopilot"}}, true); err != nil {
 		return StartResult{}, err
 	}
 	line, err := LogLine(db, "Autopilot gestartet in "+repo+", Ende "+value)

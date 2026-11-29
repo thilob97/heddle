@@ -23,7 +23,7 @@ class CliTests(FabricCase):
         self.assertIn("Abhängigkeiten", result.stdout)
 
     def test_fab_laeuft_ueber_symlink(self):
-        link = os.path.join(self.tmp, "fab-link")
+        link = os.path.join(self.tmp, "heddle-link")
         os.symlink(HEDDLE, link)
         result = subprocess.run(
             [link, "--help"], env=self.env, capture_output=True, text=True
@@ -90,7 +90,7 @@ class CliTests(FabricCase):
         tid = self.new("Status")
         result = self.cli("status", tid, "done", "--from", "mensch")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("nur über fab accept", result.stderr)
+        self.assertIn("nur über heddle accept", result.stderr)
         result = self.cli("status", tid, "quatsch", "--from", "mensch")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Unbekannter Status", result.stderr)
@@ -99,7 +99,7 @@ class CliTests(FabricCase):
         tid = self.new("Verwerfen")
         result = self.cli("status", tid, "dropped", "--from", "mensch")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(f"fab drop {tid}", result.stderr)
+        self.assertIn(f"heddle drop {tid}", result.stderr)
         self.assertEqual(self.ticket(tid)["status"], "draft")
         self.assertEqual(
             [row for row in self.events() if row["kind"] == "status"], []
@@ -147,13 +147,13 @@ class CliTests(FabricCase):
         self.ok("orchestrator", "start")
         runs = self.hc_calls("run")
         self.assertEqual(len(runs), 1)
-        self.assertIn("fab-herdr-app-orchestrator", runs[0])
+        self.assertIn("heddle-herdr-app-orchestrator", runs[0])
         agents_md = os.path.join(
             self.fake_home, ".herdr", "fabric-orchestrator", "herdr-app", "AGENTS.md"
         )
         with open(agents_md, encoding="utf-8") as handle:
             self.assertIn("Orchestrator-Rolle", handle.read())
-        self.set_live({"fab-orchestrator": "t0"})
+        self.set_live({"heddle-orchestrator": "t0"})
         result = self.cli("orchestrator", "start")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("läuft schon", result.stderr)
@@ -192,60 +192,60 @@ class CliTests(FabricCase):
 
     def test_agents_json_und_text(self):
         tid = self.new("Team")
-        self.set_live({"fab-zap-t-1": "t5"})
+        self.set_live({"heddle-zap-t-1": "t5"})
         payload = json.loads(self.ok("agents", "--json").stdout)
         self.assertEqual(payload["max_sessions"], 4)
         self.assertEqual(payload["reviewer"], "ada")
         self.assertEqual([row["name"] for row in payload["agents"]], ["zap", "ada"])
         self.assertTrue(
-            any(row["name"] == "fab-zap-t-1" for row in payload["sessions"])
+            any(row["name"] == "heddle-zap-t-1" for row in payload["sessions"])
         )
         text = self.ok("agents").stdout
         self.assertIn("zap", text)
-        self.assertIn("fab-zap-t-1", text)
+        self.assertIn("heddle-zap-t-1", text)
 
     def test_agents_zeigt_untätige_sessions(self):
         tid = self.new("Team")
         self.patch_ticket(
             tid,
             sessions=[
-                {"agent": "zap", "name": "fab-zap-t-1", "terminal": "t5",
+                {"agent": "zap", "name": "heddle-zap-t-1", "terminal": "t5",
                  "started_at": 1}
             ],
         )
         self.set_terminals(
             [
-                {"address": "t5", "name": "fab-zap-t-1", "state": "live",
+                {"address": "t5", "name": "heddle-zap-t-1", "state": "live",
                  "status": "idle"},
             ]
         )
         payload = json.loads(self.ok("agents", "--json").stdout)
         row = next(
-            item for item in payload["sessions"] if item["name"] == "fab-zap-t-1"
+            item for item in payload["sessions"] if item["name"] == "heddle-zap-t-1"
         )
         self.assertEqual(row["status"], "idle")
         text = self.ok("agents").stdout
-        self.assertIn("fab-zap-t-1 (t5, T-1, idle)", text)
+        self.assertIn("heddle-zap-t-1 (t5, T-1, idle)", text)
 
     def test_agents_fuehrt_session_je_terminal_zusammen(self):
         tid = self.new("Team")
         self.patch_ticket(
             tid,
             sessions=[
-                {"agent": "zap", "name": "fab-zap-t-1", "terminal": "t3",
+                {"agent": "zap", "name": "heddle-zap-t-1", "terminal": "t3",
                  "started_at": 1},
-                {"agent": "zap", "name": "fab-zap-t-1", "terminal": "t4",
+                {"agent": "zap", "name": "heddle-zap-t-1", "terminal": "t4",
                  "started_at": 2},
             ],
         )
-        self.set_live({"fab-zap-t-1": "t4"})
+        self.set_live({"heddle-zap-t-1": "t4"})
         text = self.ok("agents").stdout
-        self.assertEqual(text.count("fab-zap-t-1"), 1)
+        self.assertEqual(text.count("heddle-zap-t-1"), 1)
         self.assertIn("t4", text)
         self.assertNotIn("t3", text)
         payload = json.loads(self.ok("agents", "--json").stdout)
         rows = [
-            row for row in payload["sessions"] if row["name"] == "fab-zap-t-1"
+            row for row in payload["sessions"] if row["name"] == "heddle-zap-t-1"
         ]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["terminal"], "t4")
@@ -253,7 +253,7 @@ class CliTests(FabricCase):
             item for item in payload["agents"] if item["name"] == "zap"
         )
         self.assertEqual(
-            [row["name"] for row in zap["running"]], ["fab-zap-t-1"]
+            [row["name"] for row in zap["running"]], ["heddle-zap-t-1"]
         )
 
     def test_agents_zeigt_beendete_session_als_beendet(self):
@@ -261,13 +261,13 @@ class CliTests(FabricCase):
         self.patch_ticket(
             tid,
             sessions=[
-                {"agent": "zap", "name": "fab-zap-t-1", "terminal": "t6",
+                {"agent": "zap", "name": "heddle-zap-t-1", "terminal": "t6",
                  "started_at": 1},
             ],
         )
         self.set_live({})
         text = self.ok("agents").stdout
-        self.assertIn("fab-zap-t-1", text)
+        self.assertIn("heddle-zap-t-1", text)
         self.assertIn("· beendet", text)
         payload = json.loads(self.ok("agents", "--json").stdout)
         self.assertEqual(payload["sessions"], [])
@@ -278,13 +278,13 @@ class CliTests(FabricCase):
         rows = json.loads(self.ok("inbox", "--json").stdout)
         self.assertTrue(any(row["kind"] == "question" for row in rows))
         output = self.ok("index").stdout
-        self.assertIn("fabric.db/read_models", output)
+        self.assertIn("heddle.db/read_models", output)
         with self.store_env():
             self.assertIsNotNone(store.read_model("index"))
 
     def test_kommentar_gibt_zeile_pro_name(self):
         tid = self.new("Namen")
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         result = self.ok(
             "comment", tid, "--from", "zap", "@ada @unbekannt @zap selbst"
         )
@@ -293,7 +293,7 @@ class CliTests(FabricCase):
 
     def test_wake_von_hand_nutzt_die_regeln(self):
         tid = self.new("Hand")
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         result = self.ok("wake", tid, "ada", "--from", "zap", "bitte prüfen")
         self.assertIn("geweckt", result.stdout)
         sends = self.hc_calls("send")
@@ -547,18 +547,18 @@ class CliTests(FabricCase):
 
     def test_agents_running_bleibt_beim_eigenen_agenten(self):
         self._two_team_ticket()
-        self.set_live({"fab-zap-t-1": "t5", "fab-zwei-bob-t-2": "t6"})
+        self.set_live({"heddle-zap-t-1": "t5", "heddle-zwei-bob-t-2": "t6"})
         rows = {
             row["name"]: row
             for row in json.loads(self.ok("agents", "--json").stdout)["agents"]
         }
         self.assertEqual(
             [session["name"] for session in rows["zap"]["running"]],
-            ["fab-zap-t-1"],
+            ["heddle-zap-t-1"],
         )
         self.assertEqual(
             [session["name"] for session in rows["bob"]["running"]],
-            ["fab-zwei-bob-t-2"],
+            ["heddle-zwei-bob-t-2"],
         )
         self.assertEqual(rows["ada"]["running"], [])
 

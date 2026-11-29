@@ -1,5 +1,5 @@
 // Slots für gleichzeitige Prüfläufe wie fablib.verifyslots: dauerhafte
-// `flock`-Dateien unter `<FAB_HOME>/verify-slots`, Besitzdateien unter
+// `flock`-Dateien unter `<HEDDLE_HOME>/verify-slots`, Besitzdateien unter
 // `verify-runs`, Startfenster unter `verify-starts`.
 package pipeline
 
@@ -30,7 +30,7 @@ const (
 
 // waitTimeout entspricht verifyslots.wait_timeout.
 func waitTimeout() float64 {
-	raw := strings.TrimSpace(os.Getenv("FAB_VERIFY_WAIT"))
+	raw := strings.TrimSpace(os.Getenv("HEDDLE_VERIFY_WAIT"))
 	if raw == "" {
 		return WaitTimeoutDefault
 	}
@@ -253,7 +253,7 @@ func Acquire(limit int, onWait func(), timeout *float64, onPoll func(), pollEver
 		if waited >= waitSeconds {
 			return nil, store.UserError{Msg: fmt.Sprintf(
 				"Warteschlange: nach %.0f s kein Prüfslot frei (max. %d gleichzeitig). "+
-					"Laufende Prüfläufe abwarten oder FAB_VERIFY_WAIT erhöhen.",
+					"Laufende Prüfläufe abwarten oder HEDDLE_VERIFY_WAIT erhöhen.",
 				math.Round(waited), count)}
 		}
 		if !announced {

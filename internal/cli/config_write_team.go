@@ -20,12 +20,12 @@ func teamWrite(action string, args []string, env Env) error {
 		"--brief", "--brief-file", "--from",
 	}})
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	switch action {
 	case "add":
 		if len(p.rest) != 1 || repos == nil || !present(p, "--members-json", "--reviewer", "--from") {
-			return errDelegate
+			return errUsage
 		}
 		actor, err := writeActor(p)
 		if err != nil {
@@ -56,12 +56,12 @@ func teamWrite(action string, args []string, env Env) error {
 		return nil
 	case "edit":
 		if len(p.rest) != 1 || !present(p, "--from") {
-			return errDelegate
+			return errUsage
 		}
 		if _, brief := p.values["--brief"]; brief {
 			if _, file := p.values["--brief-file"]; file {
 				// argparse: „nicht zusammen mit … erlaubt“.
-				return errDelegate
+				return errUsage
 			}
 		}
 		var brief *string
@@ -94,7 +94,7 @@ func teamWrite(action string, args []string, env Env) error {
 		return nil
 	}
 	if len(p.rest) != 1 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {
@@ -127,10 +127,10 @@ func readBriefFile(path string) (string, error) {
 				"Brief-Datei %s ist nicht lesbar: [Errno %d] %s: %s",
 				path, int(errno), text, pythonQuote(path))}
 		}
-		return "", errDelegate
+		return "", errUsage
 	}
 	if !utf8.Valid(data) {
-		return "", errDelegate
+		return "", errUsage
 	}
 	return string(data), nil
 }

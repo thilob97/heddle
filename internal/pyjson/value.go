@@ -12,8 +12,6 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-
-	"github.com/thilob97/heddle/internal/delegate"
 )
 
 // Kind ist die Art eines JSON-Werts.
@@ -143,8 +141,8 @@ func (v Value) ItemsOrNil() []Value {
 }
 
 // PyStr entspricht str(v) für skalare Werte. Objekte und Listen lehnt es ab,
-// weil Python sie in eigener Syntax ausgeben würde; der Aufruf geht dann an
-// die Python-CLI.
+// weil Python sie in eigener Syntax ausgeben würde; Aufrufer melden das als
+// Bedienfehler.
 func (v Value) PyStr() (string, error) {
 	switch v.Kind {
 	case StringKind, NumberKind:
@@ -157,7 +155,7 @@ func (v Value) PyStr() (string, error) {
 	case NullKind:
 		return "None", nil
 	}
-	return "", delegate.Err
+	return "", errors.New("Wert ist kein Text (Objekt oder Liste)")
 }
 
 // Truthy entspricht der Wahrheitsprüfung von Python.

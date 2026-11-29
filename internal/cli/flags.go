@@ -21,7 +21,7 @@ type parsed struct {
 
 // parse liest `--schalter`, `--option WERT` und `--option=WERT`. Alles, was
 // es nicht genau kennt (Abkürzungen, `-h`, unbekannte Optionen), führt zu
-// errDelegate: Fehlermeldungen und Hilfe bleiben dann die der Python-CLI.
+// errUsage: Fehlermeldungen und Hilfe bleiben dann die der Python-CLI.
 func parse(args []string, s spec) (parsed, error) {
 	out := parsed{switches: map[string]bool{}, values: map[string]string{}}
 	isSwitch := func(name string) bool { return slices.Contains(s.switches, name) }
@@ -51,7 +51,7 @@ func parse(args []string, s spec) (parsed, error) {
 			out.values[name] = args[i+1]
 			i++
 		default:
-			return parsed{}, errDelegate
+			return parsed{}, errUsage
 		}
 	}
 	return out, nil

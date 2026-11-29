@@ -1,4 +1,4 @@
-"""Workflows: JSON-Graph, Läufe in SQLite und die Engine für `fab flow`/`fab tick`.
+"""Workflows: JSON-Graph, Läufe in SQLite und die Engine für `heddle flow`/`heddle tick`.
 
 Eine Definition ist ein JSON-Objekt mit `name`, `nodes` und `edges`. Knoten
 haben eine ID und einen Typ (`trigger`, `agent`, `action`, `condition`,
@@ -28,7 +28,7 @@ from .errors import FabError
 
 NODE_TYPES = ("trigger", "agent", "action", "condition", "approval", "end")
 TRIGGER_TYPES = ("manual", "cron", "ticket_done", "github_issue", "main_red")
-ACTION_TYPES = ("shell", "fab", "notify")
+ACTION_TYPES = ("shell", "heddle", "notify")
 
 PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z0-9_-]+)\.([A-Za-z0-9_]+)\s*\}\}")
 _COMPARE = re.compile(r"^(.*?)\s*(==|!=|>=|<=|>|<|contains)\s*(.*)$", re.DOTALL)
@@ -112,7 +112,7 @@ def validate(definition):
                     f"{action or '—'}"
                 )
             node["action"] = action
-            if action in ("shell", "fab") and not str(
+            if action in ("shell", "heddle") and not str(
                 node.get("command") or ""
             ).strip():
                 raise FlowError(f"{name}: Aktion {node_id} braucht einen Befehl")
@@ -326,7 +326,7 @@ def _start_locked(definition, actor, now, chain=(), advance=True):
 
 
 def tick(roster=None, dry=False, now=None):
-    """Offene Läufe fortsetzen und Auslöser prüfen; Zeilen für `fab tick`."""
+    """Offene Läufe fortsetzen und Auslöser prüfen; Zeilen für `heddle tick`."""
     now = int(now if now is not None else store.now_ms())
     lines = []
     with store.locked():
@@ -932,12 +932,12 @@ def _action(run, definition, node):
         except (OSError, subprocess.SubprocessError) as exc:
             return {"code": 1, "ausgabe": "", "fehler": str(exc)}
     else:
-        fab = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fab"
+        heddle = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "heddle"
         )
         try:
             completed = subprocess.run(
-                [sys.executable, fab, *shlex.split(command)],
+                [sys.executable, heddle, *shlex.split(command)],
                 cwd=repo, capture_output=True, text=True,
             )
         except (OSError, subprocess.SubprocessError) as exc:

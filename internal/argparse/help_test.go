@@ -17,20 +17,26 @@ type errorCase struct {
 	Stderr string   `json:"stderr"`
 }
 
-// TestHelpGolden vergleicht jede Hilfe mit der Ausgabe der Python-CLI
-// (`fab <pfad> -h` bei COLUMNS 80 und 200).
+// TestHelpGolden vergleicht jede Hilfe mit der festgeschriebenen Ausgabe.
+// UPDATE_GOLDEN=1 schreibt sie neu (nach einer Änderung des Parserbaums).
 func TestHelpGolden(t *testing.T) {
 	tree, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join("testdata", "help.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := filepath.Join("testdata", "help.json")
+	update := os.Getenv("UPDATE_GOLDEN") != ""
 	var golden map[string]map[string]string
-	if err := json.Unmarshal(raw, &golden); err != nil {
-		t.Fatal(err)
+	if update {
+		golden = map[string]map[string]string{}
+	} else {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &golden); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for width, entries := range golden {
 		columns, err := strconv.Atoi(width)
@@ -39,11 +45,11 @@ func TestHelpGolden(t *testing.T) {
 		}
 		for key, want := range entries {
 			fields := strings.Fields(key)
-			var path []string
+			var commandPath []string
 			if len(fields) > 1 {
-				path = fields[1:]
+				commandPath = fields[1:]
 			}
-			node := tree.Find(path)
+			node := tree.Find(commandPath)
 			if node == nil {
 				t.Fatalf("Pfad fehlt im Baum: %q", key)
 			}
@@ -53,19 +59,61 @@ func TestHelpGolden(t *testing.T) {
 			}
 		}
 	}
+	if update {
+		for _, columns := range []int{80, 200} {
+			entries := map[string]string{}
+			walkTree(tree, nil, func(node *Tree, path []string) {
+				entries[strings.Join(append([]string{"heddle"}, path...), " ")] = node.Help(columns)
+			})
+			golden[strconv.Itoa(columns)] = entries
+		}
+		raw, err := json.MarshalIndent(golden, "", " ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
-// TestErrorsGolden vergleicht Fehlerbild und Exit-Code mit der Python-CLI.
+// walkTree besucht jeden Parser im Baum.
+func walkTree(node *Tree, path []string, visit func(*Tree, []string)) {
+	visit(node, path)
+	for _, action := range node.Actions {
+		if action.Kind != "subparsers" {
+			continue
+		}
+		for _, named := range action.Parsers {
+			walkTree(named.Parser, append(append([]string{}, path...), named.Name), visit)
+		}
+	}
+}
+
+// TestErrorsGolden vergleicht Fehlerbild und Exit-Code mit der
+// festgeschriebenen Ausgabe. UPDATE_GOLDEN=1 schreibt sie neu.
 func TestErrorsGolden(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("testdata", "errors.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := filepath.Join("testdata", "errors.json")
+	update := os.Getenv("UPDATE_GOLDEN") != ""
 	var cases []errorCase
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
+	if !update {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &cases); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &cases); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _, item := range cases {
+	for index, item := range cases {
 		_, decision := Parse(item.Argv)
 		if decision == nil {
 			t.Errorf("argv %q: kein Fehler erkannt", item.Argv)
@@ -73,9 +121,24 @@ func TestErrorsGolden(t *testing.T) {
 		}
 		var stdout, stderr bytes.Buffer
 		exit := decision.WriteTo(&stdout, &stderr, 80)
+		if update {
+			cases[index].Exit = exit
+			cases[index].Stdout = stdout.String()
+			cases[index].Stderr = stderr.String()
+			continue
+		}
 		if exit != item.Exit || stdout.String() != item.Stdout || stderr.String() != item.Stderr {
 			t.Errorf("argv %q:\n--- erwartet (Exit %d) ---\nstdout:\n%s\nstderr:\n%s\n--- bekommen (Exit %d) ---\nstdout:\n%s\nstderr:\n%s",
 				item.Argv, item.Exit, item.Stdout, item.Stderr, exit, stdout.String(), stderr.String())
+		}
+	}
+	if update {
+		raw, err := json.MarshalIndent(cases, "", " ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

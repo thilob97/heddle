@@ -30,11 +30,11 @@ func init() {
 func cmdHandover(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 {
-		return errDelegate
+		return errUsage
 	}
 	rawActor, ok := p.values["--from"]
 	if !ok {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(rawActor)
 	if actor == "" {
@@ -95,7 +95,7 @@ func cmdHandover(args []string, env Env) error {
 		checks, _ := shell.ticket.Get("checks")
 		checkObj, _ := checks.(*pyjson.Object)
 		if checkObj == nil {
-			reasons = append(reasons, "keine Checks: fab verify fehlt")
+			reasons = append(reasons, "keine Checks: heddle verify fehlt")
 		} else {
 			checkState := objectText(checkObj, "state")
 			checkHead := objectText(checkObj, "head")
@@ -110,7 +110,7 @@ func cmdHandover(args []string, env Env) error {
 		verdict, _ := shell.ticket.Get("verdict")
 		verdictObj, _ := verdict.(*pyjson.Object)
 		if verdictObj == nil {
-			reasons = append(reasons, "kein Urteil: fab verdict fehlt")
+			reasons = append(reasons, "kein Urteil: heddle verdict fehlt")
 		} else {
 			verdictState := objectText(verdictObj, "state")
 			verdictHead := objectText(verdictObj, "head")
@@ -231,8 +231,8 @@ func cmdHandover(args []string, env Env) error {
 					return "Ticket " + shell.id + " „" + title + "“: Der " +
 						"Merge-Stand mit " + msgBase + " ist rot, obwohl der " +
 						"Branch grün ist. Bitte den Branch aktualisieren, " +
-						"`fab verify " + shell.id + "` und erneut " +
-						"`fab handover " + shell.id + "`." +
+						"`heddle verify " + shell.id + "` und erneut " +
+						"`heddle handover " + shell.id + "`." +
 						" " + tail, nil
 				}
 				messageFor = wake.Options{MessageFor: mergeMsg}
@@ -269,7 +269,7 @@ func cmdHandover(args []string, env Env) error {
 			shell.id, strings.Join(reasons, "\n- "))}
 	}
 	if !noChange && repo != "" && base != "" && branch != "" && mergeObj == nil {
-		return errDelegate
+		return errUsage
 	}
 	known, err := handoverKnownNames(db)
 	if err != nil {
@@ -571,7 +571,7 @@ func ticketScalarText(value any) (string, error) {
 	case bool:
 		return "True", nil
 	}
-	return "", store.ErrDelegate
+	return "", UsageError{Msg: "Wert lässt sich nicht als Text schreiben"}
 }
 
 // withoutKey entspricht `ticket.pop(key, None)`.

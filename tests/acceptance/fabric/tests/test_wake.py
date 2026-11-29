@@ -15,7 +15,7 @@ class WakeTests(FabricCase):
         self.patch_ticket(
             tid,
             worktree=worktree,
-            branch=f"fab/{tid}-start",
+            branch=f"heddle/{tid}-start",
             base="main",
             assignee=agent,
         )
@@ -68,7 +68,7 @@ class WakeTests(FabricCase):
     def test_pause_beendet_sessions_und_sperrt_das_wecken(self):
         tid, _worktree = self.worktree_ticket("Pause")
         self.patch_ticket(tid, status="doing")
-        session = f"fab-zap-{tid.lower()}"
+        session = f"heddle-zap-{tid.lower()}"
         self.set_live({session: "t5"})
         self.clear_log()
 
@@ -105,7 +105,7 @@ class WakeTests(FabricCase):
 
     def test_pingpong_bremse_und_eine_orchestrator_nachricht(self):
         tid = self.new("Ping")
-        self.set_live({"fab-ada-t-1": "t1", "fab-orchestrator": "t0"})
+        self.set_live({"heddle-ada-t-1": "t1", "heddle-orchestrator": "t0"})
         now = store.now_ms()
         self.add_events(
             [
@@ -130,7 +130,7 @@ class WakeTests(FabricCase):
 
     def test_orchestrator_laeuft(self):
         tid = self.new("Orch")
-        self.set_live({"fab-orchestrator": "t0"})
+        self.set_live({"heddle-orchestrator": "t0"})
         self.clear_log()
         result = self.ok("comment", tid, "--from", "zap", "@orchestrator bitte")
         self.assertIn("geweckt", result.stdout)
@@ -148,9 +148,9 @@ class WakeTests(FabricCase):
         self.assertIn("gestartet", result.stdout)
         runs = self.hc_calls("run")
         self.assertEqual(len(runs), 1)
-        self.assertIn("fab-herdr-app-orchestrator", runs[0])
-        self.assertIn("fab.role=orchestrator", runs[0])
-        self.assertIn("fab.team=herdr-app", runs[0])
+        self.assertIn("heddle-herdr-app-orchestrator", runs[0])
+        self.assertIn("heddle.role=orchestrator", runs[0])
+        self.assertIn("heddle.team=herdr-app", runs[0])
         agents_md = os.path.join(
             self.fake_home, ".herdr", "fabric-orchestrator", "herdr-app", "AGENTS.md"
         )
@@ -160,7 +160,7 @@ class WakeTests(FabricCase):
 
     def test_agent_wird_geweckt(self):
         tid = self.new("Weck")
-        self.set_live({"fab-zap-t-1": "t5"})
+        self.set_live({"heddle-zap-t-1": "t5"})
         self.clear_log()
         result = self.ok("comment", tid, "--from", "mensch", "@zap weiter")
         self.assertIn("geweckt", result.stdout)
@@ -168,8 +168,8 @@ class WakeTests(FabricCase):
         self.assertEqual(len(sends), 1)
         self.assertEqual(sends[0][1], "t5")
         self.assertIn("hat dich erwähnt", sends[0][2])
-        self.assertIn("fab show " + tid, sends[0][2])
-        self.assertIn("fab comment " + tid + " --from zap", sends[0][2])
+        self.assertIn("heddle show " + tid, sends[0][2])
+        self.assertIn("heddle comment " + tid + " --from zap", sends[0][2])
 
     def test_agent_wird_im_worktree_gestartet(self):
         tid, worktree = self.worktree_ticket("Start")
@@ -180,10 +180,10 @@ class WakeTests(FabricCase):
         runs = self.hc_calls("run")
         self.assertEqual(len(runs), 1)
         args = runs[0]
-        self.assertEqual(args[args.index("--name") + 1], "fab-herdr-app-zap-t-1")
+        self.assertEqual(args[args.index("--name") + 1], "heddle-herdr-app-zap-t-1")
         self.assertEqual(args[args.index("--cwd") + 1], worktree)
-        self.assertIn("fab.agent=zap", args)
-        self.assertIn("fab.ticket=" + tid, args)
+        self.assertIn("heddle.agent=zap", args)
+        self.assertIn("heddle.ticket=" + tid, args)
         prompt = args[-1]
         self.assertIn(f"# Ticket {tid}: Start", prompt)
         self.assertIn("Zap-Rolle", prompt)
@@ -203,19 +203,19 @@ class WakeTests(FabricCase):
         runs = self.hc_calls("run")
         self.assertEqual(len(runs), 1)
         args = runs[0]
-        self.assertEqual(args[args.index("--name") + 1], "fab-herdr-app-ada-t-1")
-        self.assertIn("fab.agent=ada", args)
-        self.assertIn("fab.ticket=" + tid, args)
+        self.assertEqual(args[args.index("--name") + 1], "heddle-herdr-app-ada-t-1")
+        self.assertIn("heddle.agent=ada", args)
+        self.assertIn("heddle.ticket=" + tid, args)
         sessions = self.ticket(tid)["sessions"]
         self.assertEqual(
             [(row["agent"], row["name"]) for row in sessions],
-            [("ada", "fab-herdr-app-ada-t-1")],
+            [("ada", "heddle-herdr-app-ada-t-1")],
         )
-        self.assertIn("fab-herdr-app-ada-t-1", self.ok("show", tid).stdout)
+        self.assertIn("heddle-herdr-app-ada-t-1", self.ok("show", tid).stdout)
 
     def test_laufende_prueferin_wird_nachgetragen(self):
         tid, _worktree = self.worktree_ticket("Nachtrag")
-        self.set_live({"fab-herdr-app-ada-t-1": "t1"})
+        self.set_live({"heddle-herdr-app-ada-t-1": "t1"})
         self.clear_log()
         result = self.ok("comment", tid, "--from", "zap", "@ada bitte prüfen")
         self.assertIn("geweckt", result.stdout)
@@ -223,9 +223,9 @@ class WakeTests(FabricCase):
         sessions = self.ticket(tid)["sessions"]
         self.assertEqual(
             [(row["agent"], row["terminal"], row["name"]) for row in sessions],
-            [("ada", "t1", "fab-herdr-app-ada-t-1")],
+            [("ada", "t1", "heddle-herdr-app-ada-t-1")],
         )
-        self.assertIn("fab-herdr-app-ada-t-1", self.ok("show", tid).stdout)
+        self.assertIn("heddle-herdr-app-ada-t-1", self.ok("show", tid).stdout)
 
     def test_agent_start_ohne_fenster_meldet_seitenleiste(self):
         tid, _worktree = self.worktree_ticket("Start")
@@ -243,7 +243,7 @@ class WakeTests(FabricCase):
 
     def test_ohne_worktree_geht_an_den_orchestrator(self):
         tid = self.new("Ohne")
-        self.set_live({"fab-orchestrator": "t0"})
+        self.set_live({"heddle-orchestrator": "t0"})
         self.clear_log()
         result = self.ok("comment", tid, "--from", "zap", "@ada bitte")
         self.assertIn("an orchestrator", result.stdout)
@@ -279,7 +279,7 @@ class WakeTests(FabricCase):
     def test_bekannte_namen_auch_gross_klein(self):
         tid = self.new("Namen")
         self.set_live(
-            {"fab-ada-t-1": "t1", "fab-zap-t-1": "t5", "fab-orchestrator": "t0"}
+            {"heddle-ada-t-1": "t1", "heddle-zap-t-1": "t5", "heddle-orchestrator": "t0"}
         )
         self.clear_log()
         result = self.ok(
@@ -299,7 +299,7 @@ class WakeTests(FabricCase):
 
     def test_email_ist_keine_erwaehnung(self):
         tid = self.new("Mail")
-        self.set_live({"fab-zap-t-1": "t5", "fab-ada-t-1": "t1"})
+        self.set_live({"heddle-zap-t-1": "t5", "heddle-ada-t-1": "t1"})
         self.clear_log()
         mark = self.mark()
         result = self.ok(
@@ -313,7 +313,7 @@ class WakeTests(FabricCase):
 
     def test_doppelte_erwaehnung_weckt_einmal(self):
         tid = self.new("Doppelt")
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         self.clear_log()
         mark = self.mark()
         self.ok("comment", tid, "--from", "zap", "@ada und @ADA nochmal")
@@ -328,7 +328,7 @@ class WakeTests(FabricCase):
         tid, _worktree = self.worktree_ticket("Voll")
         self.set_terminals(
             [
-                {"address": "t9", "name": "fab-ada-t-9", "state": "live",
+                {"address": "t9", "name": "heddle-ada-t-9", "state": "live",
                  "status": "working"},
             ]
         )
@@ -348,7 +348,7 @@ class WakeTests(FabricCase):
         tid, _worktree = self.worktree_ticket("Weck")
         self.set_terminals(
             [
-                {"address": "t9", "name": "fab-ada-t-9", "state": "live",
+                {"address": "t9", "name": "heddle-ada-t-9", "state": "live",
                  "status": "idle"},
             ]
         )
@@ -365,14 +365,14 @@ class WakeTests(FabricCase):
             old,
             status="done",
             sessions=[
-                {"agent": "ada", "name": "fab-ada-t-9", "terminal": "t9",
+                {"agent": "ada", "name": "heddle-ada-t-9", "terminal": "t9",
                  "started_at": 1}
             ],
         )
         tid, _worktree = self.worktree_ticket("Weck")
         self.set_terminals(
             [
-                {"address": "t9", "name": "fab-ada-t-9", "state": "live",
+                {"address": "t9", "name": "heddle-ada-t-9", "state": "live",
                  "status": "working"},
             ]
         )
@@ -384,7 +384,7 @@ class WakeTests(FabricCase):
 
     def test_send_fallback_mit_force(self):
         tid = self.new("Force")
-        self.set_live({"fab-ada-t-1": "t1"})
+        self.set_live({"heddle-ada-t-1": "t1"})
         marker = os.path.join(self.tmp, "send-failed")
         env = {"HC_SEND_FAIL_ONCE": marker}
         self.clear_log()
@@ -402,7 +402,7 @@ class WakeTests(FabricCase):
         self.git(repo, "add", "aenderung.txt")
         commit = self.git(repo, "commit", "-qm", "main ändert aenderung.txt")
         self.assertEqual(commit.returncode, 0, commit.stderr)
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         mark = self.mark()
         result = self.ok("comment", tid, "--from", "ada", "@mensch bitte abnehmen")
@@ -430,7 +430,7 @@ class WakeTests(FabricCase):
         self.git(repo, "add", "aenderung.txt")
         commit = self.git(repo, "commit", "-qm", "main ändert aenderung.txt")
         self.assertEqual(commit.returncode, 0, commit.stderr)
-        self.set_live({"fab-zap-t-1": "t7"})
+        self.set_live({"heddle-zap-t-1": "t7"})
         self.clear_log()
         mark = self.mark()
         result = self.ok("comment", tid, "--from", "mensch", "@mensch bitte ansehen")
@@ -497,13 +497,13 @@ class WakeTests(FabricCase):
         return [row for row in self.attention() if row["ticket"] == tid]
 
     def fab_comments(self, tid):
-        return [row for row in self.ticket(tid)["comments"] if row["author"] == "fab"]
+        return [row for row in self.ticket(tid)["comments"] if row["author"] == "heddle"]
 
     def test_startfehler_nennt_grund(self):
         tid, _worktree = self.worktree_ticket("Startfehler")
         self.set_live({})
         self.clear_log()
-        env = {"HC_RUN_FAIL": "1", "FAB_WAKE_RETRY_DELAY": "0"}
+        env = {"HC_RUN_FAIL": "1", "HEDDLE_WAKE_RETRY_DELAY": "0"}
         result = self.ok("comment", tid, "--from", "mensch", "@zap los", env=env)
         self.assertIn("start fehlgeschlagen", result.stdout)
         self.assertIn("hc run:", result.stdout)
@@ -532,7 +532,7 @@ class WakeTests(FabricCase):
         self.clear_log()
         env = {
             "HC_RUN_FAIL_TIMES": self.fail_counter(1),
-            "FAB_WAKE_RETRY_DELAY": "0",
+            "HEDDLE_WAKE_RETRY_DELAY": "0",
         }
         self.ok("comment", tid, "--from", "mensch", "@zap los", env=env)
         self.assertEqual(self.attention(), [])
@@ -577,7 +577,7 @@ class WakeTests(FabricCase):
         self.clear_log()
         env = {
             "HC_RUN_FAIL_TIMES": self.fail_counter(1),
-            "FAB_WAKE_RETRY_DELAY": "2",
+            "HEDDLE_WAKE_RETRY_DELAY": "2",
         }
         self.ok("comment", tid, "--from", "mensch", "@zap los", env=env)
         # Während der Pause: kein Inbox-Eintrag, keine Wiederholung gestartet.
@@ -600,7 +600,7 @@ class WakeTests(FabricCase):
         tid, _worktree = self.worktree_ticket("Dauerfehler")
         self.set_live({})
         self.clear_log()
-        env = {"HC_RUN_FAIL": "1", "FAB_WAKE_RETRY_DELAY": "0"}
+        env = {"HC_RUN_FAIL": "1", "HEDDLE_WAKE_RETRY_DELAY": "0"}
         result = self.ok("comment", tid, "--from", "mensch", "@zap los", env=env)
         self.assertIn("start fehlgeschlagen", result.stdout)
         self.wait_for(
@@ -636,7 +636,7 @@ class WakeTests(FabricCase):
         tid = self.new("Orch-Fehler")
         self.set_live({})
         self.clear_log()
-        env = {"HC_RUN_FAIL": "1", "FAB_WAKE_RETRY_DELAY": "0"}
+        env = {"HC_RUN_FAIL": "1", "HEDDLE_WAKE_RETRY_DELAY": "0"}
         self.ok("comment", tid, "--from", "zap", "@orchestrator bitte", env=env)
         self.wait_for(
             lambda: len(self.start_failures(tid, "orchestrator")) >= 2
@@ -684,7 +684,7 @@ class WakeTests(FabricCase):
         self.assertEqual(attention[0]["agent"], "zap")
         self.assertIn("hc run: kaputt", attention[0]["reason"])
         self.assertIn("Start fehlgeschlagen: zap", attention[0]["text"])
-        self.set_live({"fab-zap-t-1": "t5"})
+        self.set_live({"heddle-zap-t-1": "t5"})
         result = self.ok("wake", tid, "zap", "--from", "mensch", "wieder")
         self.assertIn("geweckt", result.stdout)
         attention = [row for row in self.attention() if row["ticket"] == tid]

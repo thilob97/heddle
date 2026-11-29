@@ -1,9 +1,11 @@
-.PHONY: build test conformance acceptance contract install
+.PHONY: build test acceptance contract install
 
 PREFIX ?= $(HOME)/.local
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo unbekannt)
+DATE := $(shell git log -1 --format=%cs 2>/dev/null || echo unbekannt)
+COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo ohne-Git)
 PACKAGE := github.com/thilob97/heddle/internal/cli
-LDFLAGS := -X $(PACKAGE).buildVersion=$(VERSION)
+LDFLAGS := -X $(PACKAGE).buildVersion=$(VERSION) -X $(PACKAGE).buildDate=$(DATE) -X $(PACKAGE).buildCommit=$(COMMIT)
 
 build:
 	go build -o bin/heddle ./cmd/heddle
@@ -30,11 +32,14 @@ test:
 	go vet ./...
 	go test ./...
 
-conformance:
-	./scripts/conformance.sh
-
 acceptance:
 	./scripts/acceptance.sh
 
-contract:
-	./scripts/sync-contract.sh
+# Schreibt den Vertrag aus heddle selbst: Befehlskatalog, argparse-Baum und
+# das Schema einer frischen Ablage. Der Baum in internal/contract/parser.json
+# ist die Quelle; docs/contract/ ist die veröffentlichte Kopie.
+contract: build
+	@mkdir -p docs/contract
+	bin/heddle commands --json > docs/contract/commands.json
+	cp docs/contract/commands.json internal/contract/commands.json
+	go run ./cmd/contract docs/contract

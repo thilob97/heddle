@@ -85,7 +85,7 @@ func short(value string) string {
 func cmdVerify(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -102,7 +102,7 @@ func cmdVerify(args []string, env Env) error {
 			shown = "kein Pfad"
 		}
 		return UserError{fmt.Sprintf(
-			"%s: Worktree fehlt (%s); fab dispatch legt ihn an", shell.id, shown)}
+			"%s: Worktree fehlt (%s); heddle dispatch legt ihn an", shell.id, shown)}
 	}
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
@@ -143,7 +143,7 @@ func cmdVerify(args []string, env Env) error {
 		return asUserError(startErr)
 	}
 	if runID == 0 {
-		return errDelegate
+		return errUsage
 	}
 	capacity := pipeline.Limit(db)
 	result, err := pipeline.WaitRun(db, runID, func(row store.Run) {
@@ -355,7 +355,7 @@ func recordVerify(db *store.DB, ticketID, actor string, result pipeline.Result) 
 func cmdVerifyWorker(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from", "--run-file"}})
 	if err != nil || len(p.rest) != 1 || !present(p, "--run-file") {
-		return errDelegate
+		return errUsage
 	}
 	db, err := store.Open()
 	if err != nil {
@@ -372,7 +372,7 @@ func cmdVerifyWorker(args []string, env Env) error {
 			shown = "kein Pfad"
 		}
 		return UserError{fmt.Sprintf(
-			"%s: Worktree fehlt (%s); fab dispatch legt ihn an", shell.id, shown)}
+			"%s: Worktree fehlt (%s); heddle dispatch legt ihn an", shell.id, shown)}
 	}
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
@@ -395,9 +395,6 @@ func cmdVerifyWorker(args []string, env Env) error {
 		OnStart: announce,
 	})
 	if runErr != nil {
-		if errors.Is(runErr, store.ErrDelegate) {
-			return errDelegate
-		}
 		var user store.UserError
 		if errors.As(runErr, &user) {
 			fmt.Fprintf(env.Stderr, "Fehler: %s\n", user.Msg)

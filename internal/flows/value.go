@@ -19,7 +19,7 @@ var (
 )
 
 // Error ist eine ungültige Definition oder ein unbekannter Lauf; die CLI
-// zeigt ihn wie `fab` als „Fehler: …“.
+// zeigt ihn wie `heddle` als „Fehler: …“.
 type Error struct{ Msg string }
 
 func (e *Error) Error() string { return e.Msg }

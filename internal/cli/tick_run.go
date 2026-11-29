@@ -25,9 +25,9 @@ func runTick(dry bool, env Env) error {
 	}
 	if disabled {
 		// Abgeschaltet heißt abgeschaltet: Auch der Takt des Fabric-Fensters
-		// ruft `fab tick`; er darf nichts wecken.
+		// ruft `heddle tick`; er darf nichts wecken.
 		fmt.Fprintln(env.Stdout,
-			"Wächter aus (fab tick --uninstall); fab tick --install schaltet ihn ein.")
+			"Wächter aus (heddle tick --uninstall); heddle tick --install schaltet ihn ein.")
 		return nil
 	}
 	data, err := wake.LoadRosterOptional(db)

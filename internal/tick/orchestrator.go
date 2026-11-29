@@ -108,7 +108,7 @@ func tickOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, team wake.T
 			}
 			if err := db.AppendEvent(tx, "orchestrator", "", "tick", teamName,
 				"Start ohne Antwort",
-				"zwei Startversuche ohne fab-Aufruf oder Arbeits-Status"); err != nil {
+				"zwei Startversuche ohne heddle-Aufruf oder Arbeits-Status"); err != nil {
 				return false, err
 			}
 			result.add(teamName + ": Start ohne Antwort – zwei Versuche ohne Turn")

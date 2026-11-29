@@ -66,7 +66,7 @@ func parseWake(args []string) (id, name, text, from string, retry, ok bool) {
 func cmdWake(args []string, env Env) error {
 	id, name, rawText, rawFrom, retry, ok := parseWake(args)
 	if !ok {
-		return errDelegate
+		return errUsage
 	}
 	actor := strings.TrimSpace(rawFrom)
 	if actor == "" {
@@ -140,7 +140,7 @@ func newWithWake(db *store.DB, in lifecycle.NewInput, env Env) (string, error) {
 	}
 	if roster == nil {
 		fmt.Fprintln(env.Stderr,
-			"Warnung: Roster fehlt (fabric.db/config.roster); @orchestrator wird nicht geweckt")
+			"Warnung: Roster fehlt (heddle.db/config.roster); @orchestrator wird nicht geweckt")
 	}
 	return lifecycle.NewWith(db, in, func(tx *store.Tx, ticket *pyjson.Object) error {
 		text := "@orchestrator bitte ausformulieren und verteilen"
@@ -209,7 +209,7 @@ func runComment(db *store.DB, rawID, actor, text string, noWake bool, env Env) e
 func cmdReject(args []string, env Env) error {
 	p, err := parseTicket(args, spec{})
 	if err != nil || len(p.rest) != 2 {
-		return errDelegate
+		return errUsage
 	}
 	feedback := wake.Trim(p.rest[1])
 	if feedback == "" {
@@ -250,7 +250,7 @@ func cmdReject(args []string, env Env) error {
 		if value, ok := ticket.Get("assignee"); ok && value != nil {
 			text, ok := value.(string)
 			if !ok {
-				return store.ErrDelegate
+				return UserError{Msg: "Ticket-Feld assignee ist kein Text"}
 			}
 			assignee = text
 		}
@@ -267,8 +267,8 @@ func cmdReject(args []string, env Env) error {
 				return lessonWakeText(id, title, "Zurückweisung", "mensch", feedback), nil
 			}
 			return "Ticket " + id + " „" + title + "“: Zurückgewiesen von mensch: „" +
-				clipRunes(feedback, 300) + "“. Lies `fab show " + id + "`, arbeite weiter, " +
-				"dann `fab verify " + id + "` und erneut `fab handover`.", nil
+				clipRunes(feedback, 300) + "“. Lies `heddle show " + id + "`, arbeite weiter, " +
+				"dann `heddle verify " + id + "` und erneut `heddle handover`.", nil
 		}
 		results, err = wake.Process(db, tx, ticket, targets, "mensch", feedback, roster,
 			wake.Options{MessageFor: messageFor})
@@ -300,7 +300,7 @@ func lessonWakeText(id, title, kind, actor, summary string) string {
 	return "Ticket " + id + " „" + title + "“: " + kind + " von " + actor + ": " +
 		"„" + clipRunes(summary, 300) + "“. Formuliere daraus eine Lehre als einen " +
 		"imperativen Satz und schlage sie mit " +
-		"`fab lesson propose " + id + " \"…\"` vor; der Mensch bestätigt sie im Fenster."
+		"`heddle lesson propose " + id + " \"…\"` vor; der Mensch bestätigt sie im Fenster."
 }
 
 // clipRunes entspricht `text[:limit]` in Zeichen.

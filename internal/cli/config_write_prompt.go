@@ -11,10 +11,10 @@ import (
 func promptSet(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--text", "--team", "--from"}})
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	if len(p.rest) != 1 || !present(p, "--text", "--from") {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -49,10 +49,10 @@ func promptSet(args []string, env Env) error {
 func templateSet(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--text", "--from"}})
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	if len(p.rest) != 1 || !present(p, "--text", "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {

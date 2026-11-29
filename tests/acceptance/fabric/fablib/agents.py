@@ -17,15 +17,15 @@ def roster_data(required=True):
     if raw is None:
         if required:
             raise FabError(
-                "Roster fehlt: fabric.db/config.roster; fab roster init anlegen"
+                "Roster fehlt: heddle.db/config.roster; heddle roster init anlegen"
             )
         return None
     try:
         data = json.loads(raw)
     except ValueError as exc:
-        raise FabError(f"Roster in fabric.db ist kein gültiges JSON: {exc}")
+        raise FabError(f"Roster in heddle.db ist kein gültiges JSON: {exc}")
     if not isinstance(data, dict):
-        raise FabError("Roster in fabric.db ist kein JSON-Objekt")
+        raise FabError("Roster in heddle.db ist kein JSON-Objekt")
     return data
 
 
@@ -60,7 +60,7 @@ def load(required=True):
     teams.ensure_fabrics(data)
     expanded = teams.expansion(data)
     return {
-        "path": "fabric.db/config.roster",
+        "path": "heddle.db/config.roster",
         "dir": "",
         "max_sessions": expanded["max_sessions"],
         "max_sessions_total": expanded["max_sessions_total"],
@@ -99,7 +99,7 @@ def ticket_team(roster, ticket):
 
 
 def team_for_ticket(roster, ticket):
-    """Team des Ticket-Repos oder ein FabError mit dem `fab team edit`-Hinweis."""
+    """Team des Ticket-Repos oder ein FabError mit dem `heddle team edit`-Hinweis."""
     entry = ticket_team(roster, ticket)
     if entry is None:
         raise FabError(teams.no_team_message(ticket.get("repo")))
@@ -174,11 +174,11 @@ def _prefix_owners(roster):
 
 
 def _prefix_owner(terminal, pairs):
-    """Team mit dem längsten passenden `fab-<alias>-`-Präfix, sonst ""."""
+    """Team mit dem längsten passenden `heddle-<alias>-`-Präfix, sonst ""."""
     best_alias = -1
     best_owner = ""
     for alias, owner in pairs:
-        if len(alias) > best_alias and terminal.startswith(f"fab-{alias}-"):
+        if len(alias) > best_alias and terminal.startswith(f"heddle-{alias}-"):
             best_alias = len(alias)
             best_owner = owner
     return best_owner
@@ -189,7 +189,7 @@ def team_live(roster, team_name):
 
     Erfasst auch Terminale früherer Teamnamen. Ein Namenspräfix zählt nur,
     wenn kein längeres Team oder Alias eines anderen Teams genauer passt
-    (`herdr` beansprucht keine `fab-herdr-app-…`-Terminale). `hc.live` wird
+    (`herdr` beansprucht keine `heddle-herdr-app-…`-Terminale). `hc.live` wird
     direkt abgefragt; ein HcError ergibt eine leere Menge.
     """
     try:
@@ -209,7 +209,7 @@ def team_live(roster, team_name):
         labels = (row or {}).get("labels")
         label_team = ""
         if isinstance(labels, dict):
-            label_team = str(labels.get("fab.team") or "")
+            label_team = str(labels.get("heddle.team") or "")
         if (
             name in orchestrators
             or label_team in names
@@ -238,8 +238,8 @@ def _session_teams(roster):
 
 def _team_of(name, row, roster, owners):
     labels = (row or {}).get("labels")
-    if isinstance(labels, dict) and labels.get("fab.team"):
-        return str(labels["fab.team"])
+    if isinstance(labels, dict) and labels.get("heddle.team"):
+        return str(labels["heddle.team"])
     if name in owners:
         return owners[name]
     if roster:
@@ -248,7 +248,7 @@ def _team_of(name, row, roster, owners):
             for entry in roster.get("teams") or []
             if isinstance(entry, dict) and entry.get("name")
         ]
-        matches = [team for team in known if name.startswith(f"fab-{team}-")]
+        matches = [team for team in known if name.startswith(f"heddle-{team}-")]
         if matches:
             return max(matches, key=len)
         legacy = teams.legacy_team_name(roster)
@@ -368,11 +368,11 @@ def start_prompt(roster, ticket, entry, reviewer=None):
 
 
 def running(live_terminals):
-    """Laufende Agenten-Terminals: alle fab-* außer Orchestratoren."""
+    """Laufende Agenten-Terminals: alle heddle-* außer Orchestratoren."""
     return {
         name: row
         for name, row in live_terminals.items()
-        if name.startswith("fab-") and not hc.is_orchestrator(name)
+        if name.startswith("heddle-") and not hc.is_orchestrator(name)
     }
 
 
@@ -434,7 +434,7 @@ def remember_session(ticket, agent, name, terminal=None):
 
 
 def ticket_terminals(ticket, live_terminals):
-    """Live-Terminals eines Tickets: per `fab.ticket`-Label oder Namensschema."""
+    """Live-Terminals eines Tickets: per `heddle.ticket`-Label oder Namensschema."""
     tid = str(ticket.get("id") or "").upper()
     if not tid:
         return {}
@@ -442,7 +442,7 @@ def ticket_terminals(ticket, live_terminals):
     for name, row in (live_terminals or {}).items():
         labels = (row or {}).get("labels")
         if isinstance(labels, dict) and (
-            str(labels.get("fab.ticket") or "").upper() == tid
+            str(labels.get("heddle.ticket") or "").upper() == tid
         ):
             found[name] = row
             continue
@@ -526,7 +526,7 @@ def start_agent(roster, ticket, agent_name):
     if not worktree or not os.path.isdir(worktree):
         raise FabError(
             f"{ticket['id']}: Worktree fehlt ({worktree or 'kein Pfad'}); "
-            f"fab dispatch legt ihn an"
+            f"heddle dispatch legt ihn an"
         )
     if not entry["argv"]:
         return {
@@ -544,9 +544,9 @@ def start_agent(roster, ticket, agent_name):
             argv=entry["argv"],
             prompt=start_prompt(roster, ticket, entry, team_entry.get("reviewer")),
             labels={
-                "fab.agent": agent_name,
-                "fab.ticket": ticket["id"],
-                "fab.team": team_name,
+                "heddle.agent": agent_name,
+                "heddle.ticket": ticket["id"],
+                "heddle.team": team_name,
             },
             tab_name=ticket["id"],
         )
@@ -594,7 +594,7 @@ def orchestrator_prompt(roster, team_name):
 def start_orchestrator(roster, team_name=None):
     entry = teams.team(roster, team_name) if team_name else teams.first_team(roster)
     if not isinstance(entry, dict) or not entry.get("name"):
-        raise FabError("Kein Team im Roster; fab team add …")
+        raise FabError("Kein Team im Roster; heddle team add …")
     team_name = str(entry["name"])
     config = teams.orchestrator_config(entry)
     folder = orchestrator_dir(team_name)
@@ -613,10 +613,10 @@ def start_orchestrator(roster, team_name=None):
         argv=config["argv"],
         prompt=(
             f"Du bist der Fabric-Orchestrator für Team {team_name}. "
-            "Lies AGENTS.md und dann fab inbox --team "
-            f"{team_name} und fab list --team {team_name}."
+            "Lies AGENTS.md und dann heddle inbox --team "
+            f"{team_name} und heddle list --team {team_name}."
         ),
-        labels={"fab.role": "orchestrator", "fab.team": team_name},
+        labels={"heddle.role": "orchestrator", "heddle.team": team_name},
         tab_name="Orchestrator",
     )
     return {"terminal": answer.get("address"), "name": name, "warning": warning}
@@ -626,7 +626,7 @@ def orchestrator_targets(roster, team_name):
     """Orchestrator-Terminale: aktueller Name, frühere Namen, ggf. das alte globale.
 
     Die Reihenfolge ist aktueller Teamname, dann frühere Namen, dann für das
-    Legacy-Team das alte globale Terminal `fab-orchestrator`.
+    Legacy-Team das alte globale Terminal `heddle-orchestrator`.
     """
     aliases = _team_names(roster, team_name)
     targets = []

@@ -23,7 +23,7 @@ func init() {
 func cmdCommands(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	if p.switches["--json"] {
 		_, err = env.Stdout.Write(contract.Catalog())
@@ -31,10 +31,10 @@ func cmdCommands(args []string, env Env) error {
 	}
 	entries, err := contract.Entries()
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	for _, entry := range entries {
-		fmt.Fprintf(env.Stdout, "fab %s  –  %s\n", strings.Join(entry.Path, " "), entry.Help)
+		fmt.Fprintf(env.Stdout, "heddle %s  –  %s\n", strings.Join(entry.Path, " "), entry.Help)
 	}
 	return nil
 }
@@ -51,7 +51,7 @@ func leftPad(text string, width int) string {
 // cmdFlow führt die lesenden flow-Aktionen aus.
 func cmdFlow(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	switch args[0] {
 	case "list":
@@ -73,13 +73,13 @@ func cmdFlow(args []string, env Env) error {
 	case "cancel":
 		return flowCancel(args[1:], env)
 	}
-	return errDelegate
+	return errUsage
 }
 
 func flowList(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -134,7 +134,7 @@ func scalarText(value any) (string, error) {
 	case float64:
 		return pyjson.Float(typed), nil
 	}
-	return "", errDelegate
+	return "", errUsage
 }
 
 // textOf entspricht str(row[schlüssel]) für Textfelder.
@@ -158,7 +158,7 @@ func lengthOrEmpty(value any) int {
 func flowRuns(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}, values: []string{"--workflow"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

@@ -2,9 +2,9 @@
 
 Der Kontext des Orchestrators bleibt begrenzt:
 
-- Nach `dispatches` erfolgreichen `fab dispatch`-Aufrufen mit
+- Nach `dispatches` erfolgreichen `heddle dispatch`-Aufrufen mit
   `--from orchestrator` wird er beim nächsten Wecken neu gestartet.
-- Nach `idle_minutes` ohne fab-Aufruf und ohne Ausgabe startet `fab tick` ihn
+- Nach `idle_minutes` ohne heddle-Aufruf und ohne Ausgabe startet `heddle tick` ihn
   neu, sofern kein Ticket auf ihn wartet.
 
 Zähler und Leerlauf werden aus dem Ereignisprotokoll und dem Terminalstatus
@@ -163,7 +163,7 @@ def start_action(roster, team_entry, row, state, now=None):
 
     `answered` heißt: ein `orchestrator`-Ereignis des Teams seit dem Start,
     ein beschäftigter Terminal-Status oder der Status `done` des für diesen
-    Versuch gestarteten Terminals. Ein reiner Lesedurchlauf ohne fab-Ereignis
+    Versuch gestarteten Terminals. Ein reiner Lesedurchlauf ohne heddle-Ereignis
     gilt damit als Antwort; ein `done` eines früheren Terminals zählt nicht.
     `retry`/`fail` folgen erst nach `START_GRACE_MINUTES`; `failed` bleibt
     liegen, bis jemand eingreift.
@@ -258,7 +258,7 @@ def restart_due(roster, team_entry, rows=None):
 
 
 def _activity_ms(roster, team_name, rows=None):
-    """Letzte fab-Aktivität des Orchestrators dieses Teams."""
+    """Letzte heddle-Aktivität des Orchestrators dieses Teams."""
     rows = events.read_all() if rows is None else rows
     ticket_teams = _ticket_teams(roster)
     last = 0
@@ -288,10 +288,10 @@ def _terminal_activity(row):
 
 
 def sleep_gap(team_entry, now=None):
-    """Lag zwischen dem letzten `fab tick` und jetzt eine Schlaflücke?
+    """Lag zwischen dem letzten `heddle tick` und jetzt eine Schlaflücke?
 
     Jeder Abstand von mindestens `SLEEP_GAP_MINUTES` seit `store.last_tick()`
-    gilt als Schlaf – auch wenn der Wächter nicht lief und `fab tick` nur von
+    gilt als Schlaf – auch wenn der Wächter nicht lief und `heddle tick` nur von
     Hand aufgerufen wird. Diesen Fall deckt der Tick-Alarm (`stale`, älter als
     5 Minuten) ab; die Erkennung selbst bleibt davon unberührt.
     """
@@ -331,7 +331,7 @@ def idle_due(roster, team_entry, row, now=None):
         return False, ""
     if now - last < idle * MINUTE:
         return False, ""
-    return True, f"Leerlauf: {idle} Min. ohne Ausgabe oder fab-Aufruf"
+    return True, f"Leerlauf: {idle} Min. ohne Ausgabe oder heddle-Aufruf"
 
 
 def _mentions_orchestrator(comment):
@@ -387,15 +387,15 @@ def waiting_tickets(roster, team_name, rows=None):
     return waiting
 
 
-def restart(roster, team_entry, reason, actor="fab", attempt=1):
+def restart(roster, team_entry, reason, actor="heddle", attempt=1):
     """Beendet den laufenden Orchestrator und startet ihn frisch.
 
     Schreibt ein `orchestrator`-Ereignis mit Grund; der Aufrufer hält den
-    Store-Lock (oder ist `fab tick`, das ihn hält).
+    Store-Lock (oder ist `heddle tick`, das ihn hält).
     """
     team_name = _team_name(team_entry)
     if not team_name:
-        raise FabError("Kein Team im Roster; fab team add …")
+        raise FabError("Kein Team im Roster; heddle team add …")
     try:
         live = hc.live()
     except HcError:

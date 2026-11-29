@@ -26,21 +26,21 @@ func init() {
 func listArgs(args []string) (bool, error) {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
-		return false, errDelegate
+		return false, errUsage
 	}
 	return p.switches["--json"], nil
 }
 
 func cmdFabric(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	if args[0] != "list" {
 		switch args[0] {
 		case "add", "edit", "rm":
 			return fabricWrite(args[0], args[1:], env)
 		}
-		return errDelegate
+		return errUsage
 	}
 	asJSON, err := listArgs(args[1:])
 	if err != nil {
@@ -111,14 +111,14 @@ func joinOrDash(items []string) string {
 
 func cmdTeam(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	if args[0] != "list" {
 		switch args[0] {
 		case "add", "edit", "rm":
 			return teamWrite(args[0], args[1:], env)
 		}
-		return errDelegate
+		return errUsage
 	}
 	asJSON, err := listArgs(args[1:])
 	if err != nil {
@@ -182,14 +182,14 @@ func cmdTeam(args []string, env Env) error {
 
 func cmdBlueprint(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	if args[0] != "list" {
 		switch args[0] {
 		case "add", "edit", "rm":
 			return blueprintWrite(args[0], args[1:], env)
 		}
-		return errDelegate
+		return errUsage
 	}
 	asJSON, err := listArgs(args[1:])
 	if err != nil {
@@ -235,7 +235,7 @@ func cmdBlueprint(args []string, env Env) error {
 
 func cmdPrompt(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	switch args[0] {
 	case "list":
@@ -245,19 +245,19 @@ func cmdPrompt(args []string, env Env) error {
 	case "set":
 		return promptSet(args[1:], env)
 	}
-	return errDelegate
+	return errUsage
 }
 
 // cmdAgent entspricht cli.cmd_agent; `list` kennt die Python-CLI nicht.
 func cmdAgent(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	switch args[0] {
 	case "add", "edit", "rm":
 		return agentWrite(args[0], args[1:], env)
 	}
-	return errDelegate
+	return errUsage
 }
 
 func promptList(args []string, env Env) error {
@@ -290,7 +290,7 @@ func promptList(args []string, env Env) error {
 	for _, row := range rows {
 		switch name := row.Obj.GetOr("name"); name.Kind {
 		case roster.NullKind, roster.ObjectKind, roster.ArrayKind:
-			return errDelegate
+			return errUsage
 		}
 	}
 	for _, row := range rows {
@@ -312,7 +312,7 @@ func promptList(args []string, env Env) error {
 func promptShow(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--team"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -337,7 +337,7 @@ func promptShow(args []string, env Env) error {
 
 func cmdTemplate(args []string, env Env) error {
 	if len(args) == 0 {
-		return errDelegate
+		return errUsage
 	}
 	switch args[0] {
 	case "list":
@@ -347,7 +347,7 @@ func cmdTemplate(args []string, env Env) error {
 	case "set":
 		return templateSet(args[1:], env)
 	}
-	return errDelegate
+	return errUsage
 }
 
 func templateList(args []string, env Env) error {
@@ -361,7 +361,7 @@ func templateList(args []string, env Env) error {
 	}
 	defer db.Close()
 	if roster.LegacyImportPending(db) {
-		return errDelegate
+		return errUsage
 	}
 	rows, err := roster.TemplateEntries(db)
 	if err != nil {
@@ -382,7 +382,7 @@ func templateList(args []string, env Env) error {
 func templateShow(args []string, env Env) error {
 	p, err := parse(args, spec{})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -390,7 +390,7 @@ func templateShow(args []string, env Env) error {
 	}
 	defer db.Close()
 	if roster.LegacyImportPending(db) {
-		return errDelegate
+		return errUsage
 	}
 	text, err := roster.TemplateShow(db, p.rest[0])
 	if err != nil {

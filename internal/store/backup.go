@@ -1,6 +1,6 @@
 // Tägliche Sicherung wie store._maybe_daily_backup: Vor jedem Schreibvorgang
 // unter der Sperre legt die Python-CLI einmal je Tag eine Kopie der Datenbank
-// in `<FAB_HOME>/backups` ab und merkt sich den Tag in `meta`. Der Vermerk
+// in `<HEDDLE_HOME>/backups` ab und merkt sich den Tag in `meta`. Der Vermerk
 // gehört zum Zustand der Datenbank, deshalb schreibt heddle ihn genauso.
 package store
 
@@ -24,7 +24,7 @@ const backupKeep = 14
 
 var backupNameRE = regexp.MustCompile(`^fabric-(\d{8}-\d{6}-\d{6})(?:-(\d+))?\.db$`)
 
-// BackupsDir ist `<FAB_HOME>/backups` wie store.backups_dir.
+// BackupsDir ist `<HEDDLE_HOME>/backups` wie store.backups_dir.
 func BackupsDir(home string) string { return filepath.Join(home, "backups") }
 
 // maybeDailyBackup entspricht store._maybe_daily_backup. Fehler bleiben

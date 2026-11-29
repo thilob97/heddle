@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Error ist ein erwarteter Fehler; die CLI meldet ihn wie `fab`.
+// Error ist ein erwarteter Fehler; die CLI meldet ihn wie `heddle`.
 type Error struct{ Msg string }
 
 func (e *Error) Error() string { return e.Msg }

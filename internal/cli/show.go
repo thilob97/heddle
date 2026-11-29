@@ -16,7 +16,7 @@ func init() { register("show", cmdShow) }
 func cmdShow(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

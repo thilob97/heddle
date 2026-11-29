@@ -1,7 +1,7 @@
 """Roster und Einstellungen pflegen (Abschnitt 3b des Vertrags).
 
 Jede Änderung läuft unter dem Lock aus `store`, schreibt das Roster-JSON in
-die Tabelle `config`, lässt Felder stehen, die `fab` nicht kennt, hängt ein
+die Tabelle `config`, lässt Felder stehen, die `heddle` nicht kennt, hängt ein
 `config`-Ereignis an und erzeugt das Lesemodell `index` neu. Quelle sind
 Blaupausen und Teams; die Legacy-Felder (`agents`, `reviewer`, `orchestrator`,
 `max_sessions`) werden gespiegelt. Prompttexte liegen in `prompts`, Vorlagen
@@ -49,8 +49,8 @@ TEMPLATE = """# {name}
 
 Rolle: {role}.
 
-Lies dein Ticket mit `fab show <ID>`. Antworte im Ticket mit
-`fab comment <ID> --from {name} "…"` und tagge, wen du brauchst. Neue Arbeit
+Lies dein Ticket mit `heddle show <ID>`. Antworte im Ticket mit
+`heddle comment <ID> --from {name} "…"` und tagge, wen du brauchst. Neue Arbeit
 ist ein neues Ticket mit `--blocked-by`, keine Nachricht.
 """
 
@@ -59,7 +59,7 @@ ist ein neues Ticket mit `--blocked-by`, keine Nachricht.
 
 def _load():
     data = agents.roster_data(required=True)
-    return "fabric.db/config.roster", data
+    return "heddle.db/config.roster", data
 
 
 def _migrate(data):
@@ -213,13 +213,13 @@ def _open_tickets(name):
 
 def _agent_of(terminal, row, name):
     labels = (row or {}).get("labels")
-    if isinstance(labels, dict) and labels.get("fab.agent"):
-        return str(labels["fab.agent"])
+    if isinstance(labels, dict) and labels.get("heddle.agent"):
+        return str(labels["heddle.agent"])
     return None
 
 
 def _running_sessions(name, live):
-    prefix = f"fab-{name.lower()}-"
+    prefix = f"heddle-{name.lower()}-"
     return sorted(
         terminal
         for terminal, row in live.items()
@@ -242,7 +242,7 @@ def _busy_reasons(name, live):
 
 
 def _sessions(name, live):
-    prefix = f"fab-{name.lower()}-"
+    prefix = f"heddle-{name.lower()}-"
     rows = []
     for terminal, row in live.items():
         if not (terminal.startswith(prefix) or _agent_of(terminal, row, name) == name):
@@ -326,7 +326,7 @@ def _add_blueprint(path, data, name, role, color, argv_json, prompt_text):
     if name in known:
         raise FabError(
             f"„{name}“ gibt es schon; nimm einen anderen Namen oder "
-            f"fab blueprint edit {name}"
+            f"heddle blueprint edit {name}"
         )
     value = _check_color(color) if color is not None else _next_color(entries)
     rel = f"prompts/{name}.md"
@@ -679,7 +679,7 @@ def _live_blockers(live, name):
     if orchestrators:
         blockers.append(
             f"Orchestrator {', '.join(orchestrators)} läuft (stoppe ihn zuerst "
-            f"mit fab orchestrator stop {name})"
+            f"mit heddle orchestrator stop {name})"
         )
     if sessions:
         blockers.append(
@@ -885,7 +885,7 @@ def remove_team(name, actor):
 # ---------------------------------------------------------------- Fabrics
 
 def fabric_rows():
-    """Fabric-Zeilen für `fab fabric list`, inklusive offener Tickets."""
+    """Fabric-Zeilen für `heddle fabric list`, inklusive offener Tickets."""
     roster = agents.load()
     counts = {}
     for ticket in store.all_tickets():
@@ -1085,7 +1085,7 @@ def set_setting(key, value, actor, team=None):
             )
         entry = teams.team(data, team) if team else teams.first_team(data)
         if not isinstance(entry, dict) or not entry.get("name"):
-            raise FabError("Kein Team im Roster; fab team add …")
+            raise FabError("Kein Team im Roster; heddle team add …")
         orchestrator = _team_orchestrator(entry)
         old = orchestrator.get(field)
         orchestrator[field] = number

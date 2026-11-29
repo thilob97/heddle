@@ -16,7 +16,7 @@
     {
       "id": "karte",
       "type": "action",
-      "action": "fab",
+      "action": "heddle",
       "command": "map ."
     },
     {

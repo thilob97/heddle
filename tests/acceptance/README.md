@@ -17,11 +17,9 @@ tests/acceptance/
 ```
 
 Aufruf: `make acceptance` oder `./scripts/acceptance.sh [Testdatei …]`.
-Das Skript baut `bin/heddle`, setzt `HEDDLE_BIN` und lässt
-`HEDDLE_FALLBACK=/nonexistent` stehen, damit ein fehlender Befehl auffällt.
-Ein bereits gesetztes `HEDDLE_FALLBACK` gilt (vorübergehende Ausnahme).
-Jede Testdatei läuft in eigenem `HOME`, `FAB_HOME` und `TMPDIR`; `FAB_TEST_GUARD=1`
-ist scharf. Importe (`fabric.fablib`, `fabric.tests.support`) funktionieren über
+Das Skript baut `bin/heddle` und setzt `HEDDLE_BIN`; eine Weitergabe an eine
+Python-CLI gibt es nicht. Jede Testdatei läuft in eigenem `HOME`,
+`HEDDLE_HOME` und `TMPDIR`; `HEDDLE_TEST_GUARD=1` ist scharf. Importe (`fabric.fablib`, `fabric.tests.support`) funktionieren über
 `PYTHONPATH=tests/acceptance`, das `run_parallel.py` setzt.
 
 ## Einordnung

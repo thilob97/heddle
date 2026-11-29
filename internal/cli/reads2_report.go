@@ -22,18 +22,18 @@ func cmdReport(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"},
 		values: []string{"--days", "--team", "--fabric"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	team, hasTeam := p.values["--team"]
 	fabric, hasFabric := p.values["--fabric"]
 	if hasTeam && hasFabric {
-		return errDelegate // argparse: nicht beides
+		return errUsage // argparse: nicht beides
 	}
 	days := 14
 	if raw, ok := p.values["--days"]; ok {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil {
-			return errDelegate // argparse meldet den ungültigen Wert
+			return errUsage // argparse meldet den ungültigen Wert
 		}
 		days = parsed
 	}
@@ -52,13 +52,13 @@ func cmdReport(args []string, env Env) error {
 	var teamPtr, fabricPtr *string
 	if hasTeam {
 		teamPtr = &team
-		if err := rosterTeam(data, teamPtr, "Kein Team im Roster; fab team add …"); err != nil {
+		if err := rosterTeam(data, teamPtr, "Kein Team im Roster; heddle team add …"); err != nil {
 			return err
 		}
 	} else if hasFabric {
 		fabricPtr = &fabric
 		if data == nil {
-			return UserError{"Kein Fabric im Roster; fab fabric add …"}
+			return UserError{"Kein Fabric im Roster; heddle fabric add …"}
 		}
 		if err := checkFabric(db, fabric); err != nil {
 			return err
@@ -139,7 +139,7 @@ func reviewerName(data *roster.Data) (string, error) {
 	}
 	expansion, err := data.Expansion()
 	if err != nil {
-		return "", errDelegate
+		return "", errUsage
 	}
 	if expansion.Reviewer == "" {
 		return "ada", nil

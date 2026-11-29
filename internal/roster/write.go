@@ -25,7 +25,7 @@ const (
 var Colors = []string{"c1", "c2", "c3", "c4", "c5", "c6"}
 
 // Reserved sind die Namen, die kein Agent tragen darf.
-var Reserved = []string{"orchestrator", "mensch", "fab", "preamble"}
+var Reserved = []string{"orchestrator", "mensch", "heddle", "preamble"}
 
 // KnownPlaceholders sind die Platzhalter, die agents.start_prompt füllt.
 var KnownPlaceholders = []string{
@@ -203,7 +203,8 @@ func (d *Data) Lookup(key, label string, name Value) (*Object, error) {
 		}
 		text, err := candidate.PyStr()
 		if err != nil {
-			return nil, store.ErrDelegate
+			known = append(known, string(Dump(candidate)))
+			continue
 		}
 		known = append(known, text)
 	}
@@ -212,7 +213,7 @@ func (d *Data) Lookup(key, label string, name Value) (*Object, error) {
 	}
 	shown, err := name.PyStr()
 	if err != nil {
-		return nil, store.ErrDelegate
+		shown = string(Dump(name))
 	}
 	return nil, failf("%s: %s (vorhanden: %s)", label, shown, strings.Join(known, ", "))
 }
@@ -367,7 +368,7 @@ func ParseArgv(raw, what string) ([]string, error) {
 		if message := pyjson.SyntaxErrorMessage([]byte(raw), err); message != "" {
 			return nil, failf("%s ist kein gültiges JSON: %s", what, message)
 		}
-		return nil, store.ErrDelegate
+		return nil, failf("%s ist kein gültiges JSON", what)
 	}
 	if !value.IsList() || len(value.Items) == 0 {
 		return nil, failf("%s muss eine nicht-leere JSON-Liste sein, z. B. [\"omp\", \"--model=…\"]", what)
@@ -377,7 +378,7 @@ func ParseArgv(raw, what string) ([]string, error) {
 		if item.Kind != StringKind {
 			text, ok := valueRepr(item)
 			if !ok {
-				return nil, store.ErrDelegate
+				text = string(Dump(item))
 			}
 			return nil, failf("%s enthält keinen String: %s", what, text)
 		}
@@ -397,7 +398,7 @@ func ParseMembers(raw, what string) ([]Value, error) {
 		if message := pyjson.SyntaxErrorMessage([]byte(raw), err); message != "" {
 			return nil, failf("%s ist kein gültiges JSON: %s", what, message)
 		}
-		return nil, store.ErrDelegate
+		return nil, failf("%s ist kein gültiges JSON", what)
 	}
 	if !value.IsList() {
 		return nil, failf("%s muss eine JSON-Liste sein, z. B. [{\"blueprint\": \"zap\"}]", what)
@@ -408,7 +409,7 @@ func ParseMembers(raw, what string) ([]Value, error) {
 		if !item.IsObject() {
 			text, ok := valueRepr(item)
 			if !ok {
-				return nil, store.ErrDelegate
+				text = string(Dump(item))
 			}
 			return nil, failf("%s enthält kein Objekt: %s", what, text)
 		}
@@ -499,8 +500,7 @@ func ValidateTeam(d *Data, name string, repos []string, members []Value, reviewe
 	names := []string{}
 	for _, entry := range members {
 		if !entry.IsObject() || !entry.Obj.GetOr("blueprint").Truthy() {
-			// Python gibt `repr(entry)` aus; das bleibt der Python-CLI.
-			return store.ErrDelegate
+			return failf("Mitglied ohne Blaupause: %s", string(Dump(entry)))
 		}
 		found, err := d.BlueprintObject(entry.Obj.GetOr("blueprint"))
 		if err != nil {
@@ -721,7 +721,7 @@ func TeamLive(db *store.DB, d *Data, teamName string) (map[string]Value, error) 
 		labelTeam := ""
 		if row.IsObject() {
 			if labels := row.Obj.GetOr("labels"); labels.IsObject() {
-				labelTeam, _ = orEmpty(labels.Obj.GetOr("fab.team"))
+				labelTeam, _ = orEmpty(labels.Obj.GetOr("heddle.team"))
 			}
 		}
 		if orchestrators[name] ||
@@ -801,13 +801,13 @@ func (d *Data) prefixOwners() [][2]string {
 }
 
 // prefixOwner entspricht agents._prefix_owner: Team mit dem längsten
-// passenden `fab-<alias>-`-Präfix, sonst "".
+// passenden `heddle-<alias>-`-Präfix, sonst "".
 func prefixOwner(terminal string, pairs [][2]string) string {
 	bestAlias := -1
 	bestOwner := ""
 	for _, pair := range pairs {
 		alias, owner := pair[0], pair[1]
-		if len(alias) > bestAlias && strings.HasPrefix(terminal, "fab-"+alias+"-") {
+		if len(alias) > bestAlias && strings.HasPrefix(terminal, "heddle-"+alias+"-") {
 			bestAlias = len(alias)
 			bestOwner = owner
 		}

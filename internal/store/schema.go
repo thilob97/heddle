@@ -228,3 +228,29 @@ var freshTemplates = []defaultTemplate{
 			"Nur diese Kleinigkeit, kein Umbau.\n",
 	},
 }
+
+// SchemaDump liefert das SQLite-Schema einer Ablage in der Form von
+// `sqlite3 .schema`: Tabellen und Indizes in Anlage-Reihenfolge, je Anweisung
+// ein Semikolon und ein Zeilenumbruch.
+func SchemaDump(path string) ([]byte, error) {
+	conn, err := openPath(path)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	rows, err := conn.Query("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []byte
+	for rows.Next() {
+		var statement string
+		if err := rows.Scan(&statement); err != nil {
+			return nil, err
+		}
+		out = append(out, statement...)
+		out = append(out, ';', '\n')
+	}
+	return out, rows.Err()
+}

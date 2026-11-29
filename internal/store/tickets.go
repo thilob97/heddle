@@ -13,7 +13,7 @@ import (
 )
 
 // UserError ist ein erwarteter Bedienfehler; die CLI meldet den Text wie
-// `fab` als „Fehler: …“ und endet mit Exit-Code 1.
+// `heddle` als „Fehler: …“ und endet mit Exit-Code 1.
 type UserError struct{ Msg string }
 
 func (e UserError) Error() string { return e.Msg }

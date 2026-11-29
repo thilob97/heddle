@@ -6,7 +6,7 @@ import subprocess
 
 from .errors import HcError
 
-ORCHESTRATOR = "fab-orchestrator"
+ORCHESTRATOR = "heddle-orchestrator"
 ORCHESTRATOR_SUFFIX = "-orchestrator"
 NAME_LIMIT = 32
 _NAME_OK = re.compile(r"[^a-z0-9-]")
@@ -21,7 +21,7 @@ def _digest(raw):
 
 
 def terminal_name(agent, tid, team=None):
-    """`fab-<team>-<agent>-<id>` oder alt `fab-<agent>-<id>`, höchstens 32 Zeichen.
+    """`heddle-<team>-<agent>-<id>` oder alt `heddle-<agent>-<id>`, höchstens 32 Zeichen.
 
     Zu lange Namen behalten die Ticket-ID vollständig und bekommen einen
     Kurz-Hash der vollen Identität, damit zwei Tickets nie kollidieren.
@@ -29,20 +29,20 @@ def terminal_name(agent, tid, team=None):
     tid = _clean(tid)
     agent = _clean(agent)
     team = _clean(team) if team else ""
-    raw = f"fab-{team}-{agent}-{tid}" if team else f"fab-{agent}-{tid}"
+    raw = f"heddle-{team}-{agent}-{tid}" if team else f"heddle-{agent}-{tid}"
     if len(raw) <= NAME_LIMIT:
         return raw
     tail = f"-{_digest(raw)}-{tid}"
-    room = max(1, NAME_LIMIT - len("fab-") - len(tail))
+    room = max(1, NAME_LIMIT - len("heddle-") - len(tail))
     core = (f"{team}-{agent}" if team else agent)[:room].rstrip("-")
-    return f"fab-{core}{tail}"
+    return f"heddle-{core}{tail}"
 
 
 _TICKET_TAIL = re.compile(r"-t-(\d+)$")
 
 
 def ticket_of(name):
-    """Ticket-ID aus einem Fab-Terminalnamen (`fab-…-t-<n>`), sonst None.
+    """Ticket-ID aus einem Fab-Terminalnamen (`heddle-…-t-<n>`), sonst None.
 
     Der Name bleibt der einzige Rückfall, wenn eine Session nie im Ticket
     vermerkt wurde: `hc ls --json` liefert keine Labels. Auch lange Namen
@@ -53,19 +53,19 @@ def ticket_of(name):
 
 
 def orchestrator_name(team):
-    """`fab-<team>-orchestrator`; das alte globale Terminal bleibt `fab-orchestrator`."""
+    """`heddle-<team>-orchestrator`; das alte globale Terminal bleibt `heddle-orchestrator`."""
     team = _clean(team)
-    raw = f"fab-{team}{ORCHESTRATOR_SUFFIX}"
+    raw = f"heddle-{team}{ORCHESTRATOR_SUFFIX}"
     if len(raw) <= NAME_LIMIT:
         return raw
     tail = f"{ORCHESTRATOR_SUFFIX}"
-    room = max(1, NAME_LIMIT - len("fab-") - len(tail) - 1 - 6)
+    room = max(1, NAME_LIMIT - len("heddle-") - len(tail) - 1 - 6)
     core = f"{team[:room]}-{_digest(raw)}"
-    return f"fab-{core}{tail}"
+    return f"heddle-{core}{tail}"
 
 
 def is_orchestrator(name):
-    """Orchestrator-Terminal, neu (`fab-<team>-orchestrator`) oder alt."""
+    """Orchestrator-Terminal, neu (`heddle-<team>-orchestrator`) oder alt."""
     value = str(name or "")
     return value == ORCHESTRATOR or value.endswith(ORCHESTRATOR_SUFFIX)
 

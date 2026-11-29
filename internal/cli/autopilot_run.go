@@ -1,5 +1,5 @@
-// `autopilot run --until …`: die interne Schleife des Autopiloten. Sie startet
-// externe Befehle wie die Python-CLI über `fab` aus dem PATH.
+// `autopilot run --until …`: die interne Schleife des Autopiloten. Sie ruft
+// das laufende heddle über `internal/selfpath` auf.
 package cli
 
 import (
@@ -13,7 +13,7 @@ import (
 func autopilotRun(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--until"}})
 	if err != nil || len(p.rest) > 0 {
-		return errDelegate
+		return errUsage
 	}
 	until := "done"
 	if value, ok := p.values["--until"]; ok {

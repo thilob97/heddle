@@ -1,7 +1,7 @@
 """Projekt-Steckbrief und Team-Brief als Prompt-Kontext (T-59).
 
 `build_paths` bekommt (Titel, Text)-Abschnitte und kürzt sie sichtbar auf
-die Zeichen-Obergrenze aus `fab settings set context_limit`. T-60 ergänzt
+die Zeichen-Obergrenze aus `heddle settings set context_limit`. T-60 ergänzt
 die Entscheidungen der Repos; T-61 nutzt dieselbe Ausgabe für die Vorschau.
 """
 import os
@@ -17,7 +17,7 @@ MAP_TITLE = "Projektkarte"
 BRIEF_TITLE = "Team-Brief"
 HINT = "[…] gekürzt, vollständig in {source}"
 SHORT_HINT = "[…] gekürzt"
-# Kürzester vollständiger Hinweis; `fab settings` weist kleinere Grenzen ab.
+# Kürzester vollständiger Hinweis; `heddle settings` weist kleinere Grenzen ab.
 MIN_LIMIT = len(SHORT_HINT)
 # Den Entscheidungen bleibt mindestens ein Viertel der Grenze.
 DECISION_RESERVE = 4
@@ -48,7 +48,7 @@ def clip(text, maximum, source="", report=False):
     """Auf höchstens `maximum` Zeichen kürzen; der Hinweis nennt den Pfad.
 
     `maximum == 0` schaltet den Kontext ab. Liegt `maximum` unter der Länge
-    des kürzesten Hinweises, bleibt der Hinweis trotzdem vollständig; `fab
+    des kürzesten Hinweises, bleibt der Hinweis trotzdem vollständig; `heddle
     settings` weist solche Werte ab. Mit `report=True` kommt
     `{"text", "clipped"}` zurück; `clipped` stammt aus dem Kürzen selbst und
     nicht aus einer Textsuche.

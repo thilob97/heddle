@@ -418,7 +418,7 @@ def remove_worktree(repo_top, folder):
     git(["worktree", "prune"], repo_top)
 
 
-_MERGE_WORKTREE = re.compile(r"^fab-merge-.+-(\d+)-(\d+)$")
+_MERGE_WORKTREE = re.compile(r"^heddle-merge-.+-(\d+)-(\d+)$")
 MERGE_WORKTREE_MAX_AGE = 12 * 3600
 
 
@@ -433,7 +433,7 @@ def _pid_alive(pid):
 
 
 def prune_merge_worktrees(repo_top, now=None):
-    """Liegengebliebene Merge-Stand-Worktrees (`fab-merge-…`) entfernen.
+    """Liegengebliebene Merge-Stand-Worktrees (`heddle-merge-…`) entfernen.
 
     `_verify_merge_state` räumt im `finally` auf; wird der Prozess aber per
     Signal beendet (Zeitlimit des Aufrufers, gekillter Agent), bleibt der

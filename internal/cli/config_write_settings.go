@@ -12,14 +12,14 @@ func init() { register("settings", cmdSettings) }
 // cmdSettings entspricht cli.cmd_settings.
 func cmdSettings(args []string, env Env) error {
 	if len(args) == 0 || args[0] != "set" {
-		return errDelegate
+		return errUsage
 	}
 	p, err := parse(args[1:], spec{values: []string{"--team", "--from"}})
 	if err != nil {
-		return errDelegate
+		return errUsage
 	}
 	if len(p.rest) != 2 || !present(p, "--from") {
-		return errDelegate
+		return errUsage
 	}
 	actor, err := writeActor(p)
 	if err != nil {

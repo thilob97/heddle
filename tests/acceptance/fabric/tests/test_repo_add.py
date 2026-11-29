@@ -1,4 +1,4 @@
-"""`fab repo add`: Ordner anlegen oder aufnehmen und einem Team zuordnen."""
+"""`heddle repo add`: Ordner anlegen oder aufnehmen und einem Team zuordnen."""
 import json
 import os
 import unittest

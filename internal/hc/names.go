@@ -10,7 +10,7 @@ import (
 
 const (
 	// Orchestrator ist das alte globale Orchestrator-Terminal.
-	Orchestrator = "fab-orchestrator"
+	Orchestrator = "heddle-orchestrator"
 	// OrchestratorSuffix endet jedes Team-Orchestrator-Terminal.
 	OrchestratorSuffix = "-orchestrator"
 	// NameLimit ist die Höchstlänge eines Terminalnamens.
@@ -38,15 +38,15 @@ func TerminalName(agent, tid string, team *string) string {
 	if team != nil {
 		teamName = Clean(*team)
 	}
-	raw := "fab-" + agent + "-" + tid
+	raw := "heddle-" + agent + "-" + tid
 	if teamName != "" {
-		raw = "fab-" + teamName + "-" + agent + "-" + tid
+		raw = "heddle-" + teamName + "-" + agent + "-" + tid
 	}
 	if len(raw) <= NameLimit {
 		return raw
 	}
 	tail := "-" + digest(raw) + "-" + tid
-	room := NameLimit - len("fab-") - len(tail)
+	room := NameLimit - len("heddle-") - len(tail)
 	if room < 1 {
 		room = 1
 	}
@@ -58,7 +58,7 @@ func TerminalName(agent, tid string, team *string) string {
 		core = core[:room]
 	}
 	core = strings.TrimRight(core, "-")
-	return "fab-" + core + tail
+	return "heddle-" + core + tail
 }
 
 var ticketTail = regexp.MustCompile(`-t-(\d+)$`)
@@ -75,18 +75,18 @@ func TicketOf(name string) (string, bool) {
 // OrchestratorName entspricht hc.orchestrator_name.
 func OrchestratorName(team string) string {
 	team = Clean(team)
-	raw := "fab-" + team + OrchestratorSuffix
+	raw := "heddle-" + team + OrchestratorSuffix
 	if len(raw) <= NameLimit {
 		return raw
 	}
-	room := NameLimit - len("fab-") - len(OrchestratorSuffix) - 1 - 6
+	room := NameLimit - len("heddle-") - len(OrchestratorSuffix) - 1 - 6
 	if room < 1 {
 		room = 1
 	}
 	if len(team) < room {
 		room = len(team)
 	}
-	return "fab-" + team[:room] + "-" + digest(raw) + OrchestratorSuffix
+	return "heddle-" + team[:room] + "-" + digest(raw) + OrchestratorSuffix
 }
 
 // IsOrchestrator entspricht hc.is_orchestrator.

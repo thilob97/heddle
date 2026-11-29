@@ -1,5 +1,5 @@
 // Vorschau-Instanzen je Worktree (fablib/preview.py): eigener Home-Ordner,
-// eigener Core und eigene Screenshots unter /tmp/fab-preview/<ID>.
+// eigener Core und eigene Screenshots unter /tmp/heddle-preview/<ID>.
 //
 // Portiert sind der Zustand, das Beenden und die Mod-Prüfung, weil `accept`,
 // `close` und `drop` sie brauchen. `preview start|shot` samt Demo-Daten bleibt
@@ -33,16 +33,16 @@ const (
 	CheckTimeout = 600
 	RootMax      = 8
 	SessionMax   = 10
-	MarkerEnv    = "FAB_PREVIEW_ID"
+	MarkerEnv    = "HEDDLE_PREVIEW_ID"
 )
 
 var copyItems = []string{"settings.json", "keys.json", "layouts", "mods", "fabric"}
 
 // Root entspricht preview.root.
 func Root(ticketID string) string {
-	base := os.Getenv("FAB_PREVIEW_ROOT")
+	base := os.Getenv("HEDDLE_PREVIEW_ROOT")
 	if base == "" {
-		base = filepath.Join(string(filepath.Separator), "tmp", "fab-preview")
+		base = filepath.Join(string(filepath.Separator), "tmp", "heddle-preview")
 	}
 	return filepath.Join(base, shortID(ticketID, RootMax, ""))
 }
@@ -72,8 +72,8 @@ func shortID(ticketID string, limit int, prefix string) string {
 // Home entspricht preview.home.
 func Home(ticketID string) string { return filepath.Join(Root(ticketID), "home") }
 
-// FabHome entspricht preview.fab_home.
-func FabHome(ticketID string) string {
+// HeddleHome entspricht preview.heddle_home.
+func HeddleHome(ticketID string) string {
 	return filepath.Join(Home(ticketID), "data", "fabric")
 }
 
@@ -105,19 +105,19 @@ func LoadState(ticketID string) State {
 
 // SessionName entspricht preview._session_name.
 func SessionName(ticketID string) string {
-	readable := "fabp-" + regexp.MustCompile(`[^a-z0-9]`).ReplaceAllString(strings.ToLower(ticketID), "-")
+	readable := "heddlep-" + regexp.MustCompile(`[^a-z0-9]`).ReplaceAllString(strings.ToLower(ticketID), "-")
 	if len(readable) <= SessionMax {
 		return readable
 	}
 	sum := sha1.Sum([]byte(ticketID))
-	return "fabp" + hex.EncodeToString(sum[:])[:SessionMax-4]
+	return "heddlep" + hex.EncodeToString(sum[:])[:SessionMax-4]
 }
 
 // environment entspricht preview.environment.
 func environment(state State) []string {
 	removed := map[string]bool{
 		"HC_TERMINAL_SOCKET": true, "HC_SCOPE": true,
-		"HC_TERMINAL_ID": true, "FAB_ROSTER": true,
+		"HC_TERMINAL_ID": true, "HEDDLE_ROSTER": true,
 	}
 	env := []string{}
 	for _, entry := range os.Environ() {
@@ -136,8 +136,8 @@ func environment(state State) []string {
 	}
 	set("HOME", state["userhome"])
 	set("HERDR_APP_HOME", state["home"])
-	set("FAB_HOME", state["fab_home"])
-	env = append(env, "FAB_TICK_AUTOSTART=0")
+	set("HEDDLE_HOME", state["heddle_home"])
+	env = append(env, "HEDDLE_TICK_AUTOSTART=0")
 	set("HC_SESSION", state["session"])
 	if marker, ok := state["marker"].(string); ok && marker != "" {
 		env = append(env, MarkerEnv+"="+marker)
@@ -341,13 +341,13 @@ func Stop(ticketID string) (State, error) {
 			return nil, fmt.Errorf("%s: keine Vorschau", ticketID)
 		}
 		state = State{
-			"ticket":   ticketID,
-			"pid":      nil,
-			"session":  SessionName(ticketID),
-			"home":     Home(ticketID),
-			"userhome": filepath.Join(base, "userhome"),
-			"fab_home": FabHome(ticketID),
-			"log":      filepath.Join(base, "app.log"),
+			"ticket":      ticketID,
+			"pid":         nil,
+			"session":     SessionName(ticketID),
+			"home":        Home(ticketID),
+			"userhome":    filepath.Join(base, "userhome"),
+			"heddle_home": HeddleHome(ticketID),
+			"log":         filepath.Join(base, "app.log"),
 		}
 	}
 	if notice := terminate(state); notice != "" {

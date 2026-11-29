@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Die Fälle aus fabric/tests/test_sessions.py (ClipTests).
+// Die Fälle aus der früheren Python-Testsuite (ClipTests).
 func TestClipWiePython(t *testing.T) {
 	lines := make([]string, 40)
 	for index := range lines {

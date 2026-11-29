@@ -1,4 +1,4 @@
-"""Stillstands-Wächter `fab tick`: Regeln 1–6, Idempotenz, launchd."""
+"""Stillstands-Wächter `heddle tick`: Regeln 1–6, Idempotenz, launchd."""
 import json
 import os
 import plistlib
@@ -21,7 +21,7 @@ class TickCase(FabricCase):
         return self.now() - int(minutes * MINUTE)
 
     def standard_home(self):
-        return os.path.join(self.fake_home, ".config", "herdr-app", "data", "fabric")
+        return os.path.join(self.fake_home, ".local", "share", "heddle")
 
     def new_ticket(self, status="todo", assignee="zap", worktree=True, **fields):
         result = self.ok(
@@ -32,7 +32,7 @@ class TickCase(FabricCase):
             "status": status,
             "assignee": assignee,
             "base": "main",
-            "branch": f"fab/{tid}-test",
+            "branch": f"heddle/{tid}-test",
         }
         if worktree:
             folder = os.path.join(self.tmp, f"wt-{tid}")
@@ -61,7 +61,7 @@ class TickCase(FabricCase):
         ]
 
     def live_session(self, tid, agent="zap", address="t5"):
-        name = f"fab-herdr-app-{agent}-{tid.lower()}"
+        name = f"heddle-herdr-app-{agent}-{tid.lower()}"
         self.patch_ticket(
             tid,
             sessions=[{"agent": agent, "terminal": address, "name": name,
@@ -72,7 +72,7 @@ class TickCase(FabricCase):
 
     def ended_session(self, tid, agent="zap", at=None, code=0):
         """Ticket mit einer beendeten, bereits gemeldeten Session."""
-        name = f"fab-herdr-app-{agent}-{tid.lower()}"
+        name = f"heddle-herdr-app-{agent}-{tid.lower()}"
         self.patch_ticket(
             tid,
             sessions=[{
@@ -104,7 +104,7 @@ class TickCase(FabricCase):
         self.assertIn("@zap", result.stdout)
         self.assertIn("letzter Verlauf", result.stdout)
         self.assertEqual(len(self.runs()), 1)
-        self.assertIn("fab-herdr-app-zap-", self.runs()[0])
+        self.assertIn("heddle-herdr-app-zap-", self.runs()[0])
         stall = self.ticket(tid)["stall"]
         self.assertEqual(stall["rule"], "doing")
         self.assertEqual(stall["agent"], "zap")
@@ -284,7 +284,7 @@ class TickCase(FabricCase):
         """
         tid = self.new_ticket(status="doing", assignee="zap")
         self.ended_session(tid, at=self.ago(30))
-        current = f"fab-herdr-app-zap-{tid.lower()}-2"
+        current = f"heddle-herdr-app-zap-{tid.lower()}-2"
         ticket = self.ticket(tid)
         ticket["sessions"].append(
             {
@@ -307,7 +307,7 @@ class TickCase(FabricCase):
         self.assertIn("Regel 1 (doing)", result.stdout)
         self.assertIn("@zap", result.stdout)
         self.assertEqual(len(self.runs()), 1)
-        self.assertIn("fab-herdr-app-zap-", self.runs()[0])
+        self.assertIn("heddle-herdr-app-zap-", self.runs()[0])
         self.assertEqual(self.ticket(tid)["stall"]["attempts"], 1)
 
     def test_regel1_weckt_nach_sofortmeldung_wieder(self):
@@ -343,7 +343,7 @@ class TickCase(FabricCase):
         result = self.ok("tick")
         self.assertIn("Regel 2 (mention)", result.stdout)
         self.assertEqual(len(self.runs()), 1)
-        self.assertIn("fab-herdr-app-zap-", self.runs()[0])
+        self.assertIn("heddle-herdr-app-zap-", self.runs()[0])
         stall = self.ticket(tid)["stall"]
         self.assertEqual(stall["rule"], "mention")
         self.assertEqual(stall["agent"], "zap")
@@ -366,7 +366,7 @@ class TickCase(FabricCase):
         result = self.ok("tick")
         self.assertIn("Regel 3 (review)", result.stdout)
         self.assertEqual(len(self.runs()), 1)
-        self.assertIn("fab-herdr-app-ada-", self.runs()[0])
+        self.assertIn("heddle-herdr-app-ada-", self.runs()[0])
         self.assertEqual(self.ticket(tid)["stall"]["agent"], "ada")
 
     def test_regel3_mit_urteil_keine_aktion(self):
@@ -391,7 +391,7 @@ class TickCase(FabricCase):
         self.assertIn("Regel 4 (todo)", result.stdout)
         runs = self.runs()
         self.assertEqual(len(runs), 1)
-        self.assertIn("fab-herdr-app-orchestrator", runs[0])
+        self.assertIn("heddle-herdr-app-orchestrator", runs[0])
         stall = self.ticket(tid)["stall"]
         self.assertEqual(stall["agent"], "orchestrator")
         self.assertFalse(stall["attention"])
@@ -399,7 +399,7 @@ class TickCase(FabricCase):
     def test_regel4_voll_startet_nicht(self):
         tid = self.new_ticket(status="todo")
         self.set_live({
-            f"fab-herdr-app-a-t{index}": f"t{index}" for index in range(8, 12)
+            f"heddle-herdr-app-a-t{index}": f"t{index}" for index in range(8, 12)
         })
         self.clear_log()
         mark = self.mark()
@@ -703,7 +703,7 @@ class TickCase(FabricCase):
     def test_dry_run_zeigt_unterdrueckung(self):
         self.new_ticket(status="todo")
         self.set_live({
-            f"fab-herdr-app-a-t{index}": f"t{index}" for index in range(8, 12)
+            f"heddle-herdr-app-a-t{index}": f"t{index}" for index in range(8, 12)
         })
         self.clear_log()
         mark = self.mark()
@@ -718,7 +718,7 @@ class TickCase(FabricCase):
     def test_pingpong_bremse_startet_nicht(self):
         tid = self.new_ticket(status="todo", assignee="zap")
         self.comment_at(tid, "mensch", "@zap bitte", self.ago(6))
-        self.set_live({"fab-orchestrator": "t0"})
+        self.set_live({"heddle-orchestrator": "t0"})
         now = self.now()
         self.add_events([
             {"at": now - 1000, "kind": "wake", "ticket": tid, "actor": "mensch",
@@ -811,17 +811,17 @@ class TickCase(FabricCase):
         dropped = self.new_ticket(status="dropped")
         self.set_terminals(
             [
-                {"address": "t1", "name": f"fab-herdr-app-ada-{done.lower()}",
+                {"address": "t1", "name": f"heddle-herdr-app-ada-{done.lower()}",
                  "state": "live"},
                 {"address": "t2", "name": "frei-name", "state": "live",
-                 "labels": {"fab.ticket": dropped}},
-                {"address": "t3", "name": "fab-herdr-app-ada-t-3",
+                 "labels": {"heddle.ticket": dropped}},
+                {"address": "t3", "name": "heddle-herdr-app-ada-t-3",
                  "state": "live"},
             ]
         )
         dry = self.ok("tick", "--dry-run")
         self.assertIn(
-            f"{done}: geplant: Session fab-herdr-app-ada-{done.lower()} beenden",
+            f"{done}: geplant: Session heddle-herdr-app-ada-{done.lower()} beenden",
             dry.stdout,
         )
         self.assertIn(f"{dropped}: geplant: Session frei-name beenden", dry.stdout)
@@ -830,37 +830,37 @@ class TickCase(FabricCase):
         self.clear_log()
         result = self.ok("tick")
         self.assertIn(
-            f"{done}: Session fab-herdr-app-ada-{done.lower()} beendet",
+            f"{done}: Session heddle-herdr-app-ada-{done.lower()} beendet",
             result.stdout,
         )
         self.assertIn(f"{dropped}: Session frei-name beendet", result.stdout)
         kills = [row[1] for row in self.hc_calls("kill")]
         self.assertEqual(
             sorted(kills),
-            sorted([f"fab-herdr-app-ada-{done.lower()}", "frei-name"]),
+            sorted([f"heddle-herdr-app-ada-{done.lower()}", "frei-name"]),
         )
-        self.assertNotIn("fab-herdr-app-ada-t-3", kills)
+        self.assertNotIn("heddle-herdr-app-ada-t-3", kills)
 
     # -- launchd
 
     def test_install_und_uninstall(self):
-        guard = {"FAB_TICK_NO_LAUNCHCTL": "1", "FAB_HOME": self.standard_home()}
+        guard = {"HEDDLE_TICK_NO_LAUNCHCTL": "1", "HEDDLE_HOME": self.standard_home()}
         result = self.ok("tick", "--install", env=guard)
         plist = os.path.join(
-            self.fake_home, "Library", "LaunchAgents", "de.herdr.fabric.tick.plist"
+            self.fake_home, "Library", "LaunchAgents", "dev.heddle.tick.plist"
         )
         self.assertIn(plist, result.stdout)
         self.assertTrue(os.path.isfile(plist))
         with open(plist, "rb") as handle:
             data = plistlib.load(handle)
-        self.assertEqual(data["Label"], "de.herdr.fabric.tick")
+        self.assertEqual(data["Label"], "dev.heddle.tick")
         self.assertEqual(data["StartInterval"], 60)
         self.assertFalse(data["RunAtLoad"])
         self.assertEqual(data["ProgramArguments"][1:], ["tick"])
         self.assertEqual(data["ProgramArguments"][0], program_path())
         self.assertTrue(os.path.isabs(data["ProgramArguments"][0]))
         plist_env = data["EnvironmentVariables"]
-        self.assertEqual(plist_env["FAB_HOME"], self.standard_home())
+        self.assertEqual(plist_env["HEDDLE_HOME"], self.standard_home())
         self.assertIn("PATH", plist_env)
         self.assertIn("Hinweis", result.stdout)
 
@@ -868,14 +868,14 @@ class TickCase(FabricCase):
         self.assertIn(plist, result.stdout)
         self.assertFalse(os.path.exists(plist))
         self.assertIn("Hinweis", result.stdout)
-        with mock.patch.dict(os.environ, {"FAB_HOME": self.standard_home()}):
+        with mock.patch.dict(os.environ, {"HEDDLE_HOME": self.standard_home()}):
             self.assertTrue(store.tick_disabled())
         self.assertFalse(
             os.path.exists(os.path.join(self.standard_home(), "tick-off"))
         )
 
         self.ok("tick", "--install", env=guard)
-        with mock.patch.dict(os.environ, {"FAB_HOME": self.standard_home()}):
+        with mock.patch.dict(os.environ, {"HEDDLE_HOME": self.standard_home()}):
             self.assertFalse(store.tick_disabled())
 
     def test_install_ohne_launchd_ist_nur_hinweis(self):
@@ -884,7 +884,7 @@ class TickCase(FabricCase):
         os.chmod(path, 0o755)
         result = self.ok(
             "tick", "--install",
-            env={"FAB_TICK_NO_LAUNCHCTL": "1", "FAB_HOME": self.standard_home()},
+            env={"HEDDLE_TICK_NO_LAUNCHCTL": "1", "HEDDLE_HOME": self.standard_home()},
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("Hinweis", result.stdout)
@@ -892,7 +892,7 @@ class TickCase(FabricCase):
             os.path.isfile(
                 os.path.join(
                     self.fake_home, "Library", "LaunchAgents",
-                    "de.herdr.fabric.tick.plist",
+                    "dev.heddle.tick.plist",
                 )
             )
         )
@@ -905,13 +905,13 @@ class TickCase(FabricCase):
         result = self.cli(
             "tick", "--install",
             env={
-                "FAB_HOME": self.home,
-                "FAB_LAUNCH_AGENTS_DIR": agents,
+                "HEDDLE_HOME": self.home,
+                "HEDDLE_LAUNCH_AGENTS_DIR": agents,
                 "LAUNCHCTL_LOG": log,
             },
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("FAB_HOME", result.stdout)
+        self.assertIn("HEDDLE_HOME", result.stdout)
         self.assertFalse(os.path.exists(agents))
         self.assertFalse(os.path.exists(log))
 
@@ -919,12 +919,12 @@ class TickCase(FabricCase):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
         os.makedirs(agents, exist_ok=True)
-        plist = os.path.join(agents, "de.herdr.fabric.tick.plist")
+        plist = os.path.join(agents, "dev.heddle.tick.plist")
         with open(plist, "wb") as handle:
             plistlib.dump(
                 {
-                    "Label": "de.herdr.fabric.tick",
-                    "EnvironmentVariables": {"FAB_HOME": "/tmp/woanders"},
+                    "Label": "dev.heddle.tick",
+                    "EnvironmentVariables": {"HEDDLE_HOME": "/tmp/woanders"},
                 },
                 handle,
             )
@@ -932,16 +932,16 @@ class TickCase(FabricCase):
             "list",
             "--json",
             env={
-                "FAB_TICK_AUTOSTART": "1",
-                "FAB_HOME": self.standard_home(),
-                "FAB_LAUNCH_AGENTS_DIR": agents,
+                "HEDDLE_TICK_AUTOSTART": "1",
+                "HEDDLE_HOME": self.standard_home(),
+                "HEDDLE_LAUNCH_AGENTS_DIR": agents,
                 "LAUNCHCTL_LOG": log,
             },
         )
         with open(plist, "rb") as handle:
             data = plistlib.load(handle)
         self.assertEqual(
-            data["EnvironmentVariables"]["FAB_HOME"], self.standard_home()
+            data["EnvironmentVariables"]["HEDDLE_HOME"], self.standard_home()
         )
         with open(log, encoding="utf-8") as handle:
             calls = handle.read().splitlines()
@@ -964,17 +964,17 @@ class TickCase(FabricCase):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
         env = {
-            "FAB_TICK_AUTOSTART": "1",
-            "FAB_HOME": self.standard_home(),
-            "FAB_LAUNCH_AGENTS_DIR": agents,
+            "HEDDLE_TICK_AUTOSTART": "1",
+            "HEDDLE_HOME": self.standard_home(),
+            "HEDDLE_LAUNCH_AGENTS_DIR": agents,
             "LAUNCHCTL_LOG": log,
         }
         self.ok("list", "--json", env=env)
-        plist = os.path.join(agents, "de.herdr.fabric.tick.plist")
+        plist = os.path.join(agents, "dev.heddle.tick.plist")
         self.assertTrue(os.path.isfile(plist))
         with open(plist, "rb") as handle:
             data = plistlib.load(handle)
-        self.assertEqual(data["Label"], "de.herdr.fabric.tick")
+        self.assertEqual(data["Label"], "dev.heddle.tick")
         self.assertEqual(data["ProgramArguments"][1:], ["tick"])
         with open(log, encoding="utf-8") as handle:
             calls = handle.read().splitlines()
@@ -993,8 +993,8 @@ class TickCase(FabricCase):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
         env = {
-            "FAB_TICK_AUTOSTART": "0",
-            "FAB_LAUNCH_AGENTS_DIR": agents,
+            "HEDDLE_TICK_AUTOSTART": "0",
+            "HEDDLE_LAUNCH_AGENTS_DIR": agents,
             "LAUNCHCTL_LOG": log,
         }
         self.ok("list", "--json", env=env)
@@ -1005,17 +1005,17 @@ class TickCase(FabricCase):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
         env = {
-            "FAB_TICK_AUTOSTART": "1",
-            "FAB_HOME": self.standard_home(),
-            "FAB_LAUNCH_AGENTS_DIR": agents,
+            "HEDDLE_TICK_AUTOSTART": "1",
+            "HEDDLE_HOME": self.standard_home(),
+            "HEDDLE_LAUNCH_AGENTS_DIR": agents,
             "LAUNCHCTL_LOG": log,
         }
-        plist = os.path.join(agents, "de.herdr.fabric.tick.plist")
+        plist = os.path.join(agents, "dev.heddle.tick.plist")
         self.ok("list", "--json", env=env)
         self.assertTrue(os.path.isfile(plist))
         self.ok("tick", "--uninstall", env=env)
         self.assertFalse(os.path.exists(plist))
-        # Der nächste Aufruf legt den Auftrag nicht wieder an, und `fab tick`
+        # Der nächste Aufruf legt den Auftrag nicht wieder an, und `heddle tick`
         # (auch aus dem Takt des Fabric-Fensters) weckt nichts.
         self.ok("list", "--json", env=env)
         self.assertFalse(os.path.exists(plist))
@@ -1049,7 +1049,7 @@ class TickCase(FabricCase):
     def test_tick_4_59_min_alt_ist_kein_alarm(self):
         now = 1800000000000
         self.set_last_tick(now - 4 * MINUTE - 59000)
-        self.ok("index", env={"FAB_NOW": str(now)})
+        self.ok("index", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(self.tick_alerts(), [])
         self.assertFalse(self.index()["tick"]["stale"])
 
@@ -1057,24 +1057,24 @@ class TickCase(FabricCase):
         now = 1800000000000
         last = now - 5 * MINUTE - 1000
         self.set_last_tick(last)
-        self.ok("index", env={"FAB_NOW": str(now)})
+        self.ok("index", env={"HEDDLE_NOW": str(now)})
         alerts = self.tick_alerts()
         self.assertEqual(len(alerts), 1)
         self.assertEqual(alerts[0]["kind"], "attention")
         self.assertEqual(alerts[0]["since"], last)
-        self.assertIn("fab tick", alerts[0]["text"])
+        self.assertIn("heddle tick", alerts[0]["text"])
 
-        self.ok("inbox", env={"FAB_NOW": str(now)})
+        self.ok("inbox", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(len(self.tick_alerts()), 1)
 
     def test_neuer_tick_loescht_den_alarm(self):
         now = 1800000000000
         self.set_last_tick(now - 6 * MINUTE)
-        self.ok("index", env={"FAB_NOW": str(now)})
+        self.ok("index", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(len(self.tick_alerts()), 1)
 
-        self.ok("tick", env={"FAB_NOW": str(now)})
-        self.ok("index", env={"FAB_NOW": str(now)})
+        self.ok("tick", env={"HEDDLE_NOW": str(now)})
+        self.ok("index", env={"HEDDLE_NOW": str(now)})
         self.assertEqual(self.tick_alerts(), [])
         self.assertFalse(self.index()["tick"]["stale"])
         self.assertEqual(self.meta("last_tick"), str(now))

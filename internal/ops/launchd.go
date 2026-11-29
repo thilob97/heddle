@@ -1,4 +1,4 @@
-// launchd-Wächter `de.herdr.fabric.tick` wie fablib/tick.py: Plist schreiben,
+// launchd-Wächter `dev.heddle.tick`: Plist schreiben,
 // `launchctl bootstrap/bootout`, Marke `meta.tick_off`.
 package ops
 
@@ -18,15 +18,15 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Label und Intervall wie tick.LABEL/tick.INTERVAL.
+// Label und Intervall des Dauerauftrags.
 const (
-	Label    = "de.herdr.fabric.tick"
+	Label    = "dev.heddle.tick"
 	interval = 60
 )
 
 const (
-	autostartEnv    = "FAB_TICK_AUTOSTART"
-	launchAgentsEnv = "FAB_LAUNCH_AGENTS_DIR"
+	autostartEnv    = "HEDDLE_TICK_AUTOSTART"
+	launchAgentsEnv = "HEDDLE_LAUNCH_AGENTS_DIR"
 )
 
 var (
@@ -55,7 +55,7 @@ func PlistPath() string { return filepath.Join(LaunchAgentsDir(), Label+".plist"
 // Python-CLI; die Prüfung auf `/worktrees/` bleibt in AutostartEnabled.
 func ProgramPath() string { return selfpath.Executable() }
 
-// StandardHome entspricht tick.standard_home: der Datenort ohne FAB_HOME,
+// StandardHome entspricht tick.standard_home: der Datenort ohne HEDDLE_HOME,
 // denn launchd startet ohne die Shell-Umgebung.
 func StandardHome() string { return abs(expandUser(store.DefaultHome)) }
 
@@ -86,7 +86,7 @@ func homeDeviation() (string, error) {
 	standard := StandardHome()
 	if current != standard {
 		return fmt.Sprintf(
-			"FAB_HOME %s weicht vom Standard-Home %s ab; Auftrag nicht angelegt",
+			"HEDDLE_HOME %s weicht vom Standard-Home %s ab; Auftrag nicht angelegt",
 			current, standard), nil
 	}
 	return "", nil
@@ -117,7 +117,7 @@ func PayloadText() string {
 	out.WriteString("<dict>\n")
 	out.WriteString("\t<key>EnvironmentVariables</key>\n")
 	out.WriteString("\t<dict>\n")
-	out.WriteString("\t\t<key>FAB_HOME</key>\n")
+	out.WriteString("\t\t<key>HEDDLE_HOME</key>\n")
 	out.WriteString("\t\t<string>" + xmlEscape(fields.Home) + "</string>\n")
 	out.WriteString("\t\t<key>PATH</key>\n")
 	out.WriteString("\t\t<string>" + xmlEscape(fields.Path) + "</string>\n")
@@ -138,9 +138,9 @@ func PayloadText() string {
 	return out.String()
 }
 
-var plistHomeRE = regexp.MustCompile(`<key>FAB_HOME</key>\s*<string>([^<]*)</string>`)
+var plistHomeRE = regexp.MustCompile(`<key>HEDDLE_HOME</key>\s*<string>([^<]*)</string>`)
 
-// plistHome entspricht tick._plist_home: `FAB_HOME` aus einer vorhandenen
+// plistHome entspricht tick._plist_home: `HEDDLE_HOME` aus einer vorhandenen
 // Plist, `""` bei kaputter Datei.
 func plistHome(path string) string {
 	data, err := os.ReadFile(path)
@@ -184,7 +184,7 @@ func Uninstall(db *store.DB, keepOff bool) (string, bool, string, error) {
 		return target, ok, detail, err
 	}
 	if keepOff {
-		if err := metaSet(db, "tick_off", "fab tick --uninstall"); err != nil {
+		if err := metaSet(db, "tick_off", "heddle tick --uninstall"); err != nil {
 			return target, ok, detail, err
 		}
 	}
@@ -192,7 +192,7 @@ func Uninstall(db *store.DB, keepOff bool) (string, bool, string, error) {
 }
 
 // EnsureInstalled entspricht tick.ensure_installed: fehlenden Auftrag
-// anlegen, eine Plist mit abweichendem `FAB_HOME` vorher ersetzen.
+// anlegen, eine Plist mit abweichendem `HEDDLE_HOME` vorher ersetzen.
 func EnsureInstalled(db *store.DB) (string, error) {
 	if !AutostartEnabled() {
 		return "", nil
@@ -225,8 +225,8 @@ func EnsureInstalled(db *store.DB) (string, error) {
 
 // launchctl entspricht tick._launchctl.
 func launchctl(args ...string) (bool, string) {
-	if os.Getenv("FAB_TICK_NO_LAUNCHCTL") != "" {
-		return false, "FAB_TICK_NO_LAUNCHCTL gesetzt"
+	if os.Getenv("HEDDLE_TICK_NO_LAUNCHCTL") != "" {
+		return false, "HEDDLE_TICK_NO_LAUNCHCTL gesetzt"
 	}
 	command := exec.Command("launchctl", args...)
 	var stdout, stderr strings.Builder
@@ -268,7 +268,7 @@ func atomicWrite(path, text string, mode os.FileMode) error {
 	if err := os.MkdirAll(folder, 0o777); err != nil {
 		return err
 	}
-	handle, err := os.CreateTemp(folder, ".fab-*.tmp")
+	handle, err := os.CreateTemp(folder, ".heddle-*.tmp")
 	if err != nil {
 		return err
 	}

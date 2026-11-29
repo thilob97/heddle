@@ -38,12 +38,7 @@ func flowError(err error) error {
 func flowAdd(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
-	}
-	// Unlesbare oder kaputte Datei: die Python-CLI meldet OSError bzw. den
-	// JSONDecodeError-Wortlaut; vorher wird nichts geschrieben.
-	if !flows.WorkflowFileReadable(p.rest[0]) {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -61,7 +56,7 @@ func flowAdd(args []string, env Env) error {
 func flowEdit(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -71,9 +66,6 @@ func flowEdit(args []string, env Env) error {
 	// Python prüft zuerst den Namen, dann liest es die Datei.
 	if _, err := flows.Get(db, p.rest[0]); err != nil {
 		return flowError(err)
-	}
-	if !flows.WorkflowFileReadable(p.rest[1]) {
-		return errDelegate
 	}
 	definition, err := flows.Edit(db, p.rest[0], p.rest[1], flowActor(p))
 	if err != nil {
@@ -95,7 +87,7 @@ func printFlowSaved(env Env, definition *pyjson.Object) {
 func flowRemove(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {
@@ -112,7 +104,7 @@ func flowRemove(args []string, env Env) error {
 func flowRun(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--dry"}, values: []string{"--from"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	now, err := clock.NowMS()
 	if err != nil {
@@ -150,7 +142,7 @@ func flowState(args []string, env Env, word string,
 	action func(*store.DB, string, string) (*pyjson.Object, error)) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	db, err := openDB()
 	if err != nil {

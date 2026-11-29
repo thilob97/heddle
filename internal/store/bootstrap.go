@@ -1,7 +1,7 @@
-// Aufbau und Migration der Ablage wie fablib/store.py: eine frische
-// Datenbank anlegen, Altdateien einmalig übernehmen und eine bestehende
-// Datenbank auf Schema 4 heben. Die Lesemodelle schreibt der Aufrufer über
-// `Rebuilder`; das Paket selbst kennt `index` nicht (Importzyklus).
+// Aufbau und Migration der Ablage: eine frische Datenbank anlegen, Altdateien
+// einmalig übernehmen und eine bestehende Datenbank auf Schema 5 heben. Die
+// Lesemodelle schreibt der Aufrufer über `Rebuilder`; das Paket selbst kennt
+// `index` nicht (Importzyklus).
 package store
 
 import (
@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -37,7 +38,13 @@ var (
 	bootstrapMu       sync.Mutex
 	bootstrappedHomes = map[string]bool{}
 	failedHomes       = map[string]bool{}
+	bootstrapActive   atomic.Bool
 )
+
+// BootstrapActive meldet, ob die Migration gerade die Dateisperre hält. In
+// diesem Fall schreibt der Roster seine Altform nicht selbst um, sondern
+// liefert die umgewandelte Fassung an die laufende Migration.
+func BootstrapActive() bool { return bootstrapActive.Load() }
 
 // MigrateCounts sind die Zählungen eines Migrationsberichts.
 type MigrateCounts struct {
@@ -59,6 +66,10 @@ type MigrateReport struct {
 	SkippedEvents int
 	Moved         []string
 	Error         string
+	Adopted       bool
+	SchemaFrom    int
+	SchemaTo      int
+	Upgraded      []string
 }
 
 // Object schreibt den Bericht in der Schlüsselreihenfolge von
@@ -77,6 +88,10 @@ func (r MigrateReport) Object() *pyjson.Object {
 	for _, name := range r.Moved {
 		moved = append(moved, name)
 	}
+	upgraded := pyjson.Array{}
+	for _, name := range r.Upgraded {
+		upgraded = append(upgraded, name)
+	}
 	return pyjson.New().
 		Set("status", r.Status).
 		Set("db", r.DB).
@@ -85,7 +100,11 @@ func (r MigrateReport) Object() *pyjson.Object {
 		Set("new", counts(r.New)).
 		Set("skipped_events", r.SkippedEvents).
 		Set("moved", moved).
-		Set("error", r.Error)
+		Set("error", r.Error).
+		Set("adopted", r.Adopted).
+		Set("schema_from", r.SchemaFrom).
+		Set("schema_to", r.SchemaTo).
+		Set("upgraded", upgraded)
 }
 
 // Paths einer Ablage.
@@ -93,7 +112,7 @@ func ticketsDir(home string) string     { return filepath.Join(home, "tickets") 
 func counterPath(home string) string    { return filepath.Join(home, "counter") }
 func eventsPath(home string) string     { return filepath.Join(home, "events.jsonl") }
 func lockPath(home string) string       { return filepath.Join(home, "lock") }
-func dbPath(home string) string         { return filepath.Join(home, "fabric.db") }
+func dbPath(home string) string         { return filepath.Join(home, "heddle.db") }
 func legacyDir(home string) string      { return filepath.Join(home, "legacy") }
 func attachmentsDir(home string) string { return filepath.Join(home, "attachments") }
 
@@ -122,6 +141,41 @@ var ticketFilePattern = func(name string) (int64, bool) {
 	return number, true
 }
 
+// adoptLegacyDatabase benennt eine alte `fabric.db` samt WAL-Dateien in
+// `heddle.db` um. So findet der Umzug vom alten Datenordner die Datenbank
+// ohne Handarbeit; eine bereits vorhandene `heddle.db` bleibt unberührt.
+func adoptLegacyDatabase(home string) (bool, error) {
+	old := filepath.Join(home, "fabric.db")
+	if fileExists(dbPath(home)) || !fileExists(old) {
+		return false, nil
+	}
+	if err := os.Rename(old, dbPath(home)); err != nil {
+		return false, err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if fileExists(old + suffix) {
+			if err := os.Rename(old+suffix, dbPath(home)+suffix); err != nil {
+				return true, err
+			}
+		}
+	}
+	return true, nil
+}
+
+// schemaVersionOf liest `PRAGMA user_version`.
+func schemaVersionOf(path string) (int, error) {
+	conn, err := openPath(path)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close()
+	var version int
+	if err := conn.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return 0, err
+	}
+	return version, nil
+}
+
 // Ensure entspricht store.ensure: Ordner anlegen, eine fehlende Datenbank
 // aufbauen (aus Altdateien oder leer) und Altdateien einer bestehenden
 // Datenbank übernehmen.
@@ -129,16 +183,19 @@ func Ensure(home, rosterDir string, rebuild Rebuilder) error {
 	if err := os.MkdirAll(home, 0o777); err != nil {
 		return err
 	}
+	if _, err := adoptLegacyDatabase(home); err != nil {
+		return err
+	}
 	if fileExists(dbPath(home)) {
-		if err := upgradeLegacyFiles(home, rosterDir, rebuild); err != nil {
+		if _, err := upgradeLegacyFiles(home, rosterDir, rebuild); err != nil {
 			return err
 		}
-		return upgradeSchema(dbPath(home))
+		return upgradeSchema(dbPath(home), rebuild)
 	}
 	bootstrapMu.Lock()
 	if failedHomes[home] {
 		bootstrapMu.Unlock()
-		return errors.New("Fabric-Datenbank nicht verfügbar: " + dbPath(home))
+		return errors.New("heddle-Datenbank nicht verfügbar: " + dbPath(home))
 	}
 	if bootstrappedHomes[home] {
 		bootstrapMu.Unlock()
@@ -172,9 +229,9 @@ func Ensure(home, rosterDir string, rebuild Rebuilder) error {
 		bootstrapMu.Lock()
 		failedHomes[home] = true
 		bootstrapMu.Unlock()
-		return errors.New("Fabric-Datenbank nicht verfügbar: " + dbPath(home))
+		return errors.New("heddle-Datenbank nicht verfügbar: " + dbPath(home))
 	}
-	return upgradeSchema(dbPath(home))
+	return upgradeSchema(dbPath(home), rebuild)
 }
 
 // Migrate entspricht store.migrate: Altdateien einmalig in SQLite übernehmen
@@ -183,22 +240,41 @@ func Migrate(home, rosterDir string, rebuild Rebuilder, force bool) (MigrateRepo
 	if err := os.MkdirAll(home, 0o777); err != nil {
 		return MigrateReport{}, err
 	}
+	adopted, err := adoptLegacyDatabase(home)
+	if err != nil {
+		return MigrateReport{}, err
+	}
+	schemaFrom := 0
+	if fileExists(dbPath(home)) {
+		if schemaFrom, err = schemaVersionOf(dbPath(home)); err != nil {
+			return MigrateReport{}, err
+		}
+	}
 	if force {
 		bootstrapMu.Lock()
 		delete(failedHomes, home)
 		delete(bootstrappedHomes, home)
 		bootstrapMu.Unlock()
 	}
+	var upgraded []string
 	if fileExists(dbPath(home)) {
-		if err := upgradeLegacyFiles(home, rosterDir, rebuild); err != nil {
+		moved, err := upgradeLegacyFiles(home, rosterDir, rebuild)
+		if err != nil {
 			return MigrateReport{}, err
 		}
-		if err := upgradeSchema(dbPath(home)); err != nil {
+		upgraded = moved
+		if err := upgradeSchema(dbPath(home), rebuild); err != nil {
+			return MigrateReport{}, err
+		}
+	}
+	schemaTo := schemaFrom
+	if fileExists(dbPath(home)) {
+		if schemaTo, err = schemaVersionOf(dbPath(home)); err != nil {
 			return MigrateReport{}, err
 		}
 	}
 	var report MigrateReport
-	err := withFileLock(home, func() error {
+	err = withFileLock(home, func() error {
 		if fileExists(dbPath(home)) {
 			counts, err := countsOf(dbPath(home))
 			if err != nil {
@@ -209,12 +285,23 @@ func Migrate(home, rosterDir string, rebuild Rebuilder, force bool) (MigrateRepo
 				status = "already"
 			}
 			report = MigrateReport{Status: status, DB: dbPath(home),
-				Legacy: legacyDir(home), Old: counts, New: counts}
+				Legacy: legacyDir(home), Old: counts, New: counts,
+				Adopted: adopted, SchemaFrom: schemaFrom, SchemaTo: schemaTo,
+				Upgraded: upgraded}
+			if (adopted || schemaTo > schemaFrom || len(upgraded) > 0) &&
+				(status == "already" || status == "empty") {
+				report.Status = "upgraded"
+			}
 			return nil
 		}
 		if !legacyFilesPresent(home) {
 			report = MigrateReport{Status: "empty", DB: dbPath(home),
-				Legacy: legacyDir(home), Old: emptyCounts(), New: emptyCounts()}
+				Legacy: legacyDir(home), Old: emptyCounts(), New: emptyCounts(),
+				Adopted: adopted, SchemaFrom: schemaFrom, SchemaTo: schemaTo,
+				Upgraded: upgraded}
+			if adopted || schemaTo > schemaFrom || len(upgraded) > 0 {
+				report.Status = "upgraded"
+			}
 			return nil
 		}
 		next, err := migrateLocked(home, rosterDir, rebuild)
@@ -315,9 +402,31 @@ func tuneConnection(conn *sql.DB) error {
 	return nil
 }
 
-// upgradeSchema entspricht dem Schema-Teil von store._connect: fehlende
-// Tabellen und Spalten ergänzen, Version unter 4 auf 4 heben.
-func upgradeSchema(path string) error {
+// upgradeSchema hebt eine bestehende Datenbank unter der Dateisperre auf
+// Schema 5: fehlende Tabellen und Spalten ergänzen, Akteure umbenennen,
+// Workflow-Aktionen umstellen und die Lesemodelle neu bauen.
+func upgradeSchema(path string, rebuild Rebuilder) error {
+	conn, err := openPath(path)
+	if err != nil {
+		return err
+	}
+	var version int
+	err = conn.QueryRow("PRAGMA user_version").Scan(&version)
+	conn.Close()
+	if err != nil {
+		return err
+	}
+	if version >= SchemaVersion {
+		return nil
+	}
+	return withFileLock(filepath.Dir(path), func() error {
+		return upgradeSchemaLocked(path, rebuild)
+	})
+}
+
+// upgradeSchemaLocked ist upgradeSchema für Aufrufer, die die Sperre halten
+// (migrate).
+func upgradeSchemaLocked(path string, rebuild Rebuilder) error {
 	conn, err := openPath(path)
 	if err != nil {
 		return err
@@ -353,20 +462,217 @@ func upgradeSchema(path string) error {
 	if err := conn.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version < SchemaVersion {
+	if version >= SchemaVersion {
+		return nil
+	}
+	if version < 4 {
 		for _, statement := range append(append([]string{}, flowSchemaStatements...), pipelineSchemaStatements...) {
 			if _, err := conn.Exec(statement); err != nil {
 				return err
 			}
 		}
-		if _, err := conn.Exec(fmt.Sprintf("PRAGMA user_version=%d", SchemaVersion)); err != nil {
-			return err
-		}
 	}
 	if columns, err := tableColumns(conn, "pipeline_runs"); err == nil && len(columns) > 0 && !columns["reason"] {
 		_, _ = conn.Exec("ALTER TABLE pipeline_runs ADD COLUMN reason TEXT")
 	}
+	db := &DB{SQL: conn, Home: filepath.Dir(path)}
+	if err := rawTx(db, func(tx *Tx) error {
+		return migrateActorsAndActions(tx)
+	}); err != nil {
+		return err
+	}
+	if _, err := conn.Exec(fmt.Sprintf("PRAGMA user_version=%d", SchemaVersion)); err != nil {
+		return err
+	}
+	bootstrapActive.Store(true)
+	err = regenerate(db, rebuild)
+	bootstrapActive.Store(false)
+	return err
+}
+
+// actorKeys sind die Felder, in denen Tickets und Ereignisse den Handelnden
+// tragen. In Schema 4 hieß der Systemakteur `heddle`; ab Schema 5 `heddle`.
+var actorKeys = map[string]bool{
+	"actor": true, "author": true, "by": true, "created_by": true,
+}
+
+// migrateActorsAndActions entspricht dem Datenteil der Migration 4 → 5:
+// Akteur `fab` → `heddle`, Workflow-Aktion `fab` → `heddle`, Anhangspfade
+// absolut unter dem Datenordner.
+func migrateActorsAndActions(tx *Tx) error {
+	for _, statement := range []string{
+		"UPDATE events SET actor='heddle' WHERE actor='fab'",
+		"UPDATE comments SET author='heddle' WHERE author='fab'",
+	} {
+		if _, err := tx.Exec(statement); err != nil {
+			return err
+		}
+	}
+	if err := migrateAttachmentPaths(tx); err != nil {
+		return err
+	}
+	rows, err := tx.Query("SELECT id, data FROM tickets")
+	if err != nil {
+		return err
+	}
+	type row struct {
+		id   string
+		data string
+	}
+	var tickets []row
+	for rows.Next() {
+		var item row
+		if err := rows.Scan(&item.id, &item.data); err != nil {
+			rows.Close()
+			return err
+		}
+		tickets = append(tickets, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, item := range tickets {
+		parsed, err := pyjson.Parse([]byte(item.data))
+		if err != nil {
+			continue
+		}
+		object, ok := parsed.(*pyjson.Object)
+		if !ok {
+			continue
+		}
+		if !renameValues(object, actorKeys, "fab", "heddle") {
+			continue
+		}
+		encoded, err := pyjson.MarshalCompact(object)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE tickets SET data=? WHERE id=?", string(encoded), item.id); err != nil {
+			return err
+		}
+	}
+	return migrateWorkflowActions(tx)
+}
+
+// migrateAttachmentPaths macht gespeicherte Anhangspfade absolut unter dem
+// Datenordner; Schema 4 schrieb sie relativ zu appHome.
+func migrateAttachmentPaths(tx *Tx) error {
+	rows, err := tx.Query("SELECT ticket, position, name FROM attachments")
+	if err != nil {
+		return err
+	}
+	type row struct {
+		ticket   string
+		position int64
+		name     string
+	}
+	var items []row
+	for rows.Next() {
+		var item row
+		var name sql.NullString
+		if err := rows.Scan(&item.ticket, &item.position, &name); err != nil {
+			rows.Close()
+			return err
+		}
+		if name.Valid && name.String != "" {
+			item.name = name.String
+		} else {
+			item.name = "anhang"
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, item := range items {
+		path := tx.db.AttachmentCachePath(item.ticket, item.position, item.name)
+		if _, err := tx.Exec(
+			"UPDATE attachments SET path=? WHERE ticket=? AND position=?",
+			path, item.ticket, item.position); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// migrateWorkflowActions stellt gespeicherte Workflow-Definitionen von der
+// alten Aktion `fab` auf `heddle` um.
+func migrateWorkflowActions(tx *Tx) error {
+	rows, err := tx.Query("SELECT name, data FROM workflows")
+	if err != nil {
+		return err
+	}
+	type row struct {
+		name string
+		data string
+	}
+	var workflows []row
+	for rows.Next() {
+		var item row
+		if err := rows.Scan(&item.name, &item.data); err != nil {
+			rows.Close()
+			return err
+		}
+		workflows = append(workflows, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	keys := map[string]bool{"action": true}
+	for _, item := range workflows {
+		parsed, err := pyjson.Parse([]byte(item.data))
+		if err != nil {
+			continue
+		}
+		object, ok := parsed.(*pyjson.Object)
+		if !ok {
+			continue
+		}
+		if !renameValues(object, keys, "fab", "heddle") {
+			continue
+		}
+		encoded, err := pyjson.MarshalCompact(object)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE workflows SET data=? WHERE name=?", string(encoded), item.name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// renameValues ersetzt in den genannten Feldern `old` durch `new`; es meldet,
+// ob sich etwas geändert hat.
+func renameValues(value any, keys map[string]bool, old, replacement string) bool {
+	changed := false
+	switch typed := value.(type) {
+	case *pyjson.Object:
+		for _, key := range typed.Keys() {
+			item, _ := typed.Get(key)
+			if text, ok := item.(string); ok && keys[key] && text == old {
+				typed.Set(key, replacement)
+				changed = true
+				continue
+			}
+			if renameValues(item, keys, old, replacement) {
+				changed = true
+			}
+		}
+	case pyjson.Array:
+		for _, item := range typed {
+			if renameValues(item, keys, old, replacement) {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // tableColumns liest die Spaltennamen einer Tabelle.
@@ -471,7 +777,7 @@ func legacyFilesPresent(home string) bool {
 }
 
 // withFileLock entspricht store._flock: exklusive Sperre auf `<home>/lock`
-// mit Zeitlimit aus FAB_LOCK_TIMEOUT und Halterinformation.
+// mit Zeitlimit aus HEDDLE_LOCK_TIMEOUT und Halterinformation.
 func withFileLock(home string, fn func() error) error {
 	if err := os.MkdirAll(home, 0o777); err != nil {
 		return err
@@ -592,7 +898,10 @@ func migrateLocked(home, rosterDir string, rebuild Rebuilder) (MigrateReport, er
 	}); err != nil {
 		return failedReport(report, err), nil
 	}
-	if err := regenerate(db, rebuild); err != nil {
+	bootstrapActive.Store(true)
+	err = regenerate(db, rebuild)
+	bootstrapActive.Store(false)
+	if err != nil {
 		return failedReport(report, err), nil
 	}
 	moved, err := moveLegacy(home)
@@ -862,7 +1171,7 @@ func importLegacyAttachments(tx *Tx, home string) error {
 		if err != nil {
 			continue
 		}
-		rel := AttachmentCacheRelPath(item.ticket, item.position, item.name)
+		rel := tx.db.AttachmentCachePath(item.ticket, item.position, item.name)
 		if _, err := tx.Exec(
 			"UPDATE attachments SET data=?, mime=?, path=? "+
 				"WHERE ticket=? AND position=?",
@@ -1116,11 +1425,12 @@ func regenerate(db *DB, rebuild Rebuilder) error {
 }
 
 // upgradeLegacyFiles entspricht store._upgrade_legacy_files.
-func upgradeLegacyFiles(home, rosterDir string, rebuild Rebuilder) error {
+func upgradeLegacyFiles(home, rosterDir string, rebuild Rebuilder) ([]string, error) {
 	if !needsUpgrade(home, rosterDir) {
-		return nil
+		return nil, nil
 	}
-	return withFileLock(home, func() error {
+	var moved []string
+	err := withFileLock(home, func() error {
 		if !needsUpgrade(home, rosterDir) {
 			return nil
 		}
@@ -1147,12 +1457,17 @@ func upgradeLegacyFiles(home, rosterDir string, rebuild Rebuilder) error {
 		}); err != nil {
 			return err
 		}
-		if err := regenerate(db, rebuild); err != nil {
+		bootstrapActive.Store(true)
+		err = regenerate(db, rebuild)
+		bootstrapActive.Store(false)
+		if err != nil {
 			return err
 		}
-		_, err = moveLegacy(home)
-		return err
+		var moveErr error
+		moved, moveErr = moveLegacy(home)
+		return moveErr
 	})
+	return moved, err
 }
 
 // needsUpgrade entspricht store._needs_upgrade.

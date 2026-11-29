@@ -38,13 +38,13 @@ func TestMergeSessionsJeTicketUndTerminal(t *testing.T) {
 		return roster.Session{Ticket: ticket, Data: mustValue(t, raw)}
 	}
 	sessions := []roster.Session{
-		session("T-1", `{"agent":"zap","name":"fab-zap-t-1","terminal":"t3","started_at":2}`),
-		session("T-1", `{"agent":"zap","name":"fab-zap-t-1","terminal":"t4","started_at":1}`),
-		session("T-1", `{"agent":"ada","name":"fab-ada-t-1","terminal":"t5"}`),
-		session("T-2", `{"agent":"zap","name":"fab-zap-t-2","terminal":"t9"}`),
+		session("T-1", `{"agent":"zap","name":"heddle-zap-t-1","terminal":"t3","started_at":2}`),
+		session("T-1", `{"agent":"zap","name":"heddle-zap-t-1","terminal":"t4","started_at":1}`),
+		session("T-1", `{"agent":"ada","name":"heddle-ada-t-1","terminal":"t5"}`),
+		session("T-2", `{"agent":"zap","name":"heddle-zap-t-2","terminal":"t9"}`),
 	}
 	live := map[string]roster.Value{
-		"fab-zap-t-1": mustValue(t, `{"address":"t4","status":{"state":"Working"}}`),
+		"heddle-zap-t-1": mustValue(t, `{"address":"t4","status":{"state":"Working"}}`),
 	}
 	rows, err := mergeTicketSessions(sessions, live)
 	if err != nil {

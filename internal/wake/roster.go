@@ -5,6 +5,7 @@
 package wake
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -18,8 +19,8 @@ import (
 // reserved sind die Namen, die immer eine Erwähnung sind.
 var reserved = []string{"orchestrator", "mensch"}
 
-// LoadRoster entspricht agents.load: Roster samt abgeleiteten Feldern. Eine
-// Migration, die die Python-CLI erst schreiben müsste, ergibt ErrDelegate.
+// LoadRoster entspricht agents.load: Roster samt abgeleiteten Feldern; eine
+// Altform migriert roster.Load.
 func LoadRoster(db *store.DB) (*roster.Data, error) {
 	data, err := roster.Load(db)
 	if err != nil {
@@ -83,12 +84,12 @@ func strList(value roster.Value) ([]string, error) {
 		return nil, nil
 	}
 	if value.Kind != pyjson.ArrayKind && value.Truthy() {
-		return nil, store.ErrDelegate
+		return nil, fmt.Errorf("Roster-Feld muss eine JSON-Liste sein")
 	}
 	out := []string{}
 	for _, item := range value.ItemsOrNil() {
 		if item.Kind != pyjson.StringKind {
-			return nil, store.ErrDelegate
+			return nil, fmt.Errorf("Roster-Feld enthält keinen Text: %s", string(pyjson.Dump(item)))
 		}
 		out = append(out, item.Text)
 	}
@@ -246,7 +247,7 @@ func ticketRepo(ticket *pyjson.Object) (string, error) {
 	}
 	text, ok := raw.(string)
 	if !ok {
-		return "", store.ErrDelegate
+		return "", fmt.Errorf("Ticket-Repo ist kein Text (%T)", raw)
 	}
 	return text, nil
 }
@@ -296,7 +297,7 @@ func TeamForTicketStrict(data *roster.Data, ticket *pyjson.Object) (Team, error)
 			shown = "—"
 		}
 		return Team{}, &roster.Error{Msg: "Repo „" + shown + "“ gehört keinem Team; " +
-			"fab team edit <team> --repo " + shown + " --from mensch"}
+			"heddle team edit <team> --repo " + shown + " --from mensch"}
 	}
 	return team, nil
 }
@@ -405,11 +406,11 @@ func Busy(row pyjson.Value) bool {
 	return word == "working" || word == "blocked"
 }
 
-// Running entspricht agents.running: fab-* ohne Orchestratoren.
+// Running entspricht agents.running: heddle-* ohne Orchestratoren.
 func Running(live map[string]pyjson.Value) map[string]pyjson.Value {
 	rows := map[string]pyjson.Value{}
 	for name, row := range live {
-		if strings.HasPrefix(name, "fab-") && !hc.IsOrchestrator(name) {
+		if strings.HasPrefix(name, "heddle-") && !hc.IsOrchestrator(name) {
 			rows[name] = row
 		}
 	}
@@ -490,7 +491,7 @@ func teamOf(name string, row pyjson.Value, data *roster.Data, owners map[string]
 	if row.IsObject() {
 		labels := row.Obj.GetOr("labels")
 		if labels.IsObject() {
-			team := labels.Obj.GetOr("fab.team")
+			team := labels.Obj.GetOr("heddle.team")
 			if team.Truthy() {
 				return team.PyStr()
 			}
@@ -509,7 +510,7 @@ func teamOf(name string, row pyjson.Value, data *roster.Data, owners map[string]
 			if team.Name == "" {
 				continue
 			}
-			if strings.HasPrefix(name, "fab-"+team.Name+"-") && len(team.Name) > len(best) {
+			if strings.HasPrefix(name, "heddle-"+team.Name+"-") && len(team.Name) > len(best) {
 				best = team.Name
 			}
 		}

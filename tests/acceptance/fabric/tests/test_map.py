@@ -1,4 +1,4 @@
-"""Tests für `fab map`: Projektkarte aus Git und Dateisystem."""
+"""Tests für `heddle map`: Projektkarte aus Git und Dateisystem."""
 import os
 
 from fabric.tests.support import FabricCase

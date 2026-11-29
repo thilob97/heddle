@@ -18,7 +18,7 @@ import (
 func repoTest(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) != 1 {
-		return errDelegate
+		return errUsage
 	}
 	top, err := repoTestRoot(p.rest[0])
 	if err != nil {
@@ -29,7 +29,7 @@ func repoTest(args []string, env Env) error {
 	if !isRegularFile(script) && !isRegularFile(stepsFile) {
 		return UserError{fmt.Sprintf(
 			"Prüfskript fehlt: %s; lege es im UI unter Repos an oder mit "+
-				"fab repo set %s verify --text \"…\" --from mensch",
+				"heddle repo set %s verify --text \"…\" --from mensch",
 			script, pyjson.Repr(top))}
 	}
 	db, err := openDB()

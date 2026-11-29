@@ -1,4 +1,4 @@
-"""Stillstands-Wächter `fab tick`: Regeln 1–6 aus Abschnitt 4 des Vertrags.
+"""Stillstands-Wächter `heddle tick`: Regeln 1–6 aus Abschnitt 4 des Vertrags.
 
 Ein Lauf prüft jedes offene Ticket (`todo`/`doing`) und führt höchstens eine
 Regel aus. `draft`, `review`, `done` und `dropped` bleiben unangetastet.
@@ -50,7 +50,7 @@ COOLDOWN = {
 }
 DELIVERED = ("geweckt", "gestartet", "an orchestrator")
 SILENT = ("unterdrückt: voll", "unterdrückt: ping-pong")
-NOBODY = ("orchestrator", "mensch", "fab")
+NOBODY = ("orchestrator", "mensch", "heddle")
 
 LABEL = "de.herdr.fabric.tick"
 INTERVAL = 60
@@ -138,7 +138,7 @@ def _end_closed_sessions(tickets, live, lines, dry):
     """Lebende Sessions zu done/dropped-Tickets beenden und melden.
 
     Erfasst auch Sessions ohne Eintrag unter `## Sessions` über das
-    `fab.ticket`-Label oder den Terminalnamen (`fab-…-t-<n>`).
+    `heddle.ticket`-Label oder den Terminalnamen (`heddle-…-t-<n>`).
     """
     for ticket in tickets:
         if ticket.get("status") not in ("done", "dropped"):
@@ -226,7 +226,7 @@ def _tick_orchestrator(roster, team_entry, live, lines, dry):
             orchestrator.mark_start_failed(team_entry)
             events.append(
                 "orchestrator", "", "tick", team_name, "Start ohne Antwort",
-                reason="zwei Startversuche ohne fab-Aufruf oder Arbeits-Status",
+                reason="zwei Startversuche ohne heddle-Aufruf oder Arbeits-Status",
             )
             index.rebuild()
             lines.append(
@@ -495,7 +495,7 @@ def _plan(ticket, rule, payload, now):
         text = (
             f"Ticket {tid} „{title}“ wartet seit {_mins(age)} in `doing` ohne "
             f"laufende Session. Letzter Verlauf: {entry}. Bitte arbeite weiter "
-            f"oder schreibe im Ticket mit `fab comment {tid} --from "
+            f"oder schreibe im Ticket mit `heddle comment {tid} --from "
             f"{payload['agent']} \"…\"`."
         )
         return payload["agent"], reason, text, age
@@ -517,8 +517,8 @@ def _plan(ticket, rule, payload, now):
         )
         text = (
             f"Ticket {tid} „{title}“: @{payload['author']} bittet um Prüfung: "
-            f"„{_snippet(payload['text'])}“. Lies `fab show {tid}`, prüfe den "
-            f"Stand und schreibe ein Urteil mit `fab verdict {tid} pass|fail "
+            f"„{_snippet(payload['text'])}“. Lies `heddle show {tid}`, prüfe den "
+            f"Stand und schreibe ein Urteil mit `heddle verdict {tid} pass|fail "
             f"--from {payload['agent']} \"…\"`."
         )
         return payload["agent"], reason, text, age
@@ -526,7 +526,7 @@ def _plan(ticket, rule, payload, now):
     text = (
         f"Ticket {tid} „{title}“ ist `todo`, hat keine Blocker und keine "
         f"laufende Session. Bitte dispatch den zuständigen Agenten und "
-        f"koordiniere den Start (`fab dispatch {tid} --from "
+        f"koordiniere den Start (`heddle dispatch {tid} --from "
         f"{ticket.get('assignee') or 'mensch'}`)."
     )
     return "orchestrator", reason, text, 0
@@ -858,14 +858,14 @@ def _event_reason(number, rule, reason):
 
 # ---------------------------------------------------------------- launchd
 
-AUTOSTART_ENV = "FAB_TICK_AUTOSTART"
-LAUNCH_AGENTS_ENV = "FAB_LAUNCH_AGENTS_DIR"
+AUTOSTART_ENV = "HEDDLE_TICK_AUTOSTART"
+LAUNCH_AGENTS_ENV = "HEDDLE_LAUNCH_AGENTS_DIR"
 _OFF = ("0", "false", "off", "no")
 _ON = ("1", "true", "on", "yes")
 
 
 def launch_agents_dir():
-    """LaunchAgents-Verzeichnis; `FAB_LAUNCH_AGENTS_DIR` lenkt Tests um."""
+    """LaunchAgents-Verzeichnis; `HEDDLE_LAUNCH_AGENTS_DIR` lenkt Tests um."""
     raw = (os.environ.get(LAUNCH_AGENTS_ENV) or "").strip()
     if raw:
         return os.path.abspath(os.path.expanduser(raw))
@@ -878,12 +878,12 @@ def plist_path():
 
 def program_path():
     return os.path.join(
-        os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "fab"
+        os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "heddle"
     )
 
 
 def standard_home():
-    """Datenort ohne `FAB_HOME`; launchd startet ohne die Shell-Umgebung."""
+    """Datenort ohne `HEDDLE_HOME`; launchd startet ohne die Shell-Umgebung."""
     return os.path.abspath(os.path.expanduser(store.DEFAULT_HOME))
 
 
@@ -893,7 +893,7 @@ def _home_deviation():
     standard = standard_home()
     if current != standard:
         return (
-            f"FAB_HOME {current} weicht vom Standard-Home {standard} ab; "
+            f"HEDDLE_HOME {current} weicht vom Standard-Home {standard} ab; "
             "Auftrag nicht angelegt"
         )
     return None
@@ -902,7 +902,7 @@ def _home_deviation():
 def autostart_enabled():
     """Darf dieser Aufruf den launchd-Auftrag selbst anlegen?
 
-    Nur unter macOS, abschaltbar über `FAB_TICK_AUTOSTART=0`. Ohne ausdrückliche
+    Nur unter macOS, abschaltbar über `HEDDLE_TICK_AUTOSTART=0`. Ohne ausdrückliche
     Freigabe (`=1`) bleibt ein Aufruf aus einem Worktree außen vor: dessen Pfad
     verschwindet beim Aufräumen, der Auftrag zeigte danach ins Leere.
     """
@@ -921,8 +921,8 @@ def ensure_installed():
 
     Idempotent: eine vorhandene Plist mit Standard-Home wird weder neu
     geschrieben noch erneut bei launchd angemeldet. Trägt sie ein abweichendes
-    `FAB_HOME`, wird der Auftrag zuvor entfernt und frisch angelegt. Ein Aufruf
-    mit abweichendem `FAB_HOME` (Vorschau/Test) lässt den Auftrag unberührt.
+    `HEDDLE_HOME`, wird der Auftrag zuvor entfernt und frisch angelegt. Ein Aufruf
+    mit abweichendem `HEDDLE_HOME` (Vorschau/Test) lässt den Auftrag unberührt.
     """
     if not autostart_enabled():
         return None
@@ -942,20 +942,20 @@ def ensure_installed():
 
 
 def _plist_home(path):
-    """`FAB_HOME` aus einer vorhandenen Plist; `""` bei kaputter Datei."""
+    """`HEDDLE_HOME` aus einer vorhandenen Plist; `""` bei kaputter Datei."""
     try:
         with open(path, "rb") as handle:
             data = plistlib.load(handle)
     except (OSError, ValueError, plistlib.InvalidFileException):
         return ""
-    return str((data.get("EnvironmentVariables") or {}).get("FAB_HOME") or "")
+    return str((data.get("EnvironmentVariables") or {}).get("HEDDLE_HOME") or "")
 
 
 def payload():
     """Inhalt des launchd-Auftrags.
 
-    `FAB_HOME` steht fest auf dem Standard-Home: launchd startet ohne
-    `FAB_HOME`, und ein Shell-Wert aus einem Test- oder Vorschauaufruf darf
+    `HEDDLE_HOME` steht fest auf dem Standard-Home: launchd startet ohne
+    `HEDDLE_HOME`, und ein Shell-Wert aus einem Test- oder Vorschauaufruf darf
     nicht in den Dauerauftrag wandern.
     """
     return {
@@ -964,7 +964,7 @@ def payload():
         "StartInterval": INTERVAL,
         "RunAtLoad": False,
         "EnvironmentVariables": {
-            "FAB_HOME": standard_home(),
+            "HEDDLE_HOME": standard_home(),
             "PATH": os.environ.get("PATH") or "/usr/local/bin:/usr/bin:/bin",
         },
     }
@@ -974,7 +974,7 @@ def install():
     """Plist schreiben und `launchctl bootstrap` versuchen.
 
     Rückgabe: (Pfad, bootstrap_ok, Hinweis). Ein Bootstrap-Fehler ist nur ein
-    Hinweis; die Datei bleibt liegen. Weicht `FAB_HOME` vom Standard ab, wird
+    Hinweis; die Datei bleibt liegen. Weicht `HEDDLE_HOME` vom Standard ab, wird
     nichts geschrieben und `(None, False, Grund)` zurückgegeben. Eine Marke von
     `uninstall` wird entfernt: der Wächter ist wieder gewollt.
     """
@@ -993,7 +993,7 @@ def uninstall(keep_off=True):
     """`launchctl bootout` versuchen und die Plist löschen.
 
     `keep_off` hinterlegt die Marke `meta.tick_off`, damit der nächste
-    `fab`-Aufruf den Auftrag nicht über den Autostart wieder anlegt; nur
+    `heddle`-Aufruf den Auftrag nicht über den Autostart wieder anlegt; nur
     `install` hebt sie auf.
     """
     target = plist_path()
@@ -1003,13 +1003,13 @@ def uninstall(keep_off=True):
     except FileNotFoundError:
         pass
     if keep_off:
-        store.set_tick_off("fab tick --uninstall")
+        store.set_tick_off("heddle tick --uninstall")
     return target, ok, detail
 
 
 def _launchctl(*args):
-    if os.environ.get("FAB_TICK_NO_LAUNCHCTL"):
-        return False, "FAB_TICK_NO_LAUNCHCTL gesetzt"
+    if os.environ.get("HEDDLE_TICK_NO_LAUNCHCTL"):
+        return False, "HEDDLE_TICK_NO_LAUNCHCTL gesetzt"
     try:
         answer = subprocess.run(
             ["launchctl", *args], capture_output=True, text=True, timeout=60

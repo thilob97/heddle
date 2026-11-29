@@ -24,6 +24,11 @@ func prepareWriteDB(t *testing.T) (*store.DB, string) {
 	t.Setenv("HOME", filepath.Join(home, "home"))
 	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HEDDLE_TICK_AUTOSTART", "0")
+	// HOME ist leer: Commits von heddle brauchen eine Identität ohne ~/.gitconfig.
+	for _, key := range []string{"GIT_AUTHOR", "GIT_COMMITTER"} {
+		t.Setenv(key+"_NAME", "Fabric")
+		t.Setenv(key+"_EMAIL", "fabric@localhost")
+	}
 	path := filepath.Join(home, "heddle.db")
 	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
 	if err != nil {

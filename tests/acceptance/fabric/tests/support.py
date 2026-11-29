@@ -61,6 +61,10 @@ def template_repo():
         _git_at(path, "init", "-q", "-b", "main")
         _git_at(path, "config", "user.email", "test@example.com")
         _git_at(path, "config", "user.name", "Test")
+        # Kein Hintergrund-`git maintenance` nach dem Commit: es schriebe
+        # `maintenance.lock`, während `init_repo` das Template kopiert.
+        _git_at(path, "config", "maintenance.auto", "false")
+        _git_at(path, "config", "gc.auto", "0")
         with open(os.path.join(path, "README.md"), "w", encoding="utf-8") as handle:
             handle.write("start\n")
         _git_at(path, "add", "README.md")

@@ -8,13 +8,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Git für Tests einrichten
-        run: |
-          git config --global user.name ci
-          git config --global user.email ci@example.invalid
-          git config --global init.defaultBranch main
-          git config --global maintenance.auto false
-          git config --global gc.auto 0
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
@@ -26,12 +19,5 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Git für Tests einrichten
-        run: |
-          git config --global user.name ci
-          git config --global user.email ci@example.invalid
-          git config --global init.defaultBranch main
-          git config --global maintenance.auto false
-          git config --global gc.auto 0
       - name: Abnahmesuite gegen bin/heddle
         run: ./scripts/acceptance.sh

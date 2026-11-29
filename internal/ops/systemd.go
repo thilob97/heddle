@@ -148,13 +148,16 @@ func (systemdWatcher) deactivateHint() string {
 	return "systemctl --user disable --now " + systemdTimerName
 }
 func (systemdWatcher) managedHome() string { return systemdHome(systemdServicePath()) }
+
+// installed: schon eine der beiden Unit-Dateien gilt als Auftrag, damit ein
+// halber Stand beim Reparieren erst sauber abgebaut wird.
 func (systemdWatcher) installed() bool {
 	for _, path := range []string{systemdServicePath(), systemdTimerPath()} {
-		if _, err := os.Stat(path); err != nil {
-			return false
+		if _, err := os.Stat(path); err == nil {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // install schreibt Service und Timer, räumt `meta.tick_off` und lädt den

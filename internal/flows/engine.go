@@ -19,6 +19,7 @@ import (
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -960,7 +961,7 @@ func (s *session) action(run *store.FlowRun, definition *pyjson.Object, node *py
 			return pyjson.New().Set("code", 1).Set("ausgabe", "").
 				Set("fehler", err.Error()), nil
 		}
-		cmd := exec.Command("fab", parts...)
+		cmd := exec.Command(selfpath.Executable(), parts...)
 		cmd.Dir = repo
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr

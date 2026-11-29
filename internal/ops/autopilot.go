@@ -1,14 +1,12 @@
 // Autopilot-Steuerung wie fablib/autopilot.py: Status in `meta.autopilot`,
 // Log in `autopilot_log`, Pausemarke in `meta.autopilot_pause`, Start im
-// Terminal `autopilot`. Die Schleife selbst (`autopilot run`) bleibt bei der
-// Python-CLI.
+// Terminal `autopilot` mit heddle selbst als `autopilot run`.
 package ops
 
 import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -20,6 +18,7 @@ import (
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
+	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -209,11 +208,7 @@ func Start(db *store.DB, until string, cwd string) (StartResult, error) {
 	if _, ok := live[AutopilotTerminal]; ok {
 		return StartResult{}, errors.New("Autopilot läuft schon (Terminal autopilot)")
 	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		return StartResult{}, errors.New("python3 nicht im PATH; die Python-CLI braucht es")
-	}
-	argv := []string{python, ProgramPath(), "autopilot", "run", "--until", value}
+	argv := []string{selfpath.Executable(), "autopilot", "run", "--until", value}
 	if _, err := hc.Run(AutopilotTerminal, repo, argv, nil,
 		[][2]string{{"fab.role", "autopilot"}}, true); err != nil {
 		return StartResult{}, err

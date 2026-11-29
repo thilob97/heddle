@@ -104,8 +104,7 @@ Phase 3 ist vollständig.
 - [x] `pause`/`resume`, `autopilot start|stop|resume`, `alarm ack`, `backup`,
   `tick --install|--uninstall`
 - [x] Nebenwirkungen jedes Aufrufs (launchd-Wächter anlegen, Wächter-Alarm
-  veröffentlichen) schreibt heddle selbst; die Plist zeigt bis Phase 5 weiter
-  auf die Python-CLI.
+  veröffentlichen) schreibt heddle selbst.
 
 - [x] `tick` (Regeln 1–6, Stillstand, Sessions, Orchestrator-Fristen,
   Workflows in derselben Transaktion, `--dry-run`)
@@ -127,10 +126,13 @@ Wortlaut aus Python-Bibliotheken stammt (JSON-Syntaxfehler in Eingaben).
 
 - argparse-Hilfe und -Fehlermeldungen in Go nachbilden; JSON-Syntaxfehler im
   Python-Wortlaut; danach Weitergabe (`internal/fallback`) entfernen.
-- Schaltpunkte, die heute noch `fab` aufrufen: Autopilot-Schleife und
-  Workflow-Aktionen (`fab …` über PATH), Vorschau-Seeding (`fab new`),
-  `autopilot start` (startet `python3 <fab> autopilot run`), launchd-Plist
-  (`ProgramArguments` → Python-CLI).
+- [x] Stufe 1: heddle ist sein eigenes Programm. launchd-Plist,
+  `autopilot start` und Workflow-`fab`-Aktionen zeigen auf das laufende
+  heddle (`internal/selfpath`); Wächter-Autostart wie in Python nur außerhalb
+  von `/worktrees/`. `make install` legt einen sauberen, versionierten Build
+  nach `~/.local/bin/heddle`; `~/.local/bin/fab` zeigt darauf.
+- [ ] Noch über PATH `fab`: Autopilot-Schleife (`fab …`), Vorschau-Seeding
+  (`fab new`) → mit der Umbenennung auf `heddle`.
 - Mods rufen `heddle` statt `${appHome()}/fabric/fab`.
 - Umgebungsvariablen `FAB_*` → `HEDDLE_*`, Datenordner nach
   `~/.local/share/heddle` (mit Umzug).

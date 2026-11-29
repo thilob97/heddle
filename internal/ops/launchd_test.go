@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/thilob97/heddle/internal/selfpath"
 )
 
 // TestPayloadTextPrueftPlistlibBytes vergleicht die Plist byte-gleich mit der
@@ -14,11 +16,10 @@ func TestPayloadTextPrueftPlistlibBytes(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("PATH", "/usr/local/bin:/usr/bin:/bin")
-	t.Setenv("HEDDLE_FALLBACK", filepath.Join(dir, "fabric", "fab"))
 	t.Setenv("FAB_LAUNCH_AGENTS_DIR", "")
 
 	home := filepath.Join(dir, ".config", "herdr-app", "data", "fabric")
-	fab := filepath.Join(dir, "fabric", "fab")
+	self := selfpath.Executable()
 	want := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -43,7 +44,7 @@ func TestPayloadTextPrueftPlistlibBytes(t *testing.T) {
 	<integer>60</integer>
 </dict>
 </plist>
-`, home, fab)
+`, home, self)
 	if got := PayloadText(); got != want {
 		t.Fatalf("Plist weicht ab:\n-- ist --\n%s\n-- soll --\n%s", got, want)
 	}
@@ -52,7 +53,6 @@ func TestPayloadTextPrueftPlistlibBytes(t *testing.T) {
 func TestPlistHomeLiestUmgebung(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
-	t.Setenv("HEDDLE_FALLBACK", filepath.Join(dir, "fabric", "fab"))
 	t.Setenv("PATH", "/usr/bin:/bin")
 	t.Setenv("FAB_LAUNCH_AGENTS_DIR", filepath.Join(dir, "LaunchAgents"))
 	target := PlistPath()
@@ -76,7 +76,6 @@ func TestPlistHomeLiestUmgebung(t *testing.T) {
 func TestPlistEscapedSonderzeichen(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir+"&<x>")
-	t.Setenv("HEDDLE_FALLBACK", filepath.Join(dir, "fabric", "fab"))
 	t.Setenv("PATH", "/usr/bin:/bin")
 	t.Setenv("FAB_LAUNCH_AGENTS_DIR", "")
 	text := PayloadText()

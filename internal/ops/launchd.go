@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thilob97/heddle/internal/fallback"
+	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -50,15 +50,10 @@ func LaunchAgentsDir() string {
 // PlistPath entspricht tick.plist_path.
 func PlistPath() string { return filepath.Join(LaunchAgentsDir(), Label+".plist") }
 
-// ProgramPath entspricht tick.program_path: die Python-CLI, auf die der
-// Dauerauftrag zeigt. Bis Phase 5 bleibt das die Python-Fassung.
-func ProgramPath() string {
-	path := abs(expandUser(fallback.Path()))
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
-	}
-	return path
-}
+// ProgramPath ist der Pfad des laufenden heddle: auf ihn zeigt der
+// Dauerauftrag. Pythons tick.program_path zeigt entsprechend auf die
+// Python-CLI; die Prüfung auf `/worktrees/` bleibt in AutostartEnabled.
+func ProgramPath() string { return selfpath.Executable() }
 
 // StandardHome entspricht tick.standard_home: der Datenort ohne FAB_HOME,
 // denn launchd startet ohne die Shell-Umgebung.

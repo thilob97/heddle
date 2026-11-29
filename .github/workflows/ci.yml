@@ -45,8 +45,8 @@ jobs:
         run: make dist FORCE=1
       - name: install.sh offline prüfen
         run: |
-          test "$(wc -l < dist/checksums.txt)" -eq 4
-          asset=$(awk 'NR == 1 { print $2 }' dist/checksums.txt)
+          test "$(wc -l < dist/checksums.txt)" -eq 8
+          asset=$(awk '$2 ~ /\.tar\.gz$/ { print $2; exit }' dist/checksums.txt)
           version=${asset#heddle_}
           version=${version%_*_*.tar.gz}
           tmp=$(mktemp -d)

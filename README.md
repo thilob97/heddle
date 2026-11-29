@@ -47,8 +47,10 @@ heddle settings set attachment_cache ~/.config/herdr-app/data/heddle-cache
 **Wächter (launchd, macOS)**
 
 `heddle tick --install` legt `dev.heddle.tick` unter
-`~/Library/LaunchAgents` an; `heddle tick --uninstall` entfernt ihn.
-`HEDDLE_TICK_AUTOSTART=0` schaltet den Autostart aus,
+`~/Library/LaunchAgents` an; `heddle tick --uninstall` entfernt ihn. Fehlt der
+Auftrag, legt ihn jeder Aufruf des installierten heddle
+(`~/.local/bin/heddle`) selbst an; Entwicklungs-Builds tun das nicht.
+`HEDDLE_TICK_AUTOSTART=0|1` erzwingt aus bzw. an,
 `HEDDLE_TICK_NO_LAUNCHCTL=1` verhindert `launchctl`-Aufrufe (Tests).
 
 **Umgebungsvariablen**

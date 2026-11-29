@@ -132,9 +132,10 @@ einige `nargs="+"`-Formen mit abgekürzten Optionen).
 - [x] Weitergabe (`internal/fallback`) entfernt; `version` nativ.
 - [x] Stufe 1: heddle ist sein eigenes Programm. launchd-Plist,
   `autopilot start` und Workflow-`fab`-Aktionen zeigen auf das laufende
-  heddle (`internal/selfpath`); Wächter-Autostart wie in Python nur außerhalb
-  von `/worktrees/`. `make install` legt einen sauberen, versionierten Build
-  nach `~/.local/bin/heddle`; `~/.local/bin/fab` zeigt darauf.
+  heddle (`internal/selfpath`); Wächter-Autostart nur aus dem installierten
+  heddle (`~/.local/bin/heddle`), nie aus Entwicklungs-Builds.
+  `make install` legt einen sauberen, versionierten Build nach
+  `~/.local/bin/heddle`.
 - [x] Unteraufrufe gehen an das laufende heddle (`internal/selfpath`), nicht
   mehr über PATH `fab`.
 - [x] Mods rufen `${home()}/.local/bin/heddle`.
@@ -145,4 +146,9 @@ einige `nargs="+"`-Formen mit abgekürzten Optionen).
   Anhangspfade absolut, Lesemodelle neu; `heddle migrate` und automatisch
   beim Öffnen. Eine alte `fabric.db` im Datenordner wird übernommen.
 - [x] `docs/contract/` wird von heddle selbst erzeugt (`make contract`).
-- Python-CLI aus `herdr-config` entfernen (außerhalb dieses Repos).
+- [x] Python-CLI aus `herdr-config` entfernt; Mods, Doku und Prompts dort
+  sprechen heddle. Live umgezogen am 2026-11-29 (v0.2.1): Daten nach
+  `~/.local/share/heddle`, Schema 5, Anhang-Cache
+  `~/.config/herdr-app/data/heddle-cache`, Alias `fab` entfernt.
+
+Phase 5 ist abgeschlossen.

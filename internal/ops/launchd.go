@@ -51,15 +51,31 @@ func LaunchAgentsDir() string {
 func PlistPath() string { return filepath.Join(LaunchAgentsDir(), Label+".plist") }
 
 // ProgramPath ist der Pfad des laufenden heddle: auf ihn zeigt der
-// Dauerauftrag. Pythons tick.program_path zeigt entsprechend auf die
-// Python-CLI; die Prüfung auf `/worktrees/` bleibt in AutostartEnabled.
+// Dauerauftrag.
 func ProgramPath() string { return selfpath.Executable() }
 
 // StandardHome entspricht tick.standard_home: der Datenort ohne HEDDLE_HOME,
 // denn launchd startet ohne die Shell-Umgebung.
 func StandardHome() string { return abs(expandUser(store.DefaultHome)) }
 
-// AutostartEnabled entspricht tick.autostart_enabled.
+// InstalledPath ist der Ort, an den `make install` heddle legt
+// (`~/.local/bin/heddle`), mit aufgelösten Symlinks.
+func InstalledPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	path := filepath.Join(home, ".local", "bin", "heddle")
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
+}
+
+// AutostartEnabled: Ohne ausdrückliche Wahl (HEDDLE_TICK_AUTOSTART) legt nur
+// das installierte heddle den Wächter an. Entwicklungs-Builds (`bin/heddle`,
+// Worktrees, `go run`) würden sonst einen Dauerauftrag auf sich selbst
+// einrichten.
 func AutostartEnabled() bool {
 	raw := strings.ToLower(strings.TrimSpace(os.Getenv(autostartEnv)))
 	if contains(offValues, raw) {
@@ -71,7 +87,7 @@ func AutostartEnabled() bool {
 	if contains(onValues, raw) {
 		return true
 	}
-	return !strings.Contains(ProgramPath(), "/worktrees/")
+	return ProgramPath() == InstalledPath()
 }
 
 // TickDisabled entspricht store.tick_disabled: Marke `meta.tick_off`.

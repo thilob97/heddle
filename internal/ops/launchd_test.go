@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -81,5 +82,31 @@ func TestPlistEscapedSonderzeichen(t *testing.T) {
 	text := PayloadText()
 	if !strings.Contains(text, "&amp;&lt;x&gt;") {
 		t.Fatalf("Sonderzeichen nicht maskiert:\n%s", text)
+	}
+}
+
+func TestAutostartNurFuerInstalliertesHeddle(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd nur auf macOS")
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv(autostartEnv, "")
+	if AutostartEnabled() {
+		t.Fatalf("Test-Binary %s ist nicht installiert, Autostart muss aus sein", ProgramPath())
+	}
+	t.Setenv(autostartEnv, "1")
+	if !AutostartEnabled() {
+		t.Fatal("HEDDLE_TICK_AUTOSTART=1 muss den Autostart erzwingen")
+	}
+	installed := filepath.Join(os.Getenv("HOME"), ".local", "bin", "heddle")
+	if err := os.MkdirAll(filepath.Dir(installed), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(selfpath.Executable(), installed); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(autostartEnv, "")
+	if !AutostartEnabled() {
+		t.Fatal("das installierte heddle muss den Wächter anlegen")
 	}
 }

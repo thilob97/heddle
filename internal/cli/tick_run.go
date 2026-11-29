@@ -1,5 +1,5 @@
 // `tick` – der Stillstands-Wächter selbst, wie cli.cmd_tick ohne die
-// launchd-Schalter.
+// Wächter-Schalter.
 package cli
 
 import (

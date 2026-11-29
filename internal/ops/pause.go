@@ -158,9 +158,9 @@ func ResumeFabric(db *store.DB, actor string, emit func(string)) ([]wake.Result,
 		return nil, err
 	}
 	if path == "" {
-		emit("Hinweis: launchd-Auftrag nicht angelegt: " + detail)
+		emit("Hinweis: " + WatcherName() + " nicht angelegt: " + detail)
 	} else if !ok {
-		emit("Hinweis: launchctl bootstrap: " + detail)
+		emit("Hinweis: " + WatcherActivateHint() + ": " + detail)
 	}
 	names, err := teamNames(data)
 	if err != nil {

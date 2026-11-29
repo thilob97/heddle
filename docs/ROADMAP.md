@@ -152,3 +152,19 @@ einige `nargs="+"`-Formen mit abgekürzten Optionen).
   `~/.config/herdr-app/data/heddle-cache`, Alias `fab` entfernt.
 
 Phase 5 ist abgeschlossen.
+
+## Phase 6 – Verteilung
+
+- [x] Releases: Tag `v*` → GitHub-Workflow baut mit `make dist`
+  (`scripts/dist.sh`) vier reproduzierbare Archive (macOS/Linux ×
+  amd64/arm64, ohne CGO) plus `checksums.txt` und veröffentlicht sie; danach
+  installiert eine Matrix (Ubuntu, macOS) das Release zur Probe.
+- [x] `install.sh`: System/Architektur erkennen, über `gh` oder
+  `GITHUB_TOKEN` laden (privates Repo), SHA-256 prüfen, atomar nach
+  `~/.local/bin/heddle`, Wächter einrichten; `--version`, `--dir`,
+  `--from-dir` (offline), `--no-watcher`, `--uninstall`. Erneut ausführen =
+  Update.
+- [x] Wächter unter Linux: systemd-User-Timer (`internal/ops/systemd.go`)
+  hinter derselben Schnittstelle wie launchd; Pause/Resume, Autostart und
+  Alarm plattformneutral.
+- [x] Abnahmesuite läuft auch unter Linux (CI-Job `acceptance-linux`).

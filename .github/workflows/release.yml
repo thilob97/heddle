@@ -1,0 +1,43 @@
+name: release
+on:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Distribution bauen
+        run: make dist
+      - name: Release anlegen und Artefakte hochladen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "${GITHUB_REF_NAME}" --generate-notes
+  install:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installation aus dem Release prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export HOME
+          HOME=$(mktemp -d)
+          sh ./install.sh --version "${GITHUB_REF_NAME}" \
+            --dir "$HOME/.local/bin" --no-watcher
+          "$HOME/.local/bin/heddle" --version | grep -F "${GITHUB_REF_NAME}"

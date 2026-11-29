@@ -1,5 +1,5 @@
 // Nebenwirkungen jedes nativen Aufrufs, wie fablib.cli.main sie vor dem
-// Befehl erledigt: fehlenden launchd-Auftrag anlegen und den Wächter-Alarm im
+// Befehl erledigt: fehlenden Wächter-Auftrag anlegen und den Wächter-Alarm im
 // Index veröffentlichen. Fehler bleiben folgenlos – der Befehl darf daran
 // nicht scheitern.
 package ops
@@ -40,7 +40,7 @@ func Preflight(args []string) {
 	if err != nil {
 		// Wie fablib.cli.main: eine fehlende Ablage zuerst anlegen/migrieren,
 		// dann die Nebenwirkungen ausführen. Ohne diesen Schritt bliebe der
-		// launchd-Auftrag beim ersten Aufruf in einem frischen HEDDLE_HOME aus.
+		// Wächter-Auftrag beim ersten Aufruf in einem frischen HEDDLE_HOME aus.
 		if ensureErr := bootstrap.Ensure(); ensureErr != nil {
 			// Der Befehl scheitert gleich selbst, bevor Nebenwirkungen entstehen.
 			return

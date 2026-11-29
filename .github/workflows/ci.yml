@@ -21,3 +21,35 @@ jobs:
           go-version-file: go.mod
       - name: Abnahmesuite gegen bin/heddle
         run: ./scripts/acceptance.sh
+  acceptance-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Abnahmesuite gegen bin/heddle
+        run: ./scripts/acceptance.sh
+  install-offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Distribution offline bauen
+        run: make dist FORCE=1
+      - name: install.sh offline prüfen
+        run: |
+          test "$(wc -l < dist/checksums.txt)" -eq 4
+          asset=$(awk 'NR == 1 { print $2 }' dist/checksums.txt)
+          version=${asset#heddle_}
+          version=${version%_*_*.tar.gz}
+          tmp=$(mktemp -d)
+          sh ./install.sh --from-dir dist --version "$version" \
+            --dir "$tmp/bin" --no-watcher
+          "$tmp/bin/heddle" --version | grep -F "$version"

@@ -84,7 +84,7 @@ func cmdTick(args []string, env Env) error {
 		return errUsage
 	}
 	if (install || uninstall) && p.switches["--dry-run"] {
-		return UserError{Msg: "--dry-run gilt nur für den Prüflauf, nicht für launchd"}
+		return UserError{Msg: "--dry-run gilt nur für den Prüflauf, nicht für " + ops.WatcherShortName()}
 	}
 	if !install && !uninstall {
 		return runTick(p.switches["--dry-run"], env)
@@ -103,14 +103,14 @@ func cmdTick(args []string, env Env) error {
 			fmt.Fprintln(env.Stdout, "Hinweis: "+detail)
 			return ExitError{Code: 1}
 		}
-		fmt.Fprintln(env.Stdout, "launchd-Auftrag installiert: "+path)
+		fmt.Fprintln(env.Stdout, ops.WatcherName()+" installiert: "+path)
 		if strings.Contains(ops.ProgramPath(), "/worktrees/") {
 			fmt.Fprintln(env.Stdout,
 				"Hinweis: der Auftrag zeigt auf einen Worktree; für den "+
 					"Dauerbetrieb aus dem Haupt-Checkout installieren.")
 		}
 		if !ok {
-			fmt.Fprintln(env.Stdout, "Hinweis: launchctl bootstrap: "+detail)
+			fmt.Fprintln(env.Stdout, "Hinweis: "+ops.WatcherActivateHint()+": "+detail)
 		}
 		return nil
 	}
@@ -118,12 +118,12 @@ func cmdTick(args []string, env Env) error {
 	if err != nil {
 		return wakeError(err)
 	}
-	fmt.Fprintln(env.Stdout, "launchd-Auftrag entfernt: "+path)
+	fmt.Fprintln(env.Stdout, ops.WatcherName()+" entfernt: "+path)
 	fmt.Fprintln(env.Stdout,
 		"Wächter aus: heddle tick weckt und startet nichts mehr, auch nicht "+
 			"aus dem Fabric-Fenster; heddle tick --install schaltet ihn wieder ein.")
 	if !ok {
-		fmt.Fprintln(env.Stdout, "Hinweis: launchctl bootout: "+detail)
+		fmt.Fprintln(env.Stdout, "Hinweis: "+ops.WatcherDeactivateHint()+": "+detail)
 	}
 	return nil
 }

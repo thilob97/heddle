@@ -1,16 +1,19 @@
-"""Stillstands-Wächter `heddle tick`: Regeln 1–6, Idempotenz, launchd."""
+"""Stillstands-Wächter `heddle tick`: Regeln 1–6, Idempotenz, launchd/systemd."""
 import json
 import os
 import plistlib
 import subprocess
 import sys
 import types
+import unittest
 from unittest import mock
 
 from fabric.fablib import store, tick
 from fabric.tests.support import HEDDLE, FabricCase, program_path
 
 MINUTE = 60 * 1000
+DARWIN = sys.platform == "darwin"
+LINUX = sys.platform.startswith("linux")
 
 
 class TickCase(FabricCase):
@@ -843,6 +846,7 @@ class TickCase(FabricCase):
 
     # -- launchd
 
+    @unittest.skipUnless(DARWIN, "launchd nur auf macOS")
     def test_install_und_uninstall(self):
         guard = {"HEDDLE_TICK_NO_LAUNCHCTL": "1", "HEDDLE_HOME": self.standard_home()}
         result = self.ok("tick", "--install", env=guard)
@@ -878,6 +882,7 @@ class TickCase(FabricCase):
         with mock.patch.dict(os.environ, {"HEDDLE_HOME": self.standard_home()}):
             self.assertFalse(store.tick_disabled())
 
+    @unittest.skipUnless(DARWIN, "launchd nur auf macOS")
     def test_install_ohne_launchd_ist_nur_hinweis(self):
         path = os.path.join(self.bin, "launchctl")
         self._write(path, "#!/bin/sh\necho 'nicht geladen' >&2\nexit 1\n")
@@ -899,6 +904,7 @@ class TickCase(FabricCase):
 
     # -- automatische Einrichtung
 
+    @unittest.skipUnless(DARWIN, "launchd nur auf macOS")
     def test_install_mit_abweichendem_home_schreibt_nichts(self):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
@@ -915,6 +921,7 @@ class TickCase(FabricCase):
         self.assertFalse(os.path.exists(agents))
         self.assertFalse(os.path.exists(log))
 
+    @unittest.skipUnless(DARWIN, "launchd nur auf macOS")
     def test_abweichendes_home_im_auftrag_wird_repariert(self):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
@@ -945,9 +952,11 @@ class TickCase(FabricCase):
         )
         with open(log, encoding="utf-8") as handle:
             calls = handle.read().splitlines()
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 3)
         self.assertIn("bootout", calls[0])
-        self.assertIn("bootstrap", calls[1])
+        self.assertTrue(calls[1].startswith("bootout gui/"))
+        self.assertTrue(calls[1].endswith("/dev.heddle.tick"))
+        self.assertIn("bootstrap", calls[2])
 
     def launchctl_stub(self):
         """Stub protokolliert `launchctl`-Aufrufe, statt sie auszuführen."""
@@ -960,6 +969,7 @@ class TickCase(FabricCase):
         os.chmod(path, 0o755)
         return log
 
+    @unittest.skipUnless(DARWIN, "launchd nur auf macOS")
     def test_erster_aufruf_installiert_den_auftrag_genau_einmal(self):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
@@ -978,8 +988,11 @@ class TickCase(FabricCase):
         self.assertEqual(data["ProgramArguments"][1:], ["tick"])
         with open(log, encoding="utf-8") as handle:
             calls = handle.read().splitlines()
-        self.assertEqual(len(calls), 1)
-        self.assertIn("bootstrap", calls[0])
+        # Neu einrichten meldet einen evtl. geladenen Auftrag erst ab.
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(calls[0].endswith("/dev.heddle.tick"))
+        self.assertIn("bootout", calls[0])
+        self.assertIn("bootstrap", calls[1])
 
         with open(plist, encoding="utf-8") as handle:
             before = handle.read()
@@ -987,8 +1000,9 @@ class TickCase(FabricCase):
         with open(plist, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), before)
         with open(log, encoding="utf-8") as handle:
-            self.assertEqual(len(handle.read().splitlines()), 1)
+            self.assertEqual(len(handle.read().splitlines()), 2)
 
+    @unittest.skipUnless(DARWIN, "launchd nur auf macOS")
     def test_abgeschalteter_autostart_schreibt_nichts(self):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
@@ -1001,6 +1015,7 @@ class TickCase(FabricCase):
         self.assertFalse(os.path.exists(agents))
         self.assertFalse(os.path.exists(log))
 
+    @unittest.skipUnless(DARWIN, "launchd nur auf macOS")
     def test_uninstall_bleibt_bis_zum_install_aus(self):
         agents = os.path.join(self.tmp, "LaunchAgents")
         log = self.launchctl_stub()
@@ -1031,6 +1046,233 @@ class TickCase(FabricCase):
         os.remove(plist)
         self.ok("list", "--json", env=env)
         self.assertTrue(os.path.isfile(plist))
+
+    # -- systemd (Linux)
+
+    def systemctl_stub(self):
+        """Stub protokolliert `systemctl --user`-Aufrufe, statt sie auszuführen."""
+        log = os.path.join(self.tmp, "systemctl.log")
+        path = os.path.join(self.bin, "systemctl")
+        self._write(
+            path,
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$SYSTEMCTL_LOG\"\nexit 0\n",
+        )
+        os.chmod(path, 0o755)
+        return log
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_install_und_uninstall(self):
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        log = self.systemctl_stub()
+        env = {
+            "HEDDLE_HOME": self.standard_home(),
+            "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+            "SYSTEMCTL_LOG": log,
+        }
+        service = os.path.join(unit_dir, "heddle-tick.service")
+        timer = os.path.join(unit_dir, "heddle-tick.timer")
+        result = self.ok("tick", "--install", env=env)
+        self.assertIn("systemd-Timer installiert", result.stdout)
+        self.assertIn(service, result.stdout)
+        self.assertTrue(os.path.isfile(service))
+        self.assertTrue(os.path.isfile(timer))
+
+        service_text = self._read(service)
+        self.assertIn("Type=oneshot", service_text)
+        self.assertIn("ExecStart=" + program_path() + " tick", service_text)
+        self.assertIn("HEDDLE_HOME=" + self.standard_home(), service_text)
+        self.assertIn("PATH=", service_text)
+        timer_text = self._read(timer)
+        self.assertIn("OnBootSec=1min", timer_text)
+        self.assertIn("OnUnitActiveSec=1min", timer_text)
+        self.assertIn("AccuracySec=10s", timer_text)
+        self.assertIn("WantedBy=timers.target", timer_text)
+
+        calls = self._read(log).splitlines()
+        self.assertEqual(
+            calls,
+            ["--user daemon-reload", "--user enable --now heddle-tick.timer"],
+        )
+
+        result = self.ok("tick", "--uninstall", env=env)
+        self.assertIn("systemd-Timer entfernt", result.stdout)
+        self.assertIn(service, result.stdout)
+        self.assertFalse(os.path.exists(service))
+        self.assertFalse(os.path.exists(timer))
+        self.assertEqual(
+            self._read(log).splitlines()[-2:],
+            ["--user disable --now heddle-tick.timer", "--user daemon-reload"],
+        )
+        with mock.patch.dict(os.environ, {"HEDDLE_HOME": self.standard_home()}):
+            self.assertTrue(store.tick_disabled())
+        self.assertFalse(
+            os.path.exists(os.path.join(self.standard_home(), "tick-off"))
+        )
+
+        self.ok("tick", "--install", env=env)
+        with mock.patch.dict(os.environ, {"HEDDLE_HOME": self.standard_home()}):
+            self.assertFalse(store.tick_disabled())
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_install_ohne_systemctl_ist_nur_hinweis(self):
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        result = self.ok(
+            "tick", "--install",
+            env={
+                "HEDDLE_TICK_NO_SYSTEMCTL": "1",
+                "HEDDLE_HOME": self.standard_home(),
+                "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+            },
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Hinweis", result.stdout)
+        self.assertTrue(
+            os.path.isfile(os.path.join(unit_dir, "heddle-tick.service"))
+        )
+        self.assertTrue(
+            os.path.isfile(os.path.join(unit_dir, "heddle-tick.timer"))
+        )
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_install_mit_abweichendem_home_schreibt_nichts(self):
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        log = self.systemctl_stub()
+        result = self.cli(
+            "tick", "--install",
+            env={
+                "HEDDLE_HOME": self.home,
+                "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+                "SYSTEMCTL_LOG": log,
+            },
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HEDDLE_HOME", result.stdout)
+        self.assertFalse(os.path.exists(unit_dir))
+        self.assertFalse(os.path.exists(log))
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_abweichendes_home_im_auftrag_wird_repariert(self):
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        log = self.systemctl_stub()
+        os.makedirs(unit_dir, exist_ok=True)
+        service = os.path.join(unit_dir, "heddle-tick.service")
+        self._write(
+            service,
+            "[Service]\nEnvironment=HEDDLE_HOME=/tmp/woanders\n",
+        )
+        self.ok(
+            "list",
+            "--json",
+            env={
+                "HEDDLE_TICK_AUTOSTART": "1",
+                "HEDDLE_HOME": self.standard_home(),
+                "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+                "SYSTEMCTL_LOG": log,
+            },
+        )
+        self.assertIn(
+            "Environment=HEDDLE_HOME=" + self.standard_home(), self._read(service)
+        )
+        calls = self._read(log).splitlines()
+        self.assertIn("--user disable --now heddle-tick.timer", calls[0])
+        self.assertIn("--user enable --now heddle-tick.timer", calls[-1])
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_erster_aufruf_installiert_den_auftrag_genau_einmal(self):
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        log = self.systemctl_stub()
+        env = {
+            "HEDDLE_TICK_AUTOSTART": "1",
+            "HEDDLE_HOME": self.standard_home(),
+            "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+            "SYSTEMCTL_LOG": log,
+        }
+        self.ok("list", "--json", env=env)
+        service = os.path.join(unit_dir, "heddle-tick.service")
+        self.assertTrue(os.path.isfile(service))
+        self.assertTrue(
+            os.path.isfile(os.path.join(unit_dir, "heddle-tick.timer"))
+        )
+        self.assertIn("ExecStart=" + program_path() + " tick", self._read(service))
+        self.assertEqual(
+            self._read(log).splitlines(),
+            ["--user daemon-reload", "--user enable --now heddle-tick.timer"],
+        )
+
+        before = self._read(service)
+        self.ok("list", "--json", env=env)
+        self.assertEqual(self._read(service), before)
+        self.assertEqual(len(self._read(log).splitlines()), 2)
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_abgeschalteter_autostart_schreibt_nichts(self):
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        log = self.systemctl_stub()
+        self.ok(
+            "list",
+            "--json",
+            env={
+                "HEDDLE_TICK_AUTOSTART": "0",
+                "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+                "SYSTEMCTL_LOG": log,
+            },
+        )
+        self.assertFalse(os.path.exists(unit_dir))
+        self.assertFalse(os.path.exists(log))
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_uninstall_bleibt_bis_zum_install_aus(self):
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        log = self.systemctl_stub()
+        env = {
+            "HEDDLE_TICK_AUTOSTART": "1",
+            "HEDDLE_HOME": self.standard_home(),
+            "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+            "SYSTEMCTL_LOG": log,
+        }
+        service = os.path.join(unit_dir, "heddle-tick.service")
+        self.ok("list", "--json", env=env)
+        self.assertTrue(os.path.isfile(service))
+        self.ok("tick", "--uninstall", env=env)
+        self.assertFalse(os.path.exists(service))
+        # Der nächste Aufruf legt den Auftrag nicht wieder an, und `heddle tick`
+        # (auch aus dem Takt des Fabric-Fensters) weckt nichts.
+        self.ok("list", "--json", env=env)
+        self.assertFalse(os.path.exists(service))
+        self.clear_log()
+        result = self.ok("tick", env=env)
+        self.assertIn("Wächter aus", result.stdout)
+        self.assertEqual(self.hc_calls("run"), [])
+        self.assertEqual(self.hc_calls("send"), [])
+        self.ok("tick", "--install", env=env)
+        self.assertTrue(os.path.isfile(service))
+        self.ok("tick", "--uninstall", env=env)
+        self.ok("tick", "--install", env=env)
+        os.remove(service)
+        self.ok("list", "--json", env=env)
+        self.assertTrue(os.path.isfile(service))
+
+    @unittest.skipUnless(LINUX, "systemd nur auf Linux")
+    def test_systemd_autostart_nur_fuer_installiertes_heddle(self):
+        unit_dir = os.path.join(self.tmp, "systemd-user")
+        log = self.systemctl_stub()
+        env = {
+            "HEDDLE_TICK_AUTOSTART": "",
+            "HEDDLE_HOME": self.standard_home(),
+            "HEDDLE_SYSTEMD_USER_DIR": unit_dir,
+            "SYSTEMCTL_LOG": log,
+        }
+        self.ok("list", "--json", env=env)
+        self.assertFalse(os.path.exists(unit_dir))
+        self.assertFalse(os.path.exists(log))
+
+        installed = os.path.join(self.fake_home, ".local", "bin", "heddle")
+        os.makedirs(os.path.dirname(installed), exist_ok=True)
+        os.symlink(program_path(), installed)
+        self.ok("list", "--json", env=env)
+        self.assertTrue(
+            os.path.isfile(os.path.join(unit_dir, "heddle-tick.service"))
+        )
 
     # -- Alarm bei ausbleibendem Tick
 

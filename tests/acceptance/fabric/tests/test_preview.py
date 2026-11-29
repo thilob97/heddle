@@ -16,6 +16,27 @@ from fabric.fablib.errors import FabError
 from fabric.tests.support import FABRIC, FabricCase
 
 
+def process_running(pid):
+    """Läuft `pid` noch? Ein Zombie gilt als beendet.
+
+    Auf Linux bleibt ein beendeter Prozess Zombie, bis PID 1 ihn erntet. In
+    einem Docker-Container, dessen PID 1 kein Init ist, passiert das nie;
+    `os.kill(pid, 0)` würde den Zombie dann fälschlich als lebend melden.
+    """
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    if sys.platform.startswith("linux"):
+        try:
+            with open(f"/proc/{pid}/stat", "rb") as handle:
+                state = handle.read().split(b") ", 1)[1].split()[0]
+        except (OSError, IndexError):
+            return False
+        return state != b"Z"
+    return True
+
+
 class PreviewTests(FabricCase):
     def preview_root(self, tid):
         return os.path.join(self.env["HEDDLE_PREVIEW_ROOT"], tid)
@@ -215,8 +236,7 @@ class PreviewTests(FabricCase):
         result = self.ok("preview", "stop", tid)
         self.assertIn("Vorschau beendet", result.stdout)
         self.assertFalse(os.path.exists(root))
-        with self.assertRaises(OSError):
-            os.kill(pid, 0)
+        self.assertFalse(process_running(pid), f"Prozess {pid} läuft noch")
         self.assertIn(["server", "stop"], self.hc_calls("server"))
 
     def test_start_seedet_repos_und_kontextseite(self):

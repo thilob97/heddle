@@ -1,4 +1,4 @@
-// Package selfpath findet das laufende heddle-Programm. Auftrag (launchd),
+// Package selfpath findet das laufende heddle-Programm. Wächter-Auftrag,
 // Autopilot-Start und Workflow-Aktionen zeigen auf denselben Pfad.
 package selfpath
 

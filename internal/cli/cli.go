@@ -59,7 +59,7 @@ func register(name string, command Command) {
 
 // openDB öffnet die Ablage für einen Befehl. Eine fehlende oder alte Ablage
 // legt heddle selbst an bzw. hebt sie (bootstrap). Die Nebenwirkungen jedes
-// Aufrufs (launchd-Wächter, Wächter-Alarm) hat Run vorher selbst erledigt.
+// Aufrufs (Wächter, Wächter-Alarm) hat Run vorher selbst erledigt.
 func openDB() (*store.DB, error) {
 	if err := bootstrap.Ensure(); err != nil {
 		return nil, err

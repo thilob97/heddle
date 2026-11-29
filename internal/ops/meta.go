@@ -1,5 +1,6 @@
-// Package ops bildet die verwaltenden Befehle der Python-CLI nach: launchd-
-// Wächter, Autopilot-Steuerung, Pause/Fortsetzen, Alarm quittieren und
+// Package ops bildet die verwaltenden Befehle der Python-CLI nach: Wächter
+// (launchd auf macOS, systemd-Timer auf Linux), Autopilot-Steuerung,
+// Pause/Fortsetzen, Alarm quittieren und
 // Sicherung. Dazu gehören die Nebenwirkungen jedes Aufrufs (Wächter anlegen,
 // Wächter-Alarm veröffentlichen), die fablib.cli.main vor dem Befehl erledigt.
 package ops

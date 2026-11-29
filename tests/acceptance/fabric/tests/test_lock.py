@@ -345,7 +345,7 @@ class LockTests(FabricCase):
 
     def setup_origin(self, repo, push_main=True):
         bare = os.path.join(self.tmp, "origin.git")
-        subprocess.run(["git", "init", "--bare", "-q", bare], check=True)
+        subprocess.run(["git", "init", "--bare", "-q", "-b", "main", bare], check=True)
         self.git(bare, "config", "receive.denyNonFastForwards", "true")
         self.git_out(repo, "remote", "add", "origin", "https://github.com/test/repo.git")
         self.git_out(

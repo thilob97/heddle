@@ -56,7 +56,7 @@ class AcceptNoopTests(FabricCase):
 
     def setup_origin(self, repo):
         bare = os.path.join(self.tmp, "origin.git")
-        subprocess.run(["git", "init", "--bare", "-q", bare], check=True)
+        subprocess.run(["git", "init", "--bare", "-q", "-b", "main", bare], check=True)
         self.git_out(repo, "remote", "add", "origin", "https://github.com/test/repo.git")
         self.git_out(
             repo, "config", f"url.{bare}.insteadOf", "https://github.com/test/repo.git"

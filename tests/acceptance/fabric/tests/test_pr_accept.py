@@ -193,7 +193,7 @@ class PrAcceptTests(FabricCase):
 
     def setup_origin(self, repo, push_main=True):
         bare = os.path.join(self.tmp, "origin.git")
-        subprocess.run(["git", "init", "--bare", "-q", bare], check=True)
+        subprocess.run(["git", "init", "--bare", "-q", "-b", "main", bare], check=True)
         self.git(bare, "config", "receive.denyNonFastForwards", "true")
         self.git_out(repo, "remote", "add", "origin", "https://github.com/test/repo.git")
         self.git_out(
@@ -1165,7 +1165,7 @@ class PrAcceptTests(FabricCase):
     def test_ohne_github_remote_lokaler_merge(self):
         repo, tid, worktree = self.review_ticket()
         bare = os.path.join(self.tmp, "origin.git")
-        subprocess.run(["git", "init", "--bare", "-q", bare], check=True)
+        subprocess.run(["git", "init", "--bare", "-q", "-b", "main", bare], check=True)
         self.git_out(repo, "remote", "add", "origin", bare)
         result = self.ok("accept", tid, env=self.gh_env())
         self.assertIn("angenommen", result.stdout)
@@ -1186,7 +1186,7 @@ class PrAcceptTests(FabricCase):
             },
         )
         bare = os.path.join(self.tmp, "origin.git")
-        subprocess.run(["git", "init", "--bare", "-q", bare], check=True)
+        subprocess.run(["git", "init", "--bare", "-q", "-b", "main", bare], check=True)
         self.git_out(repo, "remote", "add", "origin", bare)
         result = self.ok("accept", tid, env=self.gh_env())
         self.assertIn("angenommen", result.stdout)

@@ -1,14 +1,17 @@
-﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
 Installiert heddle unter Windows (amd64 und arm64).
 
 .DESCRIPTION
-Lädt das passende Release-Archiv von GitHub, prüft die SHA-256-Summe und legt
+Holt das passende Release-Archiv von GitHub, prueft die SHA-256-Summe und legt
 heddle.exe samt heddlew.exe atomar nach %LOCALAPPDATA%\Programs\heddle. Danach
-richtet das Skript – außer mit -NoWatcher – den Wächter ein (Aufgabenplanung)
-und ergänzt den Zielordner im PATH des Benutzers. Ein erneuter Lauf ist das
-Update.
+richtet das Skript - ausser mit -NoWatcher - den Waechter ein
+(Aufgabenplanung) und ergaenzt den Zielordner im PATH des Benutzers. Ein
+erneuter Lauf ist das Update.
+
+Beim Einzeiler (irm ... | iex) lassen sich die Optionen ueber
+HEDDLE_INSTALL_VERSION, HEDDLE_INSTALL_DIR, HEDDLE_INSTALL_FROM_DIR,
+HEDDLE_INSTALL_NO_WATCHER und HEDDLE_INSTALL_UNINSTALL setzen.
 
 .PARAMETER Version
 Release-Tag wie v0.4.0 (Standard: neuestes Release).
@@ -21,10 +24,10 @@ Offline installieren: Zip und checksums.txt aus diesem Ordner (z. B. dist\),
 ohne Netzwerk.
 
 .PARAMETER NoWatcher
-Wächter nicht einrichten.
+Waechter nicht einrichten.
 
 .PARAMETER Uninstall
-Wächter entfernen, Dateien und PATH-Eintrag löschen; die Daten bleiben.
+Waechter entfernen, Dateien und PATH-Eintrag loeschen; die Daten bleiben.
 
 .EXAMPLE
 irm https://raw.githubusercontent.com/thilob97/heddle/main/install.ps1 | iex
@@ -54,10 +57,36 @@ $ProgressPreference = 'SilentlyContinue'
 # GitHub verlangt TLS 1.2; PowerShell 5.1 verhandelt es nicht von selbst.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# Umlaute als Escapes: Die Datei bleibt reines ASCII, damit PowerShell 5.1
+# sie ohne BOM in jeder Codepage richtig liest.
+$ae = [string][char]0x00E4
+$oe = [string][char]0x00F6
+$ue = [string][char]0x00FC
+$ss = [string][char]0x00DF
+
 $repo = 'thilob97/heddle'
 $releases = "https://github.com/$repo/releases"
 # Dateiliste der Windows-Archive; beide liegen im Zip-Wurzelverzeichnis.
 $assetFiles = @('heddle.exe', 'heddlew.exe')
+
+# Optionen aus der Umgebung, damit auch `irm ... | iex` sie setzen kann.
+# Ein ausdruecklicher Parameter hat Vorrang.
+if ([string]::IsNullOrWhiteSpace($Version) -and
+    -not [string]::IsNullOrWhiteSpace($env:HEDDLE_INSTALL_VERSION)) {
+    $Version = $env:HEDDLE_INSTALL_VERSION.Trim()
+}
+if ([string]::IsNullOrWhiteSpace($Dir) -and
+    -not [string]::IsNullOrWhiteSpace($env:HEDDLE_INSTALL_DIR)) {
+    $Dir = $env:HEDDLE_INSTALL_DIR.Trim()
+}
+if ([string]::IsNullOrWhiteSpace($FromDir) -and
+    -not [string]::IsNullOrWhiteSpace($env:HEDDLE_INSTALL_FROM_DIR)) {
+    $FromDir = $env:HEDDLE_INSTALL_FROM_DIR.Trim()
+}
+$noWatcher = $NoWatcher.IsPresent -or
+    ($env:HEDDLE_INSTALL_NO_WATCHER -match '^(?i:1|true|yes|on)$')
+$uninstall = $Uninstall.IsPresent -or
+    ($env:HEDDLE_INSTALL_UNINSTALL -match '^(?i:1|true|yes|on)$')
 
 function Resolve-LatestTag {
     $request = [System.Net.HttpWebRequest]::Create("$releases/latest")
@@ -78,11 +107,11 @@ function Resolve-LatestTag {
         $response.Close()
     }
     if ([string]::IsNullOrWhiteSpace($location)) {
-        throw 'Das neueste Release ließ sich nicht ermitteln.'
+        throw "Das neueste Release lie${ss} sich nicht ermitteln."
     }
     $tag = ($location.TrimEnd('/') -split '/')[-1]
     if ($tag -notmatch '^v[0-9]') {
-        throw "Das neueste Release ließ sich nicht ermitteln (Antwort: $location)."
+        throw "Das neueste Release lie${ss} sich nicht ermitteln (Antwort: $location)."
     }
     return $tag
 }
@@ -119,7 +148,7 @@ function Get-ExpectedHash {
             }
         }
     }
-    throw "checksums.txt enthält keinen Eintrag für $Asset"
+    throw "checksums.txt enth${ae}lt keinen Eintrag f${ue}r $Asset"
 }
 
 function Test-ArchiveLayout {
@@ -131,16 +160,16 @@ function Test-ArchiveLayout {
         foreach ($entry in $archive.Entries) {
             $name = $entry.FullName -replace '\\', '/'
             if ($name.EndsWith('/')) {
-                throw "Archiv enthält ein Verzeichnis: $name"
+                throw "Archiv enth${ae}lt ein Verzeichnis: $name"
             }
             if ($assetFiles -notcontains $name) {
-                throw "Archiv enthält eine unerwartete Datei: $name"
+                throw "Archiv enth${ae}lt eine unerwartete Datei: $name"
             }
             $seen += $name
         }
         foreach ($required in $assetFiles) {
             if ($seen -notcontains $required) {
-                throw "Archiv enthält keine Datei $required"
+                throw "Archiv enth${ae}lt keine Datei $required"
             }
         }
     }
@@ -164,8 +193,8 @@ function Install-BinaryFile {
         Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
     }
     if (Test-Path -LiteralPath $Target) {
-        # Eine laufende .exe lässt sich unter Windows nicht überschreiben, aber
-        # umbenennen; danach ersetzt die neue Datei sie atomar.
+        # Eine laufende .exe laesst sich unter Windows nicht ueberschreiben,
+        # aber umbenennen; danach ersetzt die neue Datei sie atomar.
         Move-Item -LiteralPath $Target -Destination $backup -Force
     }
     try {
@@ -200,7 +229,7 @@ function Write-UserPath {
     param([string]$Value)
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
     if ($null -eq $key) {
-        throw 'PATH ließ sich nicht schreiben (HKCU\Environment).'
+        throw "PATH lie${ss} sich nicht schreiben (HKCU\Environment)."
     }
     try {
         if ([string]::IsNullOrEmpty($Value)) {
@@ -287,15 +316,15 @@ if ([string]::IsNullOrWhiteSpace($Dir)) {
 $dirFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Dir)
 $exe = Join-Path $dirFull 'heddle.exe'
 
-if ($Uninstall) {
+if ($uninstall) {
     if (Test-Path -LiteralPath $exe) {
         & $exe tick --uninstall
         if ($LASTEXITCODE -ne 0) {
-            Write-Warning "Wächter konnte nicht entfernt werden; bitte »$exe tick --uninstall« prüfen."
+            Write-Warning "W${ae}chter konnte nicht entfernt werden; bitte `"$exe tick --uninstall`" pr${ue}fen."
         }
     }
     else {
-        Write-Warning "$exe existiert nicht; kein Wächter zu entfernen."
+        Write-Warning "$exe existiert nicht; kein W${ae}chter zu entfernen."
     }
     foreach ($name in $assetFiles) {
         $file = Join-Path $dirFull $name
@@ -310,19 +339,19 @@ if ($Uninstall) {
                 Remove-Item -LiteralPath $dirFull -Force
             }
             catch {
-                Write-Output "Hinweis: $dirFull ließ sich nicht löschen und bleibt."
+                Write-Output "Hinweis: $dirFull lie${ss} sich nicht l${oe}schen und bleibt."
             }
         }
         else {
-            Write-Output "Hinweis: $dirFull enthält weitere Dateien und bleibt."
+            Write-Output "Hinweis: $dirFull enth${ae}lt weitere Dateien und bleibt."
         }
     }
     if (Clear-UserPathEntry -DirFull $dirFull) {
-        Write-Output "PATH-Eintrag entfernt: $dirFull (neues Terminal nötig)."
+        Write-Output "PATH-Eintrag entfernt: $dirFull (neues Terminal n${oe}tig)."
     }
     Write-Output "heddle entfernt: $exe"
     Write-Output "Daten bleiben erhalten unter $(Get-DataDir)."
-    # Ein gescheitertes »tick --uninstall« ist nur ein Hinweis; der
+    # Ein gescheitertes `tick --uninstall` ist nur ein Hinweis; der
     # Exit-Code der letzten nativen Anweisung darf den Lauf nicht kippen.
     $global:LASTEXITCODE = 0
     return
@@ -334,12 +363,12 @@ if ($env:PROCESSOR_ARCHITEW6432) {
     $machine = $env:PROCESSOR_ARCHITEW6432
 }
 if ([string]::IsNullOrWhiteSpace($machine)) {
-    throw 'Die Prozessorarchitektur ließ sich nicht ermitteln.'
+    throw "Die Prozessorarchitektur lie${ss} sich nicht ermitteln."
 }
 switch ($machine.ToUpperInvariant()) {
     'AMD64' { $arch = 'amd64' }
     'ARM64' { $arch = 'arm64' }
-    default { throw "nicht unterstützte Architektur: $machine (nur AMD64 und ARM64)" }
+    default { throw "nicht unterst${ue}tzte Architektur: $machine (nur AMD64 und ARM64)" }
 }
 
 $fromFull = ''
@@ -355,13 +384,13 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
         $pattern = "heddle_*_windows_$arch.zip"
         $found = @(Get-ChildItem -LiteralPath $fromFull -Filter $pattern -File)
         if ($found.Count -eq 0) {
-            throw "kein Archiv für windows/$arch in $fromFull"
+            throw "kein Archiv f${ue}r windows/$arch in $fromFull"
         }
         if ($found.Count -gt 1) {
             throw "mehrere Archive in $fromFull; bitte -Version angeben"
         }
         if ($found[0].Name -notmatch ('^heddle_(.+)_windows_' + [regex]::Escape($arch) + '\.zip$')) {
-            throw "Version ließ sich nicht aus $($found[0].Name) lesen"
+            throw "Version lie${ss} sich nicht aus $($found[0].Name) lesen"
         }
         $Version = $Matches[1]
     }
@@ -391,7 +420,7 @@ try {
             throw "Archiv fehlt: $zipSource"
         }
         if (-not (Test-Path -LiteralPath $checksumsSource -PathType Leaf)) {
-            throw "Prüfsummen fehlen: $checksumsSource"
+            throw "Pr${ue}fsummen fehlen: $checksumsSource"
         }
         Copy-Item -LiteralPath $zipSource -Destination $zipPath -Force
         Copy-Item -LiteralPath $checksumsSource -Destination $checksumsPath -Force
@@ -417,7 +446,7 @@ try {
     foreach ($name in $assetFiles) {
         $source = Join-Path $extract $name
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-            throw "Archiv enthält keine reguläre Datei $name"
+            throw "Archiv enth${ae}lt keine regul${ae}re Datei $name"
         }
         Install-BinaryFile -Source $source -Target (Join-Path $dirFull $name)
     }
@@ -434,30 +463,30 @@ $reportedText = ($reported | Out-String).Trim()
 Write-Output "Installiert: $exe"
 Write-Output $reportedText
 if (-not ($reportedText -match [regex]::Escape($Version))) {
-    Write-Warning "Die gemeldete Version enthält nicht »$Version«; bitte »$exe --version« prüfen."
+    Write-Warning "Die gemeldete Version enth${ae}lt nicht `"$Version`"; bitte `"$exe --version`" pr${ue}fen."
 }
 
 if (Add-UserPathEntry -DirFull $dirFull) {
     Write-Output ''
-    Write-Output "Hinweis: $dirFull wurde dem PATH des Benutzers hinzugefügt."
+    Write-Output "Hinweis: $dirFull wurde dem PATH des Benutzers hinzugef${ue}gt."
 }
 else {
-    Write-Output "PATH des Benutzers enthält bereits $dirFull."
+    Write-Output "PATH des Benutzers enth${ae}lt bereits $dirFull."
 }
-Write-Output 'Bitte ein neues Terminal öffnen, damit »heddle« gefunden wird.'
+Write-Output "Bitte ein neues Terminal ${oe}ffnen, damit `"heddle`" gefunden wird."
 
-if ($NoWatcher) {
-    Write-Output "Wächter nicht eingerichtet (-NoWatcher). Später: `"$exe`" tick --install"
+if ($noWatcher) {
+    Write-Output "W${ae}chter nicht eingerichtet (-NoWatcher). Sp${ae}ter: `"$exe`" tick --install"
 }
 else {
     try {
         & $exe tick --install
         if ($LASTEXITCODE -ne 0) {
-            Write-Warning "Wächter ließ sich nicht einrichten; später nachholen: `"$exe`" tick --install"
+            Write-Warning "W${ae}chter lie${ss} sich nicht einrichten; sp${ae}ter nachholen: `"$exe`" tick --install"
         }
     }
     catch {
-        Write-Warning "Wächter ließ sich nicht einrichten; später nachholen: `"$exe`" tick --install"
+        Write-Warning "W${ae}chter lie${ss} sich nicht einrichten; sp${ae}ter nachholen: `"$exe`" tick --install"
     }
 }
 $global:LASTEXITCODE = 0

@@ -79,6 +79,16 @@ Skript aus dem Netz:
   -Version v0.4.0 -NoWatcher
 ```
 
+Beim reinen Einzeiler setzt man die Optionen über Umgebungsvariablen; ein
+Parameter hat Vorrang, die Variablen gelten nur, solange er fehlt:
+
+```powershell
+$env:HEDDLE_INSTALL_VERSION = 'v0.4.0'
+$env:HEDDLE_INSTALL_NO_WATCHER = '1'
+irm https://raw.githubusercontent.com/thilob97/heddle/main/install.ps1 | iex
+Remove-Item Env:HEDDLE_INSTALL_VERSION, Env:HEDDLE_INSTALL_NO_WATCHER
+```
+
 Einmal heruntergeladen, lassen sich alle Optionen direkt nutzen:
 
 ```powershell
@@ -87,13 +97,13 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -FromDir dist  # offline 
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
 ```
 
-| Parameter | Bedeutung |
-|---|---|
-| `-Version vX.Y.Z` | Release-Tag (Standard: neuestes Release) |
-| `-Dir DIR` | Zielordner (Standard: `%LOCALAPPDATA%\Programs\heddle`) |
-| `-FromDir DIR` | offline aus einem gebauten `make dist` |
-| `-NoWatcher` | Wächter nicht einrichten |
-| `-Uninstall` | Wächter, Dateien und PATH-Eintrag entfernen; die Daten bleiben |
+| Parameter | Umgebungsvariable (Einzeiler) | Bedeutung |
+|---|---|---|
+| `-Version vX.Y.Z` | `HEDDLE_INSTALL_VERSION` | Release-Tag (Standard: neuestes Release) |
+| `-Dir DIR` | `HEDDLE_INSTALL_DIR` | Zielordner (Standard: `%LOCALAPPDATA%\Programs\heddle`) |
+| `-FromDir DIR` | `HEDDLE_INSTALL_FROM_DIR` | offline aus einem gebauten `make dist` |
+| `-NoWatcher` | `HEDDLE_INSTALL_NO_WATCHER=1` | Wächter nicht einrichten |
+| `-Uninstall` | `HEDDLE_INSTALL_UNINSTALL=1` | Wächter, Dateien und PATH-Eintrag entfernen; die Daten bleiben |
 
 #### Homebrew (macOS und Linux)
 

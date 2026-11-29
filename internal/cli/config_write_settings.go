@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/thilob97/heddle/internal/config"
+	"github.com/thilob97/heddle/internal/lifecycle"
+	"github.com/thilob97/heddle/internal/store"
 )
 
 func init() { register("settings", cmdSettings) }
@@ -33,6 +35,15 @@ func cmdSettings(args []string, env Env) error {
 	text, err := config.SetSetting(db, actor, p.rest[0], p.rest[1], optional(p, "--team"))
 	if err != nil {
 		return configError(err)
+	}
+	if p.rest[0] == store.AttachmentCacheSetting {
+		// Lesemodelle tragen den absoluten Cache-Pfad; neu schreiben legt
+		// die Dateien am neuen Ort an und stellt die Pfade um.
+		if err := db.Locked(func(tx *store.Tx) error {
+			return lifecycle.RegenerateAll(db, tx)
+		}); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintln(env.Stdout, text)
 	return nil

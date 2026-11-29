@@ -134,6 +134,19 @@ class AttachmentCacheSettingTests(FabricCase):
         self.assertEqual(self.ticket(tid)["attachments"][0]["path"],
                          os.path.join(cache, tid, "1-bild.png"))
 
+    def test_umstellen_zieht_vorhandene_anhaenge_um(self):
+        tid = self.new("Umzug")
+        source = os.path.join(self.tmp, "alt.png")
+        with open(source, "wb") as handle:
+            handle.write(b"\x89PNG-umzug")
+        self.ok("attach", tid, source)
+        cache = os.path.join(self.tmp, "neuer-cache")
+        self.ok("settings", "set", "attachment_cache", cache, "--from", "mensch")
+        moved = os.path.join(cache, tid, "1-alt.png")
+        self.assertEqual(self.ticket(tid)["attachments"][0]["path"], moved)
+        with open(moved, "rb") as handle:
+            self.assertEqual(handle.read(), b"\x89PNG-umzug")
+
     def test_relativer_pfad_ist_ein_fehler(self):
         result = self.cli(
             "settings", "set", "attachment_cache", "relativ/cache",

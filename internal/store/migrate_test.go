@@ -2,12 +2,14 @@ package store_test
 
 import (
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/thilob97/heddle/internal/bootstrap"
+	"github.com/thilob97/heddle/internal/store"
 )
 
 // TestMigrationVierAufFuenf baut eine realistische Schema-4-Ablage (Schema aus
@@ -17,7 +19,7 @@ func TestMigrationVierAufFuenf(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HEDDLE_ROSTER", filepath.Join(home, "roster.json"))
 	path := filepath.Join(home, "heddle.db")
-	conn, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
+	conn, err := sql.Open("sqlite", store.SQLiteDSN(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,7 @@ func TestMigrationVierAufFuenf(t *testing.T) {
 	if err := bootstrap.EnsureHome(home); err != nil {
 		t.Fatalf("EnsureHome: %v", err)
 	}
-	conn, err = sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
+	conn, err = sql.Open("sqlite", store.SQLiteDSN(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +115,11 @@ func TestMigrationVierAufFuenf(t *testing.T) {
 		"SELECT value FROM read_models WHERE key LIKE 'ticket:%'").Scan(&readModels); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(readModels.String, filepath.Join(home, "cache", "attachments")) {
+	escaped, err := json.Marshal(filepath.Join(home, "cache", "attachments"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readModels.String, strings.Trim(string(escaped), `"`)) {
 		t.Errorf("Lesemodell nennt keinen absoluten Anhangspfad: %s", readModels.String)
 	}
 }
@@ -125,7 +131,7 @@ func TestMigrateMeldetAdoptionUndSchema(t *testing.T) {
 	t.Setenv("HEDDLE_HOME", home)
 	t.Setenv("HEDDLE_ROSTER", filepath.Join(home, "roster.json"))
 	path := filepath.Join(home, "fabric.db")
-	conn, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
+	conn, err := sql.Open("sqlite", store.SQLiteDSN(path))
 	if err != nil {
 		t.Fatal(err)
 	}

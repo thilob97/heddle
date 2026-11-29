@@ -14,6 +14,9 @@ import (
 // TestPayloadTextPrueftPlistlibBytes vergleicht die Plist byte-gleich mit der
 // Ausgabe von `plistlib.dumps(payload(), sort_keys=True)`.
 func TestPayloadTextPrueftPlistlibBytes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("launchd/Homebrew gibt es unter Windows nicht")
+	}
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("PATH", "/usr/local/bin:/usr/bin:/bin")
@@ -52,6 +55,9 @@ func TestPayloadTextPrueftPlistlibBytes(t *testing.T) {
 }
 
 func TestPlistHomeLiestUmgebung(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("launchd/Homebrew gibt es unter Windows nicht")
+	}
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("PATH", "/usr/bin:/bin")
@@ -75,6 +81,9 @@ func TestPlistHomeLiestUmgebung(t *testing.T) {
 }
 
 func TestPlistEscapedSonderzeichen(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("launchd/Homebrew gibt es unter Windows nicht")
+	}
 	dir := t.TempDir()
 	t.Setenv("HOME", dir+"&<x>")
 	t.Setenv("PATH", "/usr/bin:/bin")

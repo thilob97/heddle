@@ -380,7 +380,13 @@ func ompKey(path string) string {
 			value = value[len(home):]
 		}
 	}
-	return strings.ReplaceAll(value, string(os.PathSeparator), "-")
+	value = strings.ReplaceAll(value, string(os.PathSeparator), "-")
+	// Windows kennt keinen Doppelpunkt im Dateinamen: "C:-Users-…" ließe
+	// sich nicht anlegen noch nachschlagen. omp ersetzt ihn wie den Trenner.
+	if os.PathSeparator == '\\' {
+		value = strings.ReplaceAll(value, ":", "-")
+	}
+	return value
 }
 
 func claudeKey(path string) string {

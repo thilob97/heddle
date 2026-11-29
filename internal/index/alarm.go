@@ -4,13 +4,13 @@ package index
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
@@ -607,7 +607,7 @@ func gitText(repo string, args ...string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, "git", args...)
+	command := proc.CommandContext(ctx, "git", args...)
 	command.Dir = repo
 	output, err := command.Output()
 	if err != nil {

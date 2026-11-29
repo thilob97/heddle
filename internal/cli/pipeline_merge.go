@@ -9,11 +9,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/pipeline"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
@@ -345,10 +345,7 @@ func pruneMergeWorktrees(repo string, now float64) int {
 	return removed
 }
 
-func pidAlive(pid int) bool {
-	err := syscall.Kill(pid, 0)
-	return err == nil || err == syscall.EPERM
-}
+func pidAlive(pid int) bool { return proc.Alive(pid) }
 
 // verifyMergeState entspricht cli._verify_merge_state: Pipeline im
 // temporären Merge-Worktree, der immer aufgeräumt wird.

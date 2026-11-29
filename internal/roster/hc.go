@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/thilob97/heddle/internal/proc"
 )
 
 // HcError ist ein Fehler von `hc`; die Meldungen sind wortgleich mit fablib.
@@ -27,7 +29,7 @@ func LsRows() ([]Value, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), hcTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	command := exec.CommandContext(ctx, "hc", "ls", "--json")
+	command := proc.CommandContext(ctx, "hc", "ls", "--json")
 	command.Stdout = &stdout
 	command.Stderr = &stderr
 	err := command.Run()

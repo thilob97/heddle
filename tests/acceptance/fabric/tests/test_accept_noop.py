@@ -51,8 +51,7 @@ class AcceptNoopTests(FabricCase):
         self.gh_state = os.path.join(self.tmp, "gh.state")
         self.write_file(self.gh_state, "")
         stub = os.path.join(self.bin, "gh")
-        self.write_file(stub, STUB_GH)
-        os.chmod(stub, 0o755)
+        self.write_program(stub, STUB_GH)
 
     def setup_origin(self, repo):
         bare = os.path.join(self.tmp, "origin.git")

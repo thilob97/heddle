@@ -4,6 +4,7 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/thilob97/heddle/internal/ops"
@@ -104,7 +105,7 @@ func cmdTick(args []string, env Env) error {
 			return ExitError{Code: 1}
 		}
 		fmt.Fprintln(env.Stdout, ops.WatcherName()+" installiert: "+path)
-		if strings.Contains(ops.ProgramPath(), "/worktrees/") {
+		if strings.Contains(filepath.ToSlash(ops.ProgramPath()), "/worktrees/") {
 			fmt.Fprintln(env.Stdout,
 				"Hinweis: der Auftrag zeigt auf einen Worktree; für den "+
 					"Dauerbetrieb aus dem Haupt-Checkout installieren.")

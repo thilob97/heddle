@@ -3,20 +3,24 @@
 package store
 
 import (
+	"bufio"
 	"database/sql"
 	"errors"
+	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
+	"time"
 )
 
 func openLockTestDB(t *testing.T) *DB {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "heddle.db")
-	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
+	sqlDB, err := sql.Open("sqlite", SQLiteDSN(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,22 +87,60 @@ func readModel(db *DB, key string) (string, bool, error) {
 	return value.String, value.Valid, nil
 }
 
-func TestLockZeitlimitMeldetHalter(t *testing.T) {
-	db := openLockTestDB(t)
-	handle, err := os.OpenFile(filepath.Join(db.Home, "lock"), os.O_CREATE|os.O_RDWR, 0o666)
+// TestLockHalterProzess hält die Sperre in einem Kindprozess. Auf Windows
+// sind Dateisperren prozessgebunden; ein zweites Handle im selben Prozess
+// belegt die Sperre nicht zuverlässig. Der Kindprozess beendet sich, sobald
+// der Elternprozess stdin schließt.
+func TestLockHalterProzess(t *testing.T) {
+	if os.Getenv("HEDDLE_LOCK_HELPER") != "1" {
+		return
+	}
+	home := os.Getenv("HEDDLE_LOCK_HELPER_HOME")
+	handle, err := os.OpenFile(filepath.Join(home, "lock"), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o666)
+	if err != nil {
+		os.Exit(2)
+	}
+	if err := acquireLock(handle, home, 10*time.Second); err != nil {
+		os.Exit(3)
+	}
+	fmt.Println("locked")
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	clearHolder(home)
+	os.Exit(0)
+}
+
+// holdLock startet den Halter und wartet, bis er die Sperre hat.
+func holdLock(t *testing.T, home string) {
+	t.Helper()
+	command := exec.Command(os.Args[0], "-test.run=^TestLockHalterProzess$")
+	command.Env = append(os.Environ(),
+		"HEDDLE_LOCK_HELPER=1", "HEDDLE_LOCK_HELPER_HOME="+home)
+	stdin, err := command.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer handle.Close()
-	if err := syscall.Flock(int(handle.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	stdout, err := command.StdoutPipe()
+	if err != nil {
 		t.Fatal(err)
 	}
-	defer syscall.Flock(int(handle.Fd()), syscall.LOCK_UN) //nolint:errcheck
-	if err := writeHolder(db.Home); err != nil {
+	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		stdin.Close()
+		_ = command.Wait()
+	})
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || strings.TrimSpace(line) != "locked" {
+		t.Fatalf("Sperr-Halter meldet %q, %v", line, err)
+	}
+}
+
+func TestLockZeitlimitMeldetHalter(t *testing.T) {
+	db := openLockTestDB(t)
+	holdLock(t, db.Home)
 	t.Setenv("HEDDLE_LOCK_TIMEOUT", "0")
-	err = db.Locked(func(*Tx) error { return nil })
+	err := db.Locked(func(*Tx) error { return nil })
 	var lockErr *LockError
 	if !errors.As(err, &lockErr) {
 		t.Fatalf("Locked = %v", err)
@@ -111,17 +153,12 @@ func TestLockZeitlimitMeldetHalter(t *testing.T) {
 
 func TestLockZeitlimitOhneHalter(t *testing.T) {
 	db := openLockTestDB(t)
-	handle, err := os.OpenFile(filepath.Join(db.Home, "lock"), os.O_CREATE|os.O_RDWR, 0o666)
-	if err != nil {
+	holdLock(t, db.Home)
+	if err := os.Remove(holderPath(db.Home)); err != nil {
 		t.Fatal(err)
 	}
-	defer handle.Close()
-	if err := syscall.Flock(int(handle.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
-	}
-	defer syscall.Flock(int(handle.Fd()), syscall.LOCK_UN) //nolint:errcheck
 	t.Setenv("HEDDLE_LOCK_TIMEOUT", "0")
-	err = db.Locked(func(*Tx) error { return nil })
+	err := db.Locked(func(*Tx) error { return nil })
 	var lockErr *LockError
 	if !errors.As(err, &lockErr) {
 		t.Fatalf("Locked = %v", err)

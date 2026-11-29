@@ -24,7 +24,7 @@ class CliTests(FabricCase):
 
     def test_fab_laeuft_ueber_symlink(self):
         link = os.path.join(self.tmp, "heddle-link")
-        os.symlink(HEDDLE, link)
+        self.symlink(HEDDLE, link)
         result = subprocess.run(
             [link, "--help"], env=self.env, capture_output=True, text=True
         )

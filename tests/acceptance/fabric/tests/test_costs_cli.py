@@ -55,11 +55,17 @@ class CostsCliCase(FabricCase):
         return int(self._now.timestamp() * 1000)
 
     def omp_key(self, path):
-        home = str(self.env.get("HOME") or "").rstrip("/")
+        """Ordnername der omp-Sitzung wie in internal/index/costs.go:ompKey:
+        Home-Präfix abschneiden, dann den Pfadtrenner durch `-` ersetzen."""
+        home = str(self.env.get("HOME") or "").rstrip(os.sep)
         value = str(path)
-        if home and (value == home or value.startswith(home + "/")):
+        if home and (value == home or value.startswith(home + os.sep)):
             value = value[len(home):]
-        return value.replace("/", "-")
+        value = value.replace(os.sep, "-")
+        # Windows: kein Doppelpunkt im Dateinamen (Laufwerk "C:").
+        if os.name == "nt":
+            value = value.replace(":", "-")
+        return value
 
     def worktree(self, tid):
         return os.path.join(self.tmp, f"wt-{tid}")

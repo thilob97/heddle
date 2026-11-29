@@ -58,9 +58,7 @@ class RepoProjectTests(ContextCase):
 
         self.project(repo, "# Steckbrief\n\nZweck: Testprojekt.\n")
         target = os.path.join(repo, ".fabric", "project.md")
-        self.assertEqual(
-            stat.S_IMODE(os.stat(target).st_mode), 0o644
-        )
+        self.assert_mode(target, 0o644)
         self.assertEqual(
             self._read(target), "# Steckbrief\n\nZweck: Testprojekt.\n"
         )

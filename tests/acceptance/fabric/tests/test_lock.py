@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unittest
 from unittest import mock
 
 from fabric.fablib import store
@@ -131,8 +132,7 @@ class LockTests(FabricCase):
         self.gh_state = os.path.join(self.tmp, "gh.state")
         self.write_file(self.gh_log, "")
         stub = os.path.join(self.bin, "gh")
-        self.write_file(stub, STUB_GH)
-        os.chmod(stub, 0o755)
+        self.write_program(stub, STUB_GH)
 
     # -- Hilfen
 
@@ -300,7 +300,7 @@ class LockTests(FabricCase):
         folder = os.path.join(self.tmp, "blockierendes-git")
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, "git")
-        self.write_file(
+        self.write_shell_program(
             path,
             "#!/bin/sh\n"
             'if [ "$1" = "worktree" ] && [ "$2" = "add" ]; then\n'
@@ -309,7 +309,6 @@ class LockTests(FabricCase):
             "fi\n"
             'exec "$GIT_REAL" "$@"\n',
         )
-        os.chmod(path, 0o755)
         return folder, real
 
     def lock_is_free(self):
@@ -361,7 +360,7 @@ class LockTests(FabricCase):
         real_git = shutil.which("git")
         self.assertTrue(real_git, "git nicht gefunden")
         shim = os.path.join(self.bin, "git")
-        self.write_file(
+        self.write_shell_program(
             shim,
             "#!/bin/sh\n"
             'if [ "$1" = "push" ] && [ "$2" = "origin" ] && [ "$3" = "--delete" ] '
@@ -371,7 +370,6 @@ class LockTests(FabricCase):
             "fi\n"
             f'exec "{real_git}" "$@"\n',
         )
-        os.chmod(shim, 0o755)
         return shim
 
     def review_ticket_pr_merged(self):
@@ -721,6 +719,10 @@ class LockTests(FabricCase):
         self.assertNotIn("merge", ticket)
         self.assertEqual(self.events_since(mark, "accept"), [])
 
+    @unittest.skipIf(
+        sys.platform.startswith("win"),
+        "PATH ohne sh braucht Unix-Symlinks auf extensionlose Programme",
+    )
     def test_accept_zweig_ohne_pruefskript_bricht_ab(self):
         repo, tid, _worktree = self.review_ticket()
         before = self.ticket(tid)

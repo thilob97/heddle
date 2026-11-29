@@ -12,19 +12,17 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/thilob97/heddle/internal/envconfig"
+	"github.com/thilob97/heddle/internal/proc"
 )
 
 // Werte aus fablib/preview.py.
@@ -174,78 +172,6 @@ func pidOf(value any) (int, bool) {
 	return 0, false
 }
 
-// pidAlive entspricht preview._pid_alive.
-func pidAlive(pid any) bool {
-	value, ok := pidOf(pid)
-	if !ok {
-		return false
-	}
-	process, err := os.FindProcess(value)
-	if err != nil {
-		return false
-	}
-	err = process.Signal(syscall.Signal(0))
-	if err == nil {
-		return true
-	}
-	return errors.Is(err, syscall.EPERM)
-}
-
-// processStarted entspricht preview._process_started.
-func processStarted(pid int) (string, bool) {
-	command := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
-	var stdout bytes.Buffer
-	command.Stdout = &stdout
-	command.Stderr = &bytes.Buffer{}
-	if err := command.Run(); err != nil {
-		return "", false
-	}
-	text := strings.TrimSpace(stdout.String())
-	return text, text != ""
-}
-
-// processGroup entspricht preview._process_group.
-func processGroup(pid int) (int, bool) {
-	group, err := syscall.Getpgid(pid)
-	if err != nil {
-		return 0, false
-	}
-	return group, true
-}
-
-// processMarker entspricht preview._process_marker: Linux liest /proc, macOS
-// gibt fremde Umgebungen nicht heraus.
-func processMarker(pid int) (bool, string) {
-	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
-	if err != nil {
-		return false, ""
-	}
-	prefix := []byte(MarkerEnv + "=")
-	for _, entry := range bytes.Split(data, []byte{0}) {
-		if bytes.HasPrefix(entry, prefix) {
-			return true, string(entry[len(prefix):])
-		}
-	}
-	return true, ""
-}
-
-// processCwd entspricht preview._process_cwd.
-func processCwd(pid int) (string, bool) {
-	command := exec.Command("lsof", "-a", "-p", strconv.Itoa(pid), "-d", "cwd", "-Fn")
-	var stdout bytes.Buffer
-	command.Stdout = &stdout
-	command.Stderr = &bytes.Buffer{}
-	if err := command.Run(); err != nil {
-		return "", false
-	}
-	for _, line := range strings.Split(stdout.String(), "\n") {
-		if strings.HasPrefix(line, "n") && len(line) > 1 {
-			return resolvePath(line[1:]), true
-		}
-	}
-	return "", false
-}
-
 // owned entspricht preview._owned: Prozessgruppe nur, wenn die gespeicherte
 // PID noch der eigene Prozess ist.
 func owned(state State) (int, bool) {
@@ -291,11 +217,6 @@ func owned(state State) (int, bool) {
 	return group, true
 }
 
-// signalGroup entspricht preview._signal_group.
-func signalGroup(pgid int, sig syscall.Signal) {
-	_ = syscall.Kill(-pgid, sig)
-}
-
 // terminate entspricht preview._terminate; ein Hinweis bedeutet, dass nichts
 // signalisiert wurde.
 func terminate(state State) string {
@@ -307,7 +228,7 @@ func terminate(state State) string {
 	if !ownedOK {
 		return fmt.Sprintf("PID %d gehört nicht mehr zur Vorschau; kein Signal gesendet", pid)
 	}
-	signalGroup(group, syscall.SIGTERM)
+	signalGroup(group, false)
 	deadline := time.Now().Add(time.Duration(STOPTimeout * float64(time.Second)))
 	for time.Now().Before(deadline) {
 		if _, still := owned(state); !still {
@@ -316,7 +237,7 @@ func terminate(state State) string {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if _, still := owned(state); still {
-		signalGroup(group, syscall.SIGKILL)
+		signalGroup(group, true)
 	}
 	return ""
 }
@@ -360,7 +281,7 @@ func Stop(ticketID string) (State, error) {
 	if isDir(home) {
 		cwd = home
 	}
-	command := exec.Command(HC, "server", "stop")
+	command := proc.Command(HC, "server", "stop")
 	command.Dir = cwd
 	command.Env = environment(state)
 	command.Stdout = &bytes.Buffer{}
@@ -405,7 +326,7 @@ func CheckMods(repoTop string) ModReport {
 	lines := []string{}
 	for _, name := range names {
 		path, _ := filepath.Abs(filepath.Join(folder, name))
-		command := exec.Command(App, "check", path)
+		command := proc.Command(App, "check", path)
 		command.Dir = repoTop
 		var output bytes.Buffer
 		command.Stdout = &output

@@ -14,13 +14,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/thilob97/heddle/internal/bootstrap"
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/config"
 	"github.com/thilob97/heddle/internal/lifecycle"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
@@ -34,6 +34,10 @@ const (
 // Start entspricht preview.start.
 func Start(db *store.DB, ticket *pyjson.Object, page string) (State, error) {
 	ticketID := pyjsonText(valueOf(ticket, "id"))
+	if !supportedPlatform() {
+		return nil, fmt.Errorf(
+			"%s: Vorschau wird unter Windows nicht unterstützt (braucht ps/lsof und Prozessgruppen)", ticketID)
+	}
 	worktree := pyjsonText(valueOf(ticket, "worktree"))
 	if worktree == "" || !isDir(worktree) {
 		shown := worktree
@@ -118,12 +122,12 @@ func Start(db *store.DB, ticket *pyjson.Object, page string) (State, error) {
 	if err != nil {
 		return nil, err
 	}
-	command := exec.Command(App)
+	command := proc.Command(App)
 	command.Dir = pyjsonText(state["home"])
 	command.Env = environment(state)
 	command.Stdout = logFile
 	command.Stderr = logFile
-	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	proc.Detach(command)
 	if err := command.Start(); err != nil {
 		logFile.Close()
 		return nil, fmt.Errorf("herdr-app ist nicht im PATH")
@@ -150,7 +154,7 @@ func Start(db *store.DB, ticket *pyjson.Object, page string) (State, error) {
 	started, _ := state["started"].(string)
 	pgid, hasGroup := pidOf(state["pgid"])
 	if started == "" || !hasGroup {
-		signalGroup(pid, syscall.SIGKILL)
+		signalGroup(pid, true)
 		return nil, fmt.Errorf("%s: Identität der Vorschau nicht lesbar", ticketID)
 	}
 	_ = pgid
@@ -207,7 +211,7 @@ func waitReady(state State, ticketID string) error {
 	for {
 		code := -1
 		failed := false
-		command := exec.Command(App, "status")
+		command := proc.Command(App, "status")
 		command.Dir = pyjsonText(state["home"])
 		command.Env = env
 		var output bytes.Buffer
@@ -398,7 +402,7 @@ func seedTicket(state State, ticket *pyjson.Object, worktree, repo string) error
 	if repo != "" {
 		args = append(args, "--repo", repo)
 	}
-	command := exec.Command(selfpath.Executable(), args...)
+	command := proc.Command(selfpath.Executable(), args...)
 	command.Dir = worktree
 	command.Env = environment(state)
 	var stdout, stderr bytes.Buffer
@@ -700,7 +704,7 @@ func finishPipelineRun(tx *store.Tx, run int64, state string, duration int64) er
 // seedKnowledgeRepo entspricht preview._seed_knowledge_repo.
 func seedKnowledgeRepo(state State) (string, error) {
 	home := pyjsonText(state["home"])
-	command := exec.Command("git", "init", "-b", "main")
+	command := proc.Command("git", "init", "-b", "main")
 	command.Dir = home
 	var output bytes.Buffer
 	command.Stdout = &output
@@ -755,7 +759,7 @@ func Shot(ticket *pyjson.Object) (string, error) {
 	stamp := time.UnixMilli(now).In(time.Local).Format("20060102-150405") +
 		fmt.Sprintf("-%03d", now%1000)
 	png := filepath.Join(shots, stamp+"-"+stateText(state["pid"])+".png")
-	command := exec.Command(App, "shot", png)
+	command := proc.Command(App, "shot", png)
 	command.Dir = pyjsonText(state["home"])
 	command.Env = environment(state)
 	var stdout, stderr bytes.Buffer

@@ -2,6 +2,7 @@
 import json
 import os
 import stat
+import unittest
 from unittest import mock
 
 from fabric.fablib import agents, config
@@ -556,14 +557,12 @@ class RepoTests(ConfigCase):
                 "--text", "#!/bin/sh\necho 'ok'\nexit 0\n", "--from", "mensch")
         script = os.path.join(repo, ".fabric", "verify.sh")
         self.assertTrue(os.path.isfile(script))
-        self.assertEqual(stat.S_IMODE(os.stat(script).st_mode), 0o755)
-        self.assertEqual(
-            stat.S_IMODE(os.stat(os.path.join(repo, ".fabric")).st_mode), 0o755
-        )
+        self.assert_mode(script, 0o755)
+        self.assert_mode(os.path.join(repo, ".fabric"), 0o755)
         self.ok("repo", "set", repo, "lessons", "--text", "# Notizen\n",
                 "--from", "mensch")
         lessons = os.path.join(repo, ".fabric", "lessons.md")
-        self.assertEqual(stat.S_IMODE(os.stat(lessons).st_mode), 0o644)
+        self.assert_mode(lessons, 0o644)
         self.assertEqual(len(self.events_since(mark, "config")), 2)
 
         shown = json.loads(self.ok("repo", "show", repo, "--json").stdout)
@@ -601,16 +600,20 @@ class RepoTests(ConfigCase):
         outside = os.path.join(self.tmp, "aussen")
         os.makedirs(outside)
         os.chmod(outside, 0o700)
-        os.symlink(outside, os.path.join(repo, ".fabric"))
+        self.symlink(outside, os.path.join(repo, ".fabric"), directory=True)
         for kind in ("verify", "lessons"):
             result = self.cli("repo", "set", repo, kind, "--text", "x",
                               "--from", "mensch")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("kein echtes Verzeichnis", result.stderr)
         self.assertEqual(os.listdir(outside), [])
-        # chmod darf nur das eigene, echte .fabric treffen
-        self.assertEqual(stat.S_IMODE(os.stat(outside).st_mode), 0o700)
+        # chmod darf nur das eigene, echte .fabric treffen (Unix-Rechte).
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(os.stat(outside).st_mode), 0o700)
 
+    @unittest.skipIf(
+        os.name == "nt", "Windows kennt keine Unix-Dateirechte (0o700)"
+    )
     def test_repo_set_laesst_bestehende_rechte(self):
         repo = self.make_repo()
         folder = os.path.join(repo, ".fabric")
@@ -624,7 +627,7 @@ class RepoTests(ConfigCase):
         os.makedirs(os.path.join(repo, ".fabric"))
         outside = os.path.join(self.tmp, "ziel.sh")
         self.write_file(outside, "bleibt\n")
-        os.symlink(outside, os.path.join(repo, ".fabric", "verify.sh"))
+        self.symlink(outside, os.path.join(repo, ".fabric", "verify.sh"))
         result = self.cli("repo", "set", repo, "verify", "--text", "neu\n",
                           "--from", "mensch")
         self.assertNotEqual(result.returncode, 0)

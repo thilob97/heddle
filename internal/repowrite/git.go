@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/thilob97/heddle/internal/proc"
 )
 
 const gitTimeout = 120 * time.Second
@@ -24,7 +26,7 @@ func gitOutput(raw []byte) string {
 
 // git führt `git args...` in cwd aus und liefert Ausgabe und Exit-Code.
 func git(args []string, cwd string) (string, string, int, error) {
-	command := exec.Command("git", args...)
+	command := proc.Command("git", args...)
 	command.Dir = cwd
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout

@@ -43,6 +43,8 @@ STALL_MARK = "Stillstand: "
 KILL_GRACE = 5.0
 POLL = 0.1
 
+WINDOWS = os.name == "nt"
+
 
 def stall_seconds():
     """Stillstands-Frist eines Schritts in Sekunden; 0 schaltet sie ab."""
@@ -136,7 +138,36 @@ def _remove(*paths):
             pass
 
 
-def _group_alive(pgid):
+def _pid_alive(pid):
+    """Lebt `pid` noch? Windows kennt kein Signal 0; OpenProcess fragt den Status."""
+    if not WINDOWS:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x1000, False, int(pid))  # QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return False
+        return code.value == 259  # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _group_alive(pgid, proc=None):
+    # Windows: `pgid` ist die PID des Gruppenführers; Nachfahren erfasst
+    # taskkill /T. Ist der Führer eingesammelt, ist der Schritt beendet.
+    if WINDOWS:
+        if proc is not None:
+            return proc.poll() is None
+        return _pid_alive(pgid)
     try:
         os.killpg(pgid, 0)
     except (ProcessLookupError, PermissionError):
@@ -149,7 +180,14 @@ def _kill_group(pgid, grace=KILL_GRACE, proc=None):
 
     `proc` ist der eigene Kindprozess der Gruppe; er wird beim Warten
     eingesammelt, sonst hielte sein Zombie die Gruppe scheinbar am Leben.
+    Windows kennt kein SIGTERM an Gruppen: `taskkill /T /F` beendet den Baum.
     """
+    if WINDOWS:
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(pgid)],
+            capture_output=True,
+        )
+        return
     try:
         os.killpg(pgid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
@@ -158,7 +196,7 @@ def _kill_group(pgid, grace=KILL_GRACE, proc=None):
     while time.monotonic() < deadline:
         if proc is not None:
             proc.poll()
-        if not _group_alive(pgid):
+        if not _group_alive(pgid, proc=proc):
             return
         time.sleep(POLL)
     try:

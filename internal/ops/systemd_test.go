@@ -3,6 +3,7 @@ package ops
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -21,8 +22,8 @@ func TestSystemdServiceText(t *testing.T) {
 	for _, want := range []string{
 		"[Service]\n",
 		"Type=oneshot\n",
-		"ExecStart=" + selfpath.Executable() + " tick\n",
-		"Environment=HEDDLE_HOME=" + StandardHome() + "\n",
+		"ExecStart=" + systemdQuote(selfpath.Executable()) + " tick\n",
+		"Environment=" + systemdQuote("HEDDLE_HOME="+StandardHome()) + "\n",
 		"Environment=PATH=/usr/local/bin:/usr/bin:/bin\n",
 	} {
 		if !strings.Contains(text, want) {
@@ -49,6 +50,7 @@ func TestSystemdTimerText(t *testing.T) {
 func TestSystemdUserDirFolgtUmgebung(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 
 	t.Setenv("HEDDLE_SYSTEMD_USER_DIR", "~/units")
 	if got, want := systemdUserDir(), filepath.Join(dir, "units"); got != want {
@@ -101,6 +103,9 @@ func TestSystemdQuoteSchuetztSonderzeichen(t *testing.T) {
 }
 
 func TestSystemdInstallUndUninstall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("systemd gibt es unter Windows nicht")
+	}
 	dir := t.TempDir()
 	home := filepath.Join(dir, ".local", "share", "heddle")
 	t.Setenv("HOME", dir)

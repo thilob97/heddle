@@ -11,7 +11,7 @@ from unittest import mock
 
 from fabric.fablib import alarm, autopilot, git, store
 from fabric.fablib.errors import FabError
-from fabric.tests.support import FabricCase
+from fabric.tests.support import FabricCase, remove_tree
 
 HEAD = "abc123def456"
 OTHER = "999999999999"
@@ -227,7 +227,7 @@ class AutopilotCase(FabricCase):
         real_git = shutil.which("git")
         self.assertTrue(real_git, "git nicht gefunden")
         shim = os.path.join(self.bin, "git")
-        self._write(
+        self.write_shell_program(
             shim,
             "#!/bin/sh\n"
             'if [ "$1" = "branch" ] && [ "$2" = "-D" ] '
@@ -237,7 +237,6 @@ class AutopilotCase(FabricCase):
             "fi\n"
             f'exec "{real_git}" "$@"\n',
         )
-        os.chmod(shim, 0o755)
         return shim
 
     def gh_env(self, bare, branch):
@@ -299,7 +298,7 @@ class AutopilotCase(FabricCase):
         """Abbruch nach `pr_merged`; der zweite Lauf über den Autopilot schließt ab."""
         # setUp hat bereits ein Repo unter self.tmp/repo angelegt; ready_ticket
         # kopiert dorthin und scheitert an den schreibgeschützten git-Objekten.
-        shutil.rmtree(self.repo)
+        remove_tree(self.repo)
         repo, tid, worktree = self.ready_ticket()
         self.commit_in(worktree, "aenderung.txt", "wert\n")
         self.passing_verify(worktree)
@@ -311,8 +310,7 @@ class AutopilotCase(FabricCase):
         gh_log = os.path.join(self.tmp, "gh.log")
         self._write(gh_log, "")
         stub = os.path.join(self.bin, "gh")
-        self._write(stub, STUB_GH)
-        os.chmod(stub, 0o755)
+        self.write_program(stub, STUB_GH)
         bare = self.setup_origin(repo)
         self.add_git_shim()
         env = self.gh_env(bare, branch)

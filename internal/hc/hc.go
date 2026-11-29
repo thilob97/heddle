@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 )
 
@@ -40,7 +41,7 @@ func run(program string, args []string, timeout time.Duration) (command, error) 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, program, args...)
+	cmd := proc.CommandContext(ctx, program, args...)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	cmd.Stdin = os.Stdin

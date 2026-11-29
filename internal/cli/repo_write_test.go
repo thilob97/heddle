@@ -4,10 +4,12 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -91,7 +93,7 @@ func TestRepoSetSchreibtDateiUndCommit(t *testing.T) {
 			t.Fatalf("%s = %q, %v", target, data, err)
 		}
 		info, err := os.Stat(target)
-		if err != nil || info.Mode().Perm() != call.mode {
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != call.mode) {
 			t.Fatalf("%s: Modus %v, %v", target, info.Mode().Perm(), err)
 		}
 		if subject := gitLog(t, repo, "%s"); subject != call.subject {
@@ -211,8 +213,12 @@ func TestRepoAddLegtRepoUndTeamEintrag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	quoted, err := json.Marshal(resolved)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, wanted := range []string{
-		`"path": "` + resolved + `"`, `"team": "herdr-app"`,
+		`"path": ` + string(quoted), `"team": "herdr-app"`,
 		`"created": true`, `"initialized": true`, `"branch": "main"`,
 	} {
 		if !strings.Contains(stdout, wanted) {

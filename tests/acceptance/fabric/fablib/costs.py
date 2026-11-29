@@ -184,7 +184,11 @@ def _omp_key(path):
     home = os.path.expanduser("~").rstrip(os.sep)
     if home and (value == home or value.startswith(home + os.sep)):
         value = value[len(home):]
-    return value.replace(os.sep, "-")
+    value = value.replace(os.sep, "-")
+    # Windows: kein Doppelpunkt im Dateinamen (Laufwerk "C:").
+    if os.name == "nt":
+        value = value.replace(":", "-")
+    return value
 
 
 def _claude_key(path):

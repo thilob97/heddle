@@ -61,7 +61,7 @@ class ClaudeTrustTests(FabricCase):
             data["projects"]["/andere"],
             {"hasTrustDialogAccepted": False, "lastCost": 3},
         )
-        self.assertEqual(stat.S_IMODE(os.stat(self.claude_json).st_mode), 0o600)
+        self.assert_mode(self.claude_json, 0o600)
 
     def test_orchestrator_ordner_wird_vertraut(self):
         self._write(self.claude_json, json.dumps({"projects": {}}))
@@ -86,7 +86,7 @@ class ClaudeTrustTests(FabricCase):
         result = self.ok("dispatch", tid, "--from", "mensch")
         self.assertIn("kein gültiges JSON", result.stderr)
         self.assertEqual(self._read(self.claude_json), broken)
-        self.assertEqual(stat.S_IMODE(os.stat(self.claude_json).st_mode), 0o644)
+        self.assert_mode(self.claude_json, 0o644)
         self.assertEqual(self.ticket(tid)["status"], "doing")
 
     def test_fehlende_datei_warnt_und_startet(self):
@@ -106,4 +106,4 @@ class ClaudeTrustTests(FabricCase):
         result = self.ok("dispatch", tid, "--from", "mensch")
         self.assertEqual(result.stderr, "")
         self.assertEqual(self._read(self.claude_json), broken)
-        self.assertEqual(stat.S_IMODE(os.stat(self.claude_json).st_mode), 0o644)
+        self.assert_mode(self.claude_json, 0o644)

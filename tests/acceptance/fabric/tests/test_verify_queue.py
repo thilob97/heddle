@@ -9,11 +9,14 @@ import subprocess
 import sys
 import threading
 import time
+import unittest
 from unittest import mock
 
 from fabric.fablib import agents, pipeline, store, verifyslots
 from fabric.fablib.errors import FabError
 from fabric.tests.support import FabricCase
+
+POSIX = not sys.platform.startswith("win")
 
 ROOT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -162,6 +165,9 @@ class VerifyQueueCase(FabricCase):
 
 
 class VerifyQueueTest(VerifyQueueCase):
+    @unittest.skipUnless(
+        POSIX, "Orakel-Läufer nutzt setsid/killpg (Unix-Prozessgruppen)"
+    )
     def test_wartender_lauf_ist_queued_und_in_fab_runs(self):
         repo = self.make_repo()
         self.write_steps(repo, [{"name": "kurz", "run": "sleep 0.3"}])
@@ -215,6 +221,9 @@ class VerifyQueueTest(VerifyQueueCase):
             self.stop(holder)
             self.stop(proc)
 
+    @unittest.skipUnless(
+        POSIX, "Orakel-Läufer nutzt setsid/killpg (Unix-Prozessgruppen)"
+    )
     def test_store_sperre_bleibt_waehrend_des_wartens_frei(self):
         repo = self.make_repo()
         self.write_roster(max_verify=1)

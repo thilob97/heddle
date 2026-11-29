@@ -48,8 +48,7 @@ class TemplateTests(FabricCase):
     def setUp(self):
         super().setUp()
         stub = os.path.join(self.bin, "gh")
-        self.write_file(stub, STUB_GH)
-        os.chmod(stub, 0o755)
+        self.write_program(stub, STUB_GH)
 
     def gh_env(self, **extra):
         env = {"GH_LOG": os.path.join(self.tmp, "gh.log")}
@@ -172,7 +171,7 @@ class TemplateTests(FabricCase):
 
     def test_new_issue_ohne_gh_bricht_ab(self):
         repo = self.github_repo()
-        os.unlink(os.path.join(self.bin, "gh"))
+        self.remove_program("gh")
         result = self.cli("new", "--issue", "12", "--repo", repo)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("gh", result.stderr)

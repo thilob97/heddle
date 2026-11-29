@@ -19,6 +19,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/envconfig"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
@@ -263,13 +264,13 @@ func execute(command, cwd string, timeout float64, runID, position *int64,
 		outFile.Close()
 		return 0, "", "", err
 	}
-	cmd := exec.Command("sh", "-c", command)
+	cmd := proc.Shell(command)
 	cmd.Dir = cwd
 	cmd.Env = env
 	cmd.Stdin = nil
 	cmd.Stdout = outFile
 	cmd.Stderr = errFile
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	proc.Detach(cmd)
 	startErr := cmd.Start()
 	outFile.Close()
 	errFile.Close()
@@ -355,24 +356,18 @@ func waitGrace(ended <-chan error) {
 }
 
 // killGroup entspricht pipeline._kill_group: SIGTERM, dann nach der Frist
-// SIGKILL; der eigene Kindprozess wird dabei eingesammelt.
+// SIGKILL; der eigene Kindprozess wird dabei eingesammelt. Unter Windows
+// beendet taskkill /T den ganzen Baum sofort.
 func killGroup(pgid int) {
-	if err := syscall.Kill(-pgid, syscall.SIGTERM); err != nil {
-		return
-	}
+	proc.GroupTerm(pgid)
 	deadline := time.Now().Add(time.Duration(KillGrace * float64(time.Second)))
 	for time.Now().Before(deadline) {
-		if !groupAlive(pgid) {
+		if !proc.GroupAlive(pgid) {
 			return
 		}
 		time.Sleep(time.Duration(Poll * float64(time.Second)))
 	}
-	_ = syscall.Kill(-pgid, syscall.SIGKILL)
-}
-
-func groupAlive(pgid int) bool {
-	err := syscall.Kill(-pgid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
+	proc.GroupKill(pgid)
 }
 
 func fileSize(path string) int64 {
@@ -623,7 +618,7 @@ func ReapAbandoned(db *store.DB, stall *float64, now *float64, stderrSink interf
 				killGroup(group)
 			}
 			if owner, ok := readPID(runPath(run.ID)); ok && owner != os.Getpid() {
-				_ = syscall.Kill(owner, syscall.SIGTERM)
+				proc.Terminate(owner)
 			}
 			reason := fmt.Sprintf("%sstillstehender Lauf (über %s s ohne Ausgabe, Besitzer reagierte nicht)",
 				AbortPrefix, strconv.FormatFloat(stallValue, 'g', -1, 64))

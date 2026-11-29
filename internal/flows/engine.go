@@ -18,6 +18,7 @@ import (
 	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/lifecycle"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
@@ -942,7 +943,7 @@ func (s *session) action(run *store.FlowRun, definition *pyjson.Object, node *py
 	var stdout, stderr bytes.Buffer
 	code := 0
 	if kind == "shell" {
-		cmd := exec.Command("/bin/sh", "-c", command)
+		cmd := proc.Shell(command)
 		cmd.Dir = repo
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
@@ -961,7 +962,7 @@ func (s *session) action(run *store.FlowRun, definition *pyjson.Object, node *py
 			return pyjson.New().Set("code", 1).Set("ausgabe", "").
 				Set("fehler", err.Error()), nil
 		}
-		cmd := exec.Command(selfpath.Executable(), parts...)
+		cmd := proc.Command(selfpath.Executable(), parts...)
 		cmd.Dir = repo
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr

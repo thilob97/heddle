@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/thilob97/heddle/internal/envconfig"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -52,6 +53,8 @@ func currentWatcher() (watcher, bool) {
 		return launchdWatcher{}, true
 	case "linux":
 		return systemdWatcher{}, true
+	case "windows":
+		return schtasksWatcher{}, true
 	}
 	return nil, false
 }
@@ -76,6 +79,8 @@ func WatcherShortName() string {
 		return "launchd"
 	case "linux":
 		return "systemd-Timer"
+	case "windows":
+		return "Aufgabenplanung"
 	}
 	return runtime.GOOS
 }
@@ -129,22 +134,13 @@ func StandardHome() string {
 	if value, ok := envconfig.Standard("HEDDLE_HOME"); ok {
 		return abs(expandUser(value))
 	}
-	return abs(expandUser(store.DefaultHome))
+	return abs(expandUser(envconfig.HomeDefault()))
 }
 
-// InstalledPath ist der Ort, an den `make install` heddle legt
-// (`~/.local/bin/heddle`), mit aufgelösten Symlinks.
-func InstalledPath() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	path := filepath.Join(home, ".local", "bin", "heddle")
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return path
-}
+// InstalledPath ist der Ort, an den die Installation heddle legt, mit
+// aufgelösten Symlinks: `~/.local/bin/heddle` bzw. unter Windows
+// `%LOCALAPPDATA%\Programs\heddle\heddle.exe`.
+func InstalledPath() string { return installedPath() }
 
 // AutostartEnabled: Ohne ausdrückliche Wahl (HEDDLE_TICK_AUTOSTART) legt nur
 // das installierte heddle den Wächter an. Entwicklungs-Builds (`bin/heddle`,
@@ -166,25 +162,28 @@ func AutostartEnabled() bool {
 
 // autostartPath meldet, ob ein Programm an einem der Orte liegt, an denen eine
 // Paket-Installation heddle ablegt: `~/.local/bin/heddle` (Installer,
-// `make install`), `<prefix>/opt/heddle/bin/heddle` (Homebrew; jedes Präfix,
-// z. B. /opt/homebrew, /usr/local, /home/linuxbrew/.linuxbrew) und
+// `make install`), `%LOCALAPPDATA%\Programs\heddle\heddle.exe` (Windows),
+// `<prefix>/opt/heddle/bin/heddle` (Homebrew; jedes Präfix, z. B.
+// /opt/homebrew, /usr/local, /home/linuxbrew/.linuxbrew) und
 // `/usr/bin/heddle` (deb/rpm). Entwicklungs-Builds (`bin/heddle`, Worktrees,
 // `go run`) richten so keinen Dauerauftrag auf sich selbst ein.
 func autostartPath(path string) bool {
 	if path == "" {
 		return false
 	}
-	if installed := InstalledPath(); installed != "" && path == installed {
+	if installed := InstalledPath(); installed != "" && pathEqual(path, installed) {
 		return true
 	}
-	if path == "/usr/bin/heddle" {
+	if pathEqual(path, "/usr/bin/heddle") {
 		return true
 	}
 	bin := filepath.Dir(path)
-	return filepath.IsAbs(path) &&
-		filepath.Base(path) == "heddle" &&
-		filepath.Base(bin) == "bin" &&
-		filepath.Base(filepath.Dir(bin)) == "heddle" &&
+	base := filepath.Base(path)
+	if !filepath.IsAbs(path) || (base != "heddle" && base != "heddle.exe") ||
+		filepath.Base(bin) != "bin" {
+		return false
+	}
+	return filepath.Base(filepath.Dir(bin)) == "heddle" &&
 		filepath.Base(filepath.Dir(filepath.Dir(bin))) == "opt"
 }
 
@@ -261,7 +260,7 @@ func EnsureInstalled(db *store.DB) (string, error) {
 // runSchedulerCommand führt ein Wächter-Kommando mit Zeitlimit aus. Der
 // Fehlertext ist die erste nichtleere Meldung des Kommandos.
 func runSchedulerCommand(name string, args ...string) (bool, string) {
-	command := exec.Command(name, args...)
+	command := proc.Command(name, args...)
 	var stdout, stderr strings.Builder
 	command.Stdout = &stdout
 	command.Stderr = &stderr
@@ -332,9 +331,15 @@ func atomicWrite(path, text string, mode os.FileMode) error {
 }
 
 func expandUser(path string) string {
-	if path == "~" || strings.HasPrefix(path, "~/") {
+	if path == "~" {
 		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, path[1:])
+			return home
+		}
+		return path
+	}
+	if strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, path[2:])
 		}
 	}
 	return path

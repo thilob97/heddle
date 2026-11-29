@@ -132,7 +132,7 @@ func (d *Data) TeamForRepo(repo string) (Value, error) {
 			if err != nil {
 				continue
 			}
-			if path == target {
+			if sameRepoPath(path, target) {
 				return entry, nil
 			}
 		}

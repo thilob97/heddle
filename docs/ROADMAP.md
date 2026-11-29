@@ -178,3 +178,9 @@ Phase 5 ist abgeschlossen.
 - [x] Fester Programmpfad für den Wächter (Homebrew: `opt/heddle/bin/heddle`
   statt Cellar-Version); Autostart aus `~/.local/bin`, Homebrew und
   `/usr/bin`.
+- [x] Windows (amd64/arm64): Dateisperre über `LockFileEx`, Prozesse über
+  `internal/proc`, Wächter über die Aufgabenplanung (`schtasks`, startet
+  `heddlew.exe` ohne Konsolenfenster), Daten `%LOCALAPPDATA%\heddle`,
+  Konfiguration `%APPDATA%\heddle\config.toml`. Installer `install.ps1`.
+  Abnahmesuite läuft auf Windows (CI `acceptance-windows`); die Vorschau ist
+  unter Windows nicht unterstützt.

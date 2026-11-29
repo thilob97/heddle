@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 )
 
@@ -134,7 +135,7 @@ func mergeConflicts(repo, base, branch string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	command := exec.CommandContext(ctx, "git",
+	command := proc.CommandContext(ctx, "git",
 		"merge-tree", "--write-tree", base, branch)
 	command.Dir = repo
 	command.Stdout = &stdout

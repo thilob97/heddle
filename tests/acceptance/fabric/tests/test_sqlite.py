@@ -591,15 +591,27 @@ class SqliteTests(FabricCase):
         self.new("Bestand")
         src = os.path.join(self.home, "heddle.db")
         dst = os.path.join(self.home, "fabric.db")
-        with sqlite3.connect(src) as source, sqlite3.connect(dst) as target:
+        # `with sqlite3.connect(...)` schließt die Verbindung nicht; unter
+        # Windows sperren offene Verbindungen die Datei gegen os.remove und
+        # gegen das Umbenennen durch `heddle migrate`.
+        source = sqlite3.connect(src)
+        target = sqlite3.connect(dst)
+        try:
             source.backup(target)
+        finally:
+            source.close()
+            target.close()
+        store.close()
         for suffix in ("", "-wal", "-shm"):
             try:
                 os.remove(os.path.join(self.home, "heddle.db") + suffix)
             except FileNotFoundError:
                 pass
-        with sqlite3.connect(dst) as conn:
+        conn = sqlite3.connect(dst)
+        try:
             conn.execute("PRAGMA user_version=4")
+        finally:
+            conn.close()
         result = self.ok("migrate")
         expected = (
             f"Datenbank aktualisiert: {os.path.join(self.home, 'heddle.db')}\n"
@@ -648,8 +660,13 @@ class SqliteTests(FabricCase):
                 self.attachment(tid, "1-bild.png"))
 
     def test_tick_off_ist_eine_db_marke(self):
-        home = os.path.join(self.fake_home, ".local", "share", "heddle")
-        guard = {"HEDDLE_TICK_NO_LAUNCHCTL": "1", "HEDDLE_HOME": home}
+        home = self.standard_home()
+        guard = {
+            "HEDDLE_TICK_NO_LAUNCHCTL": "1",
+            "HEDDLE_TICK_NO_SYSTEMCTL": "1",
+            "HEDDLE_TICK_NO_SCHTASKS": "1",
+            "HEDDLE_HOME": home,
+        }
         self.ok("tick", "--uninstall", env=guard)
         self.assertFalse(os.path.exists(os.path.join(home, "tick-off")))
         with mock.patch.dict(

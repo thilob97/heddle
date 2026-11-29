@@ -544,7 +544,7 @@ func (d *Data) repoOwner(repo, ignore string) (Value, error) {
 			if err != nil {
 				continue
 			}
-			if path == target {
+			if sameRepoPath(path, target) {
 				return entry, nil
 			}
 		}
@@ -554,6 +554,10 @@ func (d *Data) repoOwner(repo, ignore string) (Value, error) {
 
 // NormalizeRepo entspricht teams.normalize_repo.
 func NormalizeRepo(raw string) (string, error) { return normalizeRepo(raw) }
+
+// PathEqual vergleicht zwei normalisierte Repo-Pfade; unter Windows ohne
+// Rücksicht auf Groß-/Kleinschreibung und Kurznamen.
+func PathEqual(a, b string) bool { return sameRepoPath(a, b) }
 
 // mustNormalizeRepo löst einen festen Pfad auf; der Fehlerfall (leer) kann
 // bei den Vorgaben nicht eintreten.

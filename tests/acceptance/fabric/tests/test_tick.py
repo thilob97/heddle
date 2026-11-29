@@ -15,6 +15,7 @@ from fabric.tests.support import HEDDLE, FabricCase, program_path
 MINUTE = 60 * 1000
 DARWIN = sys.platform == "darwin"
 LINUX = sys.platform.startswith("linux")
+WINDOWS = sys.platform.startswith("win")
 
 
 class TickCase(FabricCase):
@@ -1345,6 +1346,126 @@ class TickCase(FabricCase):
         with open(plist, "rb") as handle:
             data = plistlib.load(handle)
         self.assertEqual(data["ProgramArguments"], [opt, "tick"])
+
+    # -- Aufgabenplanung (Windows)
+
+    def windows_standard_home(self):
+        return os.path.join(self.fake_home, "AppData", "Local", "heddle")
+
+    def schtasks_stub(self):
+        """Stub protokolliert `schtasks`-Aufrufe und merkt den Task in einer Datei."""
+        log = os.path.join(self.tmp, "schtasks.log")
+        task = os.path.join(self.tmp, "schtasks.task")
+        path = os.path.join(self.bin, "schtasks")
+        self.write_shell_program(
+            path,
+            "#!/bin/sh\n"
+            'printf \'%s\\n\' "$*" >> "$SCHTASKS_LOG"\n'
+            'case "$*" in\n'
+            '  *"/Query"*) [ -e "$SCHTASKS_TASK" ] || exit 1 ;;\n'
+            '  *"/Create"*) : > "$SCHTASKS_TASK" ;;\n'
+            '  *"/Delete"*) rm -f "$SCHTASKS_TASK" ;;\n'
+            "esac\n"
+            "exit 0\n",
+        )
+        return log, task
+
+    @unittest.skipUnless(WINDOWS, "Aufgabenplanung nur auf Windows")
+    def test_schtasks_install_und_uninstall(self):
+        log, task = self.schtasks_stub()
+        env = {
+            "HEDDLE_HOME": self.windows_standard_home(),
+            "SCHTASKS_LOG": log,
+            "SCHTASKS_TASK": task,
+        }
+        result = self.ok("tick", "--install", env=env)
+        self.assertIn("Aufgabenplanung-Auftrag installiert: heddle tick", result.stdout)
+        self.assertTrue(os.path.exists(task))
+        calls = self._read(log).splitlines()
+        self.assertEqual(len(calls), 1)
+        self.assertIn("/Create", calls[0])
+        self.assertIn("heddle tick", calls[0])
+        self.assertIn("/SC MINUTE", calls[0])
+        self.assertIn("/MO 1", calls[0])
+        self.assertIn(program_path() + " tick", calls[0])
+
+        result = self.ok("tick", "--uninstall", env=env)
+        self.assertIn("Aufgabenplanung-Auftrag entfernt: heddle tick", result.stdout)
+        self.assertFalse(os.path.exists(task))
+        calls = self._read(log).splitlines()
+        self.assertEqual(len(calls), 2)
+        self.assertIn("/Delete", calls[1])
+        with mock.patch.dict(
+            os.environ, {"HEDDLE_HOME": self.windows_standard_home()}
+        ):
+            self.assertTrue(store.tick_disabled())
+
+        self.ok("tick", "--install", env=env)
+        self.assertTrue(os.path.exists(task))
+        with mock.patch.dict(
+            os.environ, {"HEDDLE_HOME": self.windows_standard_home()}
+        ):
+            self.assertFalse(store.tick_disabled())
+
+    @unittest.skipUnless(WINDOWS, "Aufgabenplanung nur auf Windows")
+    def test_schtasks_install_ohne_schtasks_ist_nur_hinweis(self):
+        result = self.ok(
+            "tick", "--install",
+            env={
+                "HEDDLE_HOME": self.windows_standard_home(),
+                "HEDDLE_TICK_NO_SCHTASKS": "1",
+            },
+        )
+        self.assertIn("Hinweis", result.stdout)
+        self.assertIn("HEDDLE_TICK_NO_SCHTASKS", result.stdout)
+
+    @unittest.skipUnless(WINDOWS, "Aufgabenplanung nur auf Windows")
+    def test_schtasks_install_mit_abweichendem_home_schreibt_nichts(self):
+        log, task = self.schtasks_stub()
+        result = self.cli(
+            "tick", "--install",
+            env={
+                "HEDDLE_HOME": self.home,
+                "SCHTASKS_LOG": log,
+                "SCHTASKS_TASK": task,
+            },
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HEDDLE_HOME", result.stdout)
+        self.assertFalse(os.path.exists(log))
+
+    @unittest.skipUnless(WINDOWS, "Aufgabenplanung nur auf Windows")
+    def test_schtasks_autostart_nur_fuer_installiertes_heddle(self):
+        programs = os.path.join(
+            self.fake_home, "AppData", "Local", "Programs", "heddle"
+        )
+        os.makedirs(programs, exist_ok=True)
+        installed = os.path.join(programs, "heddle.exe")
+        shutil.copy2(program_path(), installed)
+        launcher = os.path.join(programs, "heddlew.exe")
+        shutil.copy2(program_path(), launcher)
+        log, task = self.schtasks_stub()
+        env = {
+            "HEDDLE_TICK_AUTOSTART": "",
+            "HEDDLE_HOME": self.windows_standard_home(),
+            "SCHTASKS_LOG": log,
+            "SCHTASKS_TASK": task,
+        }
+        self.run_binary(installed, "list", "--json", env=env)
+        calls = self._read(log).splitlines()
+        creates = [call for call in calls if "/Create" in call]
+        # `heddle list` fragt den Auftrag im Preflight und für die Anzeige ab;
+        # entscheidend ist genau ein Anlegen.
+        self.assertEqual(len(creates), 1, calls)
+        self.assertIn("/Query", calls[0])
+        self.assertIn(launcher + " tick", creates[0])
+
+        before = len(calls)
+        self.run_binary(installed, "list", "--json", env=env)
+        calls = self._read(log).splitlines()
+        self.assertGreater(len(calls), before)
+        self.assertIn("/Query", calls[-1])
+        self.assertNotIn("/Create", calls[-1])
 
     # -- Alarm bei ausbleibendem Tick
 

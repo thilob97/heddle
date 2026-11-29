@@ -1147,7 +1147,7 @@ func expandUser(path string) string {
 // verhält sich os.path.realpath.
 func evalSymlinks(path string) string {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
+		return canonicalPath(resolved)
 	}
 	missing := []string{}
 	current := path
@@ -1159,7 +1159,7 @@ func evalSymlinks(path string) string {
 		missing = append([]string{filepath.Base(current)}, missing...)
 		current = parent
 		if resolved, err := filepath.EvalSymlinks(current); err == nil {
-			return filepath.Join(append([]string{resolved}, missing...)...)
+			return canonicalPath(filepath.Join(append([]string{resolved}, missing...)...))
 		}
 	}
 }

@@ -353,7 +353,7 @@ def start_prompt(roster, ticket, entry, reviewer=None):
         "context": context.for_ticket(roster, ticket),
     }
     preamble = _fill(
-        prompt_text(roster, os.path.join("prompts", "preamble.md")), values
+        prompt_text(roster, "prompts/preamble.md"), values
     )
     role = _fill(prompt_text(roster, entry["prompt"]), values)
     ticket_text = render.ticket_text(ticket)

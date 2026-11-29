@@ -27,10 +27,10 @@ install:
 	mv -f "$$tmp" "$(PREFIX)/bin/heddle"
 	@echo "installiert: $(PREFIX)/bin/heddle ($(VERSION))"
 
-# Baut die Release-Artefakte (darwin/linux × amd64/arm64 als tar.gz, dazu
-# deb/rpm für Linux) nach dist/ und schreibt dist/checksums.txt. Verlangt
-# einen exakt getaggten, sauberen Stand; FORCE=1 erzwingt, DIST_VERSION=<tag>
-# setzt die Version (nur mit FORCE=1).
+# Baut die Release-Artefakte (darwin/linux/windows × amd64/arm64 als tar.gz
+# bzw. zip, dazu deb/rpm für Linux) nach dist/ und schreibt
+# dist/checksums.txt. Verlangt einen exakt getaggten, sauberen Stand; FORCE=1
+# erzwingt, DIST_VERSION=<tag> setzt die Version (nur mit FORCE=1).
 dist:
 	@DIST_VERSION="$(DIST_VERSION)" FORCE="$(FORCE)" ./scripts/dist.sh
 

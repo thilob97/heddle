@@ -1,0 +1,463 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+Installiert heddle unter Windows (amd64 und arm64).
+
+.DESCRIPTION
+Lädt das passende Release-Archiv von GitHub, prüft die SHA-256-Summe und legt
+heddle.exe samt heddlew.exe atomar nach %LOCALAPPDATA%\Programs\heddle. Danach
+richtet das Skript – außer mit -NoWatcher – den Wächter ein (Aufgabenplanung)
+und ergänzt den Zielordner im PATH des Benutzers. Ein erneuter Lauf ist das
+Update.
+
+.PARAMETER Version
+Release-Tag wie v0.4.0 (Standard: neuestes Release).
+
+.PARAMETER Dir
+Zielordner der Dateien (Standard: %LOCALAPPDATA%\Programs\heddle).
+
+.PARAMETER FromDir
+Offline installieren: Zip und checksums.txt aus diesem Ordner (z. B. dist\),
+ohne Netzwerk.
+
+.PARAMETER NoWatcher
+Wächter nicht einrichten.
+
+.PARAMETER Uninstall
+Wächter entfernen, Dateien und PATH-Eintrag löschen; die Daten bleiben.
+
+.EXAMPLE
+irm https://raw.githubusercontent.com/thilob97/heddle/main/install.ps1 | iex
+
+.EXAMPLE
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/thilob97/heddle/main/install.ps1))) -Version v0.4.0 -NoWatcher
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -FromDir dist -NoWatcher
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
+#>
+[CmdletBinding()]
+param(
+    [string]$Version = '',
+    [string]$Dir = '',
+    [string]$FromDir = '',
+    [switch]$NoWatcher,
+    [switch]$Uninstall
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+# GitHub verlangt TLS 1.2; PowerShell 5.1 verhandelt es nicht von selbst.
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$repo = 'thilob97/heddle'
+$releases = "https://github.com/$repo/releases"
+# Dateiliste der Windows-Archive; beide liegen im Zip-Wurzelverzeichnis.
+$assetFiles = @('heddle.exe', 'heddlew.exe')
+
+function Resolve-LatestTag {
+    $request = [System.Net.HttpWebRequest]::Create("$releases/latest")
+    $request.AllowAutoRedirect = $false
+    $request.UserAgent = 'heddle-installer'
+    $request.Timeout = 30000
+    try {
+        $response = $request.GetResponse()
+    }
+    catch [System.Net.WebException] {
+        if ($null -eq $_.Exception.Response) { throw }
+        $response = $_.Exception.Response
+    }
+    try {
+        $location = $response.Headers['Location']
+    }
+    finally {
+        $response.Close()
+    }
+    if ([string]::IsNullOrWhiteSpace($location)) {
+        throw 'Das neueste Release ließ sich nicht ermitteln.'
+    }
+    $tag = ($location.TrimEnd('/') -split '/')[-1]
+    if ($tag -notmatch '^v[0-9]') {
+        throw "Das neueste Release ließ sich nicht ermitteln (Antwort: $location)."
+    }
+    return $tag
+}
+
+function Save-Url {
+    param(
+        [string]$Url,
+        [string]$Path
+    )
+    $last = $null
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        try {
+            Invoke-WebRequest -UseBasicParsing -UserAgent 'heddle-installer' `
+                -Uri $Url -OutFile $Path
+            return
+        }
+        catch {
+            $last = $_
+            Start-Sleep -Seconds $attempt
+        }
+    }
+    throw "Download fehlgeschlagen: $Url ($($last.Exception.Message))"
+}
+
+function Get-ExpectedHash {
+    param(
+        [string]$ChecksumsPath,
+        [string]$Asset
+    )
+    foreach ($line in [System.IO.File]::ReadAllLines($ChecksumsPath)) {
+        if ($line.Trim() -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+            if ($Matches[2].Trim() -eq $Asset) {
+                return $Matches[1].ToLowerInvariant()
+            }
+        }
+    }
+    throw "checksums.txt enthält keinen Eintrag für $Asset"
+}
+
+function Test-ArchiveLayout {
+    param([string]$ZipPath)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        $seen = @()
+        foreach ($entry in $archive.Entries) {
+            $name = $entry.FullName -replace '\\', '/'
+            if ($name.EndsWith('/')) {
+                throw "Archiv enthält ein Verzeichnis: $name"
+            }
+            if ($assetFiles -notcontains $name) {
+                throw "Archiv enthält eine unerwartete Datei: $name"
+            }
+            $seen += $name
+        }
+        foreach ($required in $assetFiles) {
+            if ($seen -notcontains $required) {
+                throw "Archiv enthält keine Datei $required"
+            }
+        }
+    }
+    finally {
+        $archive.Dispose()
+    }
+}
+
+function Install-BinaryFile {
+    param(
+        [string]$Source,
+        [string]$Target
+    )
+    $parent = Split-Path -Parent $Target
+    $name = [System.IO.Path]::GetFileName($Target)
+    $staged = Join-Path $parent ('.' + $name + '.' + [System.Guid]::NewGuid().ToString('N') + '.tmp')
+    Copy-Item -LiteralPath $Source -Destination $staged -Force
+
+    $backup = $Target + '.old'
+    if (Test-Path -LiteralPath $backup) {
+        Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $Target) {
+        # Eine laufende .exe lässt sich unter Windows nicht überschreiben, aber
+        # umbenennen; danach ersetzt die neue Datei sie atomar.
+        Move-Item -LiteralPath $Target -Destination $backup -Force
+    }
+    try {
+        Move-Item -LiteralPath $staged -Destination $Target -Force
+    }
+    catch {
+        if (Test-Path -LiteralPath $backup) {
+            Move-Item -LiteralPath $backup -Destination $Target -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+        throw
+    }
+    if (Test-Path -LiteralPath $backup) {
+        Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-UserPath {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    if ($null -eq $key) { return '' }
+    try {
+        $value = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if ($null -eq $value) { return '' }
+        return [string]$value
+    }
+    finally {
+        $key.Close()
+    }
+}
+
+function Write-UserPath {
+    param([string]$Value)
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    if ($null -eq $key) {
+        throw 'PATH ließ sich nicht schreiben (HKCU\Environment).'
+    }
+    try {
+        if ([string]::IsNullOrEmpty($Value)) {
+            $key.DeleteValue('Path', $false)
+            return
+        }
+        $key.SetValue('Path', $Value, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    }
+    finally {
+        $key.Close()
+    }
+}
+
+function Test-PathEntry {
+    param(
+        [string]$PathValue,
+        [string]$DirFull
+    )
+    $normalized = $DirFull.TrimEnd('\')
+    foreach ($part in ($PathValue -split ';')) {
+        if ($part.Trim().TrimEnd('\').Equals($normalized, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Add-UserPathEntry {
+    param([string]$DirFull)
+    $value = Get-UserPath
+    if (Test-PathEntry -PathValue $value -DirFull $DirFull) {
+        return $false
+    }
+    if ([string]::IsNullOrWhiteSpace($value)) {
+        $newValue = $DirFull
+    }
+    else {
+        $newValue = $value.TrimEnd(';') + ';' + $DirFull
+    }
+    Write-UserPath -Value $newValue
+    return $true
+}
+
+function Clear-UserPathEntry {
+    param([string]$DirFull)
+    $value = Get-UserPath
+    if ([string]::IsNullOrWhiteSpace($value)) {
+        return $false
+    }
+    $normalized = $DirFull.TrimEnd('\')
+    $kept = @()
+    $removed = $false
+    foreach ($part in ($value -split ';')) {
+        if ([string]::IsNullOrWhiteSpace($part)) { continue }
+        if ($part.Trim().TrimEnd('\').Equals($normalized, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $removed = $true
+            continue
+        }
+        $kept += $part.Trim()
+    }
+    if (-not $removed) {
+        return $false
+    }
+    Write-UserPath -Value ($kept -join ';')
+    return $true
+}
+
+function Get-DataDir {
+    if (-not [string]::IsNullOrWhiteSpace($env:HEDDLE_HOME)) {
+        return $env:HEDDLE_HOME
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        return (Join-Path $env:LOCALAPPDATA 'heddle')
+    }
+    return '%LOCALAPPDATA%\heddle'
+}
+
+if ([string]::IsNullOrWhiteSpace($Dir)) {
+    if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        throw 'LOCALAPPDATA ist nicht gesetzt; bitte -Dir angeben.'
+    }
+    $Dir = Join-Path $env:LOCALAPPDATA 'Programs\heddle'
+}
+$dirFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Dir)
+$exe = Join-Path $dirFull 'heddle.exe'
+
+if ($Uninstall) {
+    if (Test-Path -LiteralPath $exe) {
+        & $exe tick --uninstall
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Wächter konnte nicht entfernt werden; bitte »$exe tick --uninstall« prüfen."
+        }
+    }
+    else {
+        Write-Warning "$exe existiert nicht; kein Wächter zu entfernen."
+    }
+    foreach ($name in $assetFiles) {
+        $file = Join-Path $dirFull $name
+        foreach ($candidate in @($file, ($file + '.old'))) {
+            Remove-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if (Test-Path -LiteralPath $dirFull) {
+        $rest = @(Get-ChildItem -LiteralPath $dirFull -Force)
+        if ($rest.Count -eq 0) {
+            try {
+                Remove-Item -LiteralPath $dirFull -Force
+            }
+            catch {
+                Write-Output "Hinweis: $dirFull ließ sich nicht löschen und bleibt."
+            }
+        }
+        else {
+            Write-Output "Hinweis: $dirFull enthält weitere Dateien und bleibt."
+        }
+    }
+    if (Clear-UserPathEntry -DirFull $dirFull) {
+        Write-Output "PATH-Eintrag entfernt: $dirFull (neues Terminal nötig)."
+    }
+    Write-Output "heddle entfernt: $exe"
+    Write-Output "Daten bleiben erhalten unter $(Get-DataDir)."
+    # Ein gescheitertes »tick --uninstall« ist nur ein Hinweis; der
+    # Exit-Code der letzten nativen Anweisung darf den Lauf nicht kippen.
+    $global:LASTEXITCODE = 0
+    return
+}
+
+$machine = $env:PROCESSOR_ARCHITECTURE
+if ($env:PROCESSOR_ARCHITEW6432) {
+    # 32/64-Bit-Emulation auf Windows on ARM meldet hier die echte Maschine.
+    $machine = $env:PROCESSOR_ARCHITEW6432
+}
+if ([string]::IsNullOrWhiteSpace($machine)) {
+    throw 'Die Prozessorarchitektur ließ sich nicht ermitteln.'
+}
+switch ($machine.ToUpperInvariant()) {
+    'AMD64' { $arch = 'amd64' }
+    'ARM64' { $arch = 'arm64' }
+    default { throw "nicht unterstützte Architektur: $machine (nur AMD64 und ARM64)" }
+}
+
+$fromFull = ''
+if (-not [string]::IsNullOrWhiteSpace($FromDir)) {
+    $fromFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($FromDir)
+    if (-not (Test-Path -LiteralPath $fromFull -PathType Container)) {
+        throw "Ordner fehlt: $fromFull"
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    if ($fromFull) {
+        $pattern = "heddle_*_windows_$arch.zip"
+        $found = @(Get-ChildItem -LiteralPath $fromFull -Filter $pattern -File)
+        if ($found.Count -eq 0) {
+            throw "kein Archiv für windows/$arch in $fromFull"
+        }
+        if ($found.Count -gt 1) {
+            throw "mehrere Archive in $fromFull; bitte -Version angeben"
+        }
+        if ($found[0].Name -notmatch ('^heddle_(.+)_windows_' + [regex]::Escape($arch) + '\.zip$')) {
+            throw "Version ließ sich nicht aus $($found[0].Name) lesen"
+        }
+        $Version = $Matches[1]
+    }
+    else {
+        $Version = Resolve-LatestTag
+    }
+}
+
+if ($Version -match '[/\\]' -or $Version.StartsWith('.')) {
+    throw '-Version erwartet einen Tag wie v0.4.0'
+}
+
+$asset = "heddle_${Version}_windows_${arch}.zip"
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('heddle-install-' + [System.Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+
+try {
+    $download = Join-Path $tempRoot 'download'
+    New-Item -ItemType Directory -Path $download -Force | Out-Null
+    $zipPath = Join-Path $download $asset
+    $checksumsPath = Join-Path $download 'checksums.txt'
+
+    if ($fromFull) {
+        $zipSource = Join-Path $fromFull $asset
+        $checksumsSource = Join-Path $fromFull 'checksums.txt'
+        if (-not (Test-Path -LiteralPath $zipSource -PathType Leaf)) {
+            throw "Archiv fehlt: $zipSource"
+        }
+        if (-not (Test-Path -LiteralPath $checksumsSource -PathType Leaf)) {
+            throw "Prüfsummen fehlen: $checksumsSource"
+        }
+        Copy-Item -LiteralPath $zipSource -Destination $zipPath -Force
+        Copy-Item -LiteralPath $checksumsSource -Destination $checksumsPath -Force
+    }
+    else {
+        Save-Url -Url "$releases/download/$Version/$asset" -Path $zipPath
+        Save-Url -Url "$releases/download/$Version/checksums.txt" -Path $checksumsPath
+    }
+
+    $expected = Get-ExpectedHash -ChecksumsPath $checksumsPath -Asset $asset
+    $actual = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $expected) {
+        throw "SHA-256 stimmt nicht: $asset"
+    }
+
+    Test-ArchiveLayout -ZipPath $zipPath
+    $extract = Join-Path $tempRoot 'extract'
+    Expand-Archive -LiteralPath $zipPath -DestinationPath $extract -Force
+
+    if (-not (Test-Path -LiteralPath $dirFull -PathType Container)) {
+        New-Item -ItemType Directory -Path $dirFull -Force | Out-Null
+    }
+    foreach ($name in $assetFiles) {
+        $source = Join-Path $extract $name
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "Archiv enthält keine reguläre Datei $name"
+        }
+        Install-BinaryFile -Source $source -Target (Join-Path $dirFull $name)
+    }
+}
+finally {
+    Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+$reported = @(& $exe --version)
+if ($LASTEXITCODE -ne 0) {
+    throw "$exe --version schlug fehl"
+}
+$reportedText = ($reported | Out-String).Trim()
+Write-Output "Installiert: $exe"
+Write-Output $reportedText
+if (-not ($reportedText -match [regex]::Escape($Version))) {
+    Write-Warning "Die gemeldete Version enthält nicht »$Version«; bitte »$exe --version« prüfen."
+}
+
+if (Add-UserPathEntry -DirFull $dirFull) {
+    Write-Output ''
+    Write-Output "Hinweis: $dirFull wurde dem PATH des Benutzers hinzugefügt."
+}
+else {
+    Write-Output "PATH des Benutzers enthält bereits $dirFull."
+}
+Write-Output 'Bitte ein neues Terminal öffnen, damit »heddle« gefunden wird.'
+
+if ($NoWatcher) {
+    Write-Output "Wächter nicht eingerichtet (-NoWatcher). Später: `"$exe`" tick --install"
+}
+else {
+    try {
+        & $exe tick --install
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Wächter ließ sich nicht einrichten; später nachholen: `"$exe`" tick --install"
+        }
+    }
+    catch {
+        Write-Warning "Wächter ließ sich nicht einrichten; später nachholen: `"$exe`" tick --install"
+    }
+}
+$global:LASTEXITCODE = 0

@@ -6,15 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os/exec"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/lifecycle"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/selfpath"
@@ -610,11 +609,11 @@ func scheduleRetry(ticket *pyjson.Object, name, sendText string) bool {
 	if err != nil {
 		return false
 	}
-	command := exec.Command(selfpath.Executable(), "wake", id, name, "--from", "heddle", "--retry", "--", sendText)
+	command := proc.Command(selfpath.Executable(), "wake", id, name, "--from", "heddle", "--retry", "--", sendText)
 	command.Stdin = nil
 	command.Stdout = nil
 	command.Stderr = nil
-	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	proc.Detach(command)
 	if err := command.Start(); err != nil {
 		return false
 	}

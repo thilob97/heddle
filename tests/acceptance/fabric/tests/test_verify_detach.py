@@ -7,11 +7,13 @@ Ticket und HEAD wartet auf diesen Lauf, statt einen neuen zu starten.
 """
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
 import threading
 import time
+import unittest
 
 from fabric.fablib import store
 from fabric.tests.support import HEDDLE, FabricCase
@@ -41,14 +43,13 @@ class VerifyDetachCase(FabricCase):
         self.write_file(helper, SLOW_STEP)
         started = os.path.join(self.tmp, "gestartet")
         release = os.path.join(self.tmp, "freigabe")
-        steps = {
-            "steps": [
-                {
-                    "name": "langsam",
-                    "run": f"{sys.executable} {helper} {started} {release}",
-                }
-            ]
-        }
+        # sh -c: Windows-Pfade brauchen Anführungszeichen, sonst frisst die
+        # Shell die Backslashes.
+        run = " ".join(
+            shlex.quote(part)
+            for part in (sys.executable, helper, started, release)
+        )
+        steps = {"steps": [{"name": "langsam", "run": run}]}
         self.write_file(
             os.path.join(worktree, ".fabric", "pipeline.json"),
             json.dumps(steps, ensure_ascii=False),
@@ -94,6 +95,10 @@ class VerifyDetachCase(FabricCase):
 
 
 class SigtermTest(VerifyDetachCase):
+    @unittest.skipIf(
+        sys.platform.startswith("win"),
+        "Windows kennt kein SIGTERM an Prozesse; terminate() liefert Exit 1",
+    )
     def test_sigterm_am_aufrufer_beendet_den_lauf_nicht(self):
         _repo, tid, worktree = self.ready_ticket()
         started, release = self.slow_verify(worktree)
@@ -208,7 +213,7 @@ class RealAbortTest(VerifyDetachCase):
             lock = os.path.join(self.home, "verify-runs", f"run-{run['id']}.lock")
             with open(lock, encoding="ascii") as handle:
                 owner = int(handle.read().strip())
-            os.kill(owner, signal.SIGKILL)
+            os.kill(owner, getattr(signal, "SIGKILL", signal.SIGTERM))
 
             out, err = caller.communicate(timeout=60)
             self.assertEqual(caller.returncode, 1, err)

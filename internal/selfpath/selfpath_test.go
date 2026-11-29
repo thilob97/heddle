@@ -1,12 +1,18 @@
 package selfpath
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 // TestStablePrueftHomebrewCellar bildet den Pfad einer Homebrew-Installation
 // auf den versionierungsfreien opt-Pfad ab; alles andere bleibt stehen.
 // `brew upgrade` entfernt das Cellar-Verzeichnis, ein Dauerauftrag auf einen
 // Cellar-Pfad liefe danach ins Leere.
 func TestStablePrueftHomebrewCellar(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Homebrew-Pfade gibt es unter Windows nicht")
+	}
 	cases := []struct {
 		path string
 		want string

@@ -1,7 +1,8 @@
 """T-63: `repo set` committet nur die geschriebene `.fabric`-Datei."""
 import os
+import unittest
 
-from fabric.tests.support import FabricCase
+from fabric.tests.support import FabricCase, IS_WINDOWS
 
 BODY = "## Ziel\nEtwas.\n\n## Abnahmekriterien\n- [ ] es läuft\n"
 
@@ -29,6 +30,7 @@ class RepoCommitTests(FabricCase):
         self.assertTrue(subject.startswith(subject_praefix), subject)
         self.assertEqual(files, [datei])
 
+    @unittest.skipIf(IS_WINDOWS, "Windows kennt kein Ausführungsbit im Git-Index")
     def test_repo_set_verify_committet_nur_pruefskript(self):
         repo = self.make_repo()
         before = self.git_out(repo, "rev-parse", "HEAD")

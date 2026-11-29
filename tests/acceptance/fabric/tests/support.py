@@ -3,6 +3,7 @@ import atexit
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ from fabric.fablib import store
 os.environ["HEDDLE_TEST_GUARD"] = "1"
 
 FABRIC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+IS_WINDOWS = os.name == "nt"
 
 
 def _binary():
@@ -35,6 +37,121 @@ HEDDLE = _binary()
 def program_path():
     """Pfad, auf den Auftrag und Spawn zeigen: das geprüfte heddle."""
     return HEDDLE
+
+
+def write_python_program(path, text, mode=0o755):
+    """Legt ein Python-Hilfsprogramm an.
+
+    Unix: das Python-Skript selbst mit Shebang. Windows startet Shebang-Skripte
+    nicht über PATH; dort entstehen ``<name>.py`` und der Starter
+    ``<name>.exe`` (siehe ``HEDDLE_STUB_EXE``): CreateProcess reicht Argumente
+    unverändert weiter, auch mit Zeilenumbrüchen. Fehlt der Starter, entsteht
+    ersatzweise ein ``.cmd``-Shim.
+    """
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not IS_WINDOWS:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(path, mode)
+        return
+    script = path + ".py"
+    with open(script, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    if _write_stub_exe(path):
+        return
+    _write_cmd_shim(path, '"%s" "%%~dp0%s.py" %%*' % (sys.executable, os.path.basename(path)), mode)
+
+
+def write_shell_program(path, text, mode=0o755):
+    """Legt ein POSIX-Shell-Hilfsprogramm für PATH an.
+
+    Windows führt das Skript über Git für Windows' ``sh`` aus; der Pfad wird
+    beim Schreiben aufgelöst, damit der Shim auch aus einem Prozess ohne
+    Git-Bash-Umgebung funktioniert.
+    """
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not IS_WINDOWS:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(path, mode)
+        return
+    shell = shutil.which("sh")
+    if not shell:
+        raise unittest.SkipTest("sh fehlt (Git für Windows installieren)")
+    script = path + ".sh"
+    with open(script, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    if _write_stub_exe(path):
+        return
+    _write_cmd_shim(path, '"%s" "%%~dp0%s.sh" %%*' % (shell, os.path.basename(path)), mode)
+
+
+def _write_stub_exe(path):
+    """Kopiert den vorgebauten Starter als ``<name>.exe``; sonst False."""
+    starter = os.environ.get("HEDDLE_STUB_EXE")
+    if not starter or not os.path.isfile(starter):
+        return False
+    shutil.copy2(starter, path + ".exe")
+    return True
+
+
+def _write_cmd_shim(path, command, mode):
+    # newline="" schreibt die \r\n unverändert; mit newline="\r\n" entstünde
+    # \r\r\n, cmd würde "@echo off\r" nicht verstehen und die Befehlszeile
+    # auf stdout echoen.
+    with open(path + ".cmd", "w", encoding="utf-8", newline="") as handle:
+        handle.write("@echo off\r\n")
+        handle.write(command + "\r\n")
+        handle.write("exit /b %ERRORLEVEL%\r\n")
+    os.chmod(path + ".cmd", mode)
+
+
+def remove_program(path):
+    """Hilfsprogramm samt Plattform-Shims entfernen.
+
+    Unix: die eine Datei. Windows: ``<name>.py``/``<name>.sh`` und der Starter
+    ``<name>.exe`` (oder der ``.cmd``-Ersatz); Tests, die ein Programm aus dem
+    PATH nehmen wollen (etwa ``gh``), müssen alle Teile löschen.
+    """
+    for candidate in (path, path + ".py", path + ".sh", path + ".exe", path + ".cmd"):
+        try:
+            os.unlink(candidate)
+        except FileNotFoundError:
+            pass
+
+
+def remove_tree(path):
+    """Löscht auch Repos mit schreibgeschützten Git-Objekten (Windows)."""
+
+    def retry(function, target, _error):
+        os.chmod(target, stat.S_IWRITE)
+        function(target)
+
+    shutil.rmtree(path, onerror=retry)
+
+
+def _isolate_git():
+    """Eigene Git-Konfiguration: keine System- oder Benutzerkonfiguration.
+
+    Auf Windows-Runnern ist ``core.autocrlf`` sonst oft eingeschaltet; die
+    Tests vergleichen Dateiinhalte mit LF. Die Datei gilt für alle
+    Git-Aufrufe der Suite, auch für die ohne eigenes Env.
+    """
+    folder = tempfile.mkdtemp(prefix="fabtest-gitconfig-")
+    path = os.path.join(folder, "gitconfig")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(
+            "[core]\n\tautocrlf = false\n\teol = lf\n"
+            "[init]\n\tdefaultBranch = main\n"
+            "[user]\n\tname = Test\n\temail = test@example.com\n"
+            "[maintenance]\n\tauto = false\n"
+        )
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    os.environ["GIT_CONFIG_GLOBAL"] = path
+    os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
+
+_isolate_git()
 
 
 _TEMPLATE_LOCK = threading.Lock()
@@ -223,7 +340,10 @@ PREAMBLE = (
 
 class FabricCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="fabtest-")
+        # Windows liefert Kurznamen (RUNNER~1); heddle gibt Pfade in der
+        # Langform aus. Ein kanonischer Wurzelpfad hält Fixture- und
+        # Programmausgaben vergleichbar.
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="fabtest-"))
         os.environ["HEDDLE_TEST_ROOT"] = self.tmp
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.home = os.path.join(self.tmp, "data")
@@ -266,17 +386,18 @@ class FabricCase(unittest.TestCase):
         self.set_gets({})
         self.set_spaces([{"id": "sp-fabric", "name": "Fabric"}])
         stub = os.path.join(self.bin, "hc")
-        self._write(stub, STUB_HC)
-        os.chmod(stub, 0o755)
+        self.write_program(stub, STUB_HC)
         stub = os.path.join(self.bin, "herdr-app")
-        self._write(stub, STUB_HERDR)
-        os.chmod(stub, 0o755)
+        self.write_program(stub, STUB_HERDR)
         self.env = dict(os.environ)
         # Nie die echte Konfiguration lesen: eigener Pfad, kein XDG-Verzeichnis.
         self.env.pop("XDG_CONFIG_HOME", None)
         self.env.pop("HEDDLE_CONFIG", None)
         self.env.update(
             HOME=self.fake_home,
+            USERPROFILE=self.fake_home,
+            LOCALAPPDATA=os.path.join(self.fake_home, "AppData", "Local"),
+            APPDATA=os.path.join(self.fake_home, "AppData", "Roaming"),
             HEDDLE_HOME=self.home,
             HEDDLE_CONFIG=self.config_file,
             HEDDLE_CLAUDE_JSON=self.claude_json,
@@ -288,6 +409,8 @@ class FabricCase(unittest.TestCase):
             HERDR_LS=self.herdr_ls,
             HEDDLE_TICK_AUTOSTART="0",
             TMPDIR=self.tmpdir,
+            TMP=self.tmpdir,
+            TEMP=self.tmpdir,
             PATH=self.bin + os.pathsep + os.environ.get("PATH", ""),
             GIT_CONFIG_NOSYSTEM="1",
         )
@@ -333,7 +456,7 @@ class FabricCase(unittest.TestCase):
                 pending.append((kind, path, name, None, None, True))
         if not pending:
             return
-        with mock.patch.dict(os.environ, {"HEDDLE_HOME": self.home, "HOME": self.fake_home}):
+        with mock.patch.dict(os.environ, self._fake_env()):
             with store.locked():
                 for kind, path, name, text, stamp, deleted in pending:
                     if deleted:
@@ -358,8 +481,21 @@ class FabricCase(unittest.TestCase):
 
     def _write(self, path, text):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        # newline="\n": keine CRLF-Übersetzung; Tests und heddle lesen LF.
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
+
+    def write_program(self, path, text):
+        """Python-Hilfsprogramm für PATH; unter Windows mit .cmd-Shim."""
+        write_python_program(path, text)
+
+    def write_shell_program(self, path, text):
+        """POSIX-Shell-Hilfsprogramm für PATH; unter Windows über Git-sh."""
+        write_shell_program(path, text)
+
+    def remove_program(self, name):
+        """Hilfsprogramm ``name`` samt Plattform-Shims aus ``self.bin`` nehmen."""
+        remove_program(os.path.join(self.bin, name))
 
     def _read(self, path):
         with open(path, encoding="utf-8") as handle:
@@ -482,6 +618,27 @@ class FabricCase(unittest.TestCase):
         """Absoluter Standardpfad einer Cache-Datei."""
         return os.path.join(self.home, "cache", "attachments", tid, name)
 
+    def standard_home(self):
+        """Eingebauter Datenordner des Systems unter dem Fake-Home."""
+        if IS_WINDOWS:
+            return os.path.join(self.fake_home, "AppData", "Local", "heddle")
+        return os.path.join(self.fake_home, ".local", "share", "heddle")
+
+    def symlink(self, target, link, directory=False):
+        """Symlink anlegen; ohne Windows-Recht sauber überspringen."""
+        try:
+            os.symlink(target, link, target_is_directory=directory)
+        except (OSError, NotImplementedError) as exc:
+            raise unittest.SkipTest(
+                "Symlink nicht möglich (%s); Windows braucht Admin/Developer Mode" % exc
+            )
+
+    def assert_mode(self, path, mode):
+        """Unix-Dateirechte prüfen; Windows kennt nur das Read-only-Bit."""
+        if os.name == "nt":
+            return
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), mode, path)
+
     # -- Fixtures
 
     def set_live(self, mapping):
@@ -527,10 +684,25 @@ class FabricCase(unittest.TestCase):
     def clear_herdr_log(self):
         self._write(self.herdr_log, "")
 
+    def _fake_env(self):
+        """Home-Variablen für die eingefrorenen Orakel im Testprozess.
+
+        Windows: `os.path.expanduser` liest USERPROFILE, nicht HOME; ohne die
+        Überschreibung schriebe die Roster-Migration der Orakel das echte
+        Benutzerprofil ins Team statt des Fixture-Homes.
+        """
+        return {
+            "HEDDLE_HOME": self.home,
+            "HOME": self.fake_home,
+            "USERPROFILE": self.fake_home,
+            "LOCALAPPDATA": os.path.join(self.fake_home, "AppData", "Local"),
+            "APPDATA": os.path.join(self.fake_home, "AppData", "Roaming"),
+        }
+
     def store_env(self):
         """`store` im Fixture-Home ausführen, ohne Subprozess."""
         self._sync_config()
-        return mock.patch.dict(os.environ, {"HEDDLE_HOME": self.home, "HOME": self.fake_home})
+        return mock.patch.dict(os.environ, self._fake_env())
 
     def meta(self, key):
         with self.store_env():

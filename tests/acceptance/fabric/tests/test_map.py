@@ -1,7 +1,7 @@
 """Tests für `heddle map`: Projektkarte aus Git und Dateisystem."""
 import os
 
-from fabric.tests.support import FabricCase
+from fabric.tests.support import FabricCase, IS_WINDOWS
 
 
 class MapTest(FabricCase):
@@ -37,7 +37,9 @@ class MapTest(FabricCase):
             self.assertIn(heading, text)
         self.assertIn("modul/", text)
         self.assertIn("mod.json", text)
-        self.assertIn("`werkzeug.sh` (ausführbar)", text)
+        if not IS_WINDOWS:
+            # Windows kennt kein Ausführungsbit; der Index führt 100644.
+            self.assertIn("`werkzeug.sh` (ausführbar)", text)
         self.assertIn("python3 -m unittest", text)
         self.assertNotIn("geheim.txt", text)
         self.assertEqual(
@@ -69,7 +71,7 @@ class MapTest(FabricCase):
         repo = self.make_repo("symlink")
         outside = os.path.join(self.tmp, "aussen")
         os.makedirs(outside)
-        os.symlink(outside, os.path.join(repo, ".fabric"))
+        self.symlink(outside, os.path.join(repo, ".fabric"), directory=True)
         result = self.cli("map", repo)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(".fabric", result.stderr)

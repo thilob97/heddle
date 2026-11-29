@@ -3,6 +3,7 @@ package envconfig
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -36,6 +37,14 @@ func TestPathAusEnvUndXDG(t *testing.T) {
 	}
 
 	t.Setenv("HEDDLE_CONFIG", "")
+	if runtime.GOOS == "windows" {
+		appdata := filepath.Join(dir, "appdata")
+		t.Setenv("APPDATA", appdata)
+		if got, want := Path(), filepath.Join(appdata, "heddle", "config.toml"); got != want {
+			t.Fatalf("Path() = %q, will %q", got, want)
+		}
+		return
+	}
 	xdg := filepath.Join(dir, "xdg")
 	t.Setenv("XDG_CONFIG_HOME", xdg)
 	if got, want := Path(), filepath.Join(xdg, "heddle", "config.toml"); got != want {

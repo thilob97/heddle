@@ -1,0 +1,5 @@
+# Einheitliche Zeilenenden in der Arbeitskopie: LF überall, auch auf
+# Windows. Ohne diese Regel schreibt Git mit core.autocrlf=true CRLF in
+# Go-Quellen (gofmt meldet dann jede Datei) und in Shell-Skripte (bash
+# scheitert an \r). Binärdateien erkennt Git selbst.
+* text=auto eol=lf

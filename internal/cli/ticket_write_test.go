@@ -3,6 +3,7 @@ package cli
 
 import (
 	"database/sql"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,7 +23,7 @@ func prepareTicketDB(t *testing.T) (*store.DB, string, string) {
 	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HEDDLE_TICK_AUTOSTART", "0")
 	path := filepath.Join(home, "heddle.db")
-	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
+	sqlDB, err := sql.Open("sqlite", store.SQLiteDSN(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,10 +55,10 @@ func prepareTicketDB(t *testing.T) (*store.DB, string, string) {
     {"name": "ada", "role": "pruefer", "color": "c2", "prompt": "prompts/ada.md", "argv": ["true"]}
   ],
   "agents": [],
-  "teams": [{
+	"teams": [{
     "name": "herdr-app",
     "fabric": "standard",
-    "repos": [` + "\"" + repo + "\"" + `],
+    "repos": [` + string(repoJSON(t, repo)) + `],
     "orchestrator": {"argv": ["true"], "prompt": "prompts/orchestrator.md"},
     "members": [{"blueprint": "zap"}, {"blueprint": "ada"}],
     "reviewer": "ada",
@@ -84,6 +85,17 @@ func prepareTicketDB(t *testing.T) (*store.DB, string, string) {
 	}
 	t.Cleanup(func() { sqlDB.Close() })
 	return &store.DB{SQL: sqlDB, Home: home}, home, repo
+}
+
+// repoJSON quotet einen Pfad für das Roster-JSON: Windows-Pfade enthalten
+// Backslashes, die sonst als JSON-Escapes gelesen würden.
+func repoJSON(t *testing.T, path string) string {
+	t.Helper()
+	data, err := json.Marshal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }
 
 // createTicket legt ein Ticket über `new --no-wake` an und liefert die ID.
@@ -121,8 +133,8 @@ func TestNewLegtTicketUndLesemodelleAn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := queryText(t, db, "SELECT repo FROM tickets WHERE id=?", tid); got != resolved {
-		t.Fatalf("Repo = %q", got)
+	if got := queryText(t, db, "SELECT repo FROM tickets WHERE id=?", tid); filepath.ToSlash(got) != filepath.ToSlash(resolved) {
+		t.Fatalf("Repo = %q, will %q", got, resolved)
 	}
 	if got := queryText(t, db, "SELECT value FROM counter WHERE id=1"); got != "2" {
 		t.Fatalf("counter = %q", got)

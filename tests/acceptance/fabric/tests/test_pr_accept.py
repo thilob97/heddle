@@ -156,8 +156,7 @@ class PrAcceptTests(FabricCase):
         self.gh_state = os.path.join(self.tmp, "gh.state")
         self.write_file(self.gh_log, "")
         stub = os.path.join(self.bin, "gh")
-        self.write_file(stub, STUB_GH)
-        os.chmod(stub, 0o755)
+        self.write_program(stub, STUB_GH)
 
     def review_ticket(self):
         repo, tid, worktree = self.ready_ticket()
@@ -173,7 +172,7 @@ class PrAcceptTests(FabricCase):
         real_git = shutil.which("git")
         self.assertTrue(real_git, "git nicht gefunden")
         shim = os.path.join(self.bin, "git")
-        self.write_file(
+        self.write_shell_program(
             shim,
             "#!/bin/sh\n"
             'if [ "$1" = "branch" ] && [ "$2" = "-D" ] '
@@ -188,7 +187,6 @@ class PrAcceptTests(FabricCase):
             "fi\n"
             f'exec "{real_git}" "$@"\n',
         )
-        os.chmod(shim, 0o755)
         return shim
 
     def setup_origin(self, repo, push_main=True):

@@ -175,7 +175,7 @@ func repoOwner(data *roster.Data, repo string) (string, error) {
 			if err != nil {
 				continue
 			}
-			if path == target {
+			if roster.PathEqual(path, target) {
 				name, err := optionalString(entry.Obj.GetOr("name"))
 				if err != nil {
 					return "", failf("Team-Name ist kein Text: %s", err.Error())

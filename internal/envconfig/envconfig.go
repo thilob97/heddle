@@ -58,11 +58,11 @@ type keySpec struct {
 var keys = []keySpec{
 	{name: "claude_json", env: "HEDDLE_CLAUDE_JSON", kind: kindString, path: true, defaultText: "~/.claude.json"},
 	{name: "claude_projects", env: "HEDDLE_CLAUDE_PROJECTS", kind: kindString, path: true, defaultText: "~/.claude/projects"},
-	{name: "home", env: "HEDDLE_HOME", kind: kindString, path: true, defaultText: "~/.local/share/heddle"},
+	{name: "home", env: "HEDDLE_HOME", kind: kindString, path: true, defaultFunc: defaultHomePath},
 	{name: "launch_agents_dir", env: "HEDDLE_LAUNCH_AGENTS_DIR", kind: kindString, path: true, defaultText: "~/Library/LaunchAgents"},
 	{name: "lock_timeout", env: "HEDDLE_LOCK_TIMEOUT", kind: kindNumber, defaultText: "30"},
 	{name: "omp_sessions", env: "HEDDLE_OMP_SESSIONS", kind: kindString, path: true, defaultText: "~/.omp/agent/sessions"},
-	{name: "preview_root", env: "HEDDLE_PREVIEW_ROOT", kind: kindString, path: true, defaultText: "/tmp/heddle-preview"},
+	{name: "preview_root", env: "HEDDLE_PREVIEW_ROOT", kind: kindString, path: true, defaultFunc: defaultPreviewRootPath},
 	{name: "systemd_user_dir", env: "HEDDLE_SYSTEMD_USER_DIR", kind: kindString, path: true, defaultFunc: systemdUserDirDefault},
 	{name: "tick_autostart", env: "HEDDLE_TICK_AUTOSTART", kind: kindToggle, defaultText: "auto"},
 	{name: "verify_stall", env: "HEDDLE_VERIFY_STALL", kind: kindNumber, defaultText: "600"},
@@ -99,15 +99,7 @@ var cache struct {
 func Path() string {
 	raw := os.Getenv("HEDDLE_CONFIG")
 	if raw == "" {
-		base := os.Getenv("XDG_CONFIG_HOME")
-		if base == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				home = ""
-			}
-			base = filepath.Join(home, ".config")
-		}
-		raw = filepath.Join(expand(base), "heddle", "config.toml")
+		raw = filepath.Join(defaultConfigDir(), "config.toml")
 	}
 	raw = expand(raw)
 	if absolute, err := filepath.Abs(raw); err == nil {
@@ -293,13 +285,14 @@ func Values() ([]Value, error) {
 }
 
 func defaultText(spec *keySpec) string {
+	text := spec.defaultText
 	if spec.defaultFunc != nil {
-		return spec.defaultFunc()
+		text = spec.defaultFunc()
 	}
 	if spec.path {
-		return expand(spec.defaultText)
+		return expand(text)
 	}
-	return spec.defaultText
+	return text
 }
 
 // Template ist die kommentierte Vorlage für `heddle config init`: jeder
@@ -361,10 +354,19 @@ func systemdUserDirDefault() string {
 }
 
 func expand(path string) string {
-	if path == "~" || strings.HasPrefix(path, "~/") {
+	if path == "~" {
 		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, path[1:])
+			return home
+		}
+		return path
+	}
+	if strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, path[2:])
 		}
 	}
 	return path
 }
+
+// HomeDefault liefert den eingebauten Datenordner des Systems.
+func HomeDefault() string { return defaultHomePath() }

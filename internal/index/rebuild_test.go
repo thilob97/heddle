@@ -18,7 +18,7 @@ func openTestDB(t *testing.T) *store.DB {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "heddle.db")
-	sqlDB, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
+	sqlDB, err := sql.Open("sqlite", store.SQLiteDSN(path))
 	if err != nil {
 		t.Fatal(err)
 	}

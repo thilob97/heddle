@@ -9,6 +9,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/lifecycle"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
@@ -189,7 +190,7 @@ func verdictHead(shell *ticketShell, givenArg string) (string, error) {
 // gitQuiet entspricht git.git ohne Fehlerbehandlung: Ausgabe getrimmt, Exit
 // 0 liefert Text, sonst "".
 func gitQuiet(cwd string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := proc.Command("git", args...)
 	cmd.Dir = cwd
 	output, err := cmd.Output()
 	if err != nil {

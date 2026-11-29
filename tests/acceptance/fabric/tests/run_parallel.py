@@ -37,6 +37,21 @@ SIGNAL_DEATH_RE = re.compile(
 )
 # Exit-Code, wenn mindestens eine Testdatei zweimal durch ein Signal endete.
 ABORT_EXIT = 3
+# Zeitlimit je Testdatei; Windows-Läufe sind deutlich langsamer als Unix.
+DEFAULT_FILE_TIMEOUT = 1200.0
+
+
+def file_timeout(env):
+    raw = (env.get("HEDDLE_TEST_TIMEOUT") or "").strip()
+    if not raw:
+        return DEFAULT_FILE_TIMEOUT
+    try:
+        value = float(raw)
+    except ValueError:
+        raise SystemExit(f"HEDDLE_TEST_TIMEOUT ist keine Zahl: {raw!r}")
+    if value <= 0:
+        raise SystemExit(f"HEDDLE_TEST_TIMEOUT muss positiv sein: {value}")
+    return value
 
 
 def discover():
@@ -97,15 +112,33 @@ def run_one(path, session, index):
     env["PYTHONPATH"] = ROOT if not pythonpath else ROOT + os.pathsep + pythonpath
     module = os.path.splitext(os.path.basename(path))[0]
     started = time.perf_counter()
-    proc = subprocess.run(
-        [sys.executable, "-m", "unittest", "-v", "-b", module],
-        cwd=os.path.dirname(os.path.abspath(path)),
-        env=env,
-        capture_output=True,
-        text=True,
-    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "unittest", "-v", "-b", module],
+            cwd=os.path.dirname(os.path.abspath(path)),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=file_timeout(env),
+        )
+        code = proc.returncode
+        output = proc.stdout + proc.stderr
+    except subprocess.TimeoutExpired as exc:
+        seconds = time.perf_counter() - started
+        stdout = exc.stdout or ""
+        stderr = exc.stderr or ""
+        if isinstance(stdout, bytes):
+            stdout = stdout.decode("utf-8", "replace")
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", "replace")
+        output = (
+            stdout
+            + stderr
+            + "\nTIMEOUT nach %.0f s\n" % file_timeout(env)
+        )
+        return Result(path, 124, output, seconds)
     seconds = time.perf_counter() - started
-    return Result(path, proc.returncode, proc.stdout + proc.stderr, seconds)
+    return Result(path, code, output, seconds)
 
 
 def display(path):
@@ -198,6 +231,16 @@ def main(argv=None):
                     % (status, display(result.path), result.tests, result.seconds),
                     flush=True,
                 )
+                if not result.ok:
+                    # Sofort zeigen: ein abgebrochener Lauf (Zeitlimit,
+                    # Runner-Abbruch) druckt die Zusammenfassung nie.
+                    print("-" * 70, flush=True)
+                    print(
+                        "FEHLER in %s (Exit %d):" % (display(result.path), result.code),
+                        flush=True,
+                    )
+                    print((result.output or "").rstrip(), flush=True)
+                    print(flush=True)
 
         # Wiederholung in einem frischen Prozess; bleibt es beim Signal, gilt
         # die Datei als abgebrochen (Exit 3).

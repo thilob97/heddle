@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/thilob97/heddle/internal/proc"
 )
 
 // Error ist ein erwarteter Fehler; die CLI meldet ihn wie `heddle`.
@@ -34,7 +36,7 @@ func gitOutput(raw []byte) string {
 
 // git führt `git args...` in cwd aus und liefert Ausgabe und Exit-Code.
 func git(args []string, cwd string) (string, string, int, error) {
-	command := exec.Command("git", args...)
+	command := proc.Command("git", args...)
 	command.Dir = cwd
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
@@ -75,7 +77,7 @@ func Toplevel(path string) string {
 	if err != nil || code != 0 {
 		return ""
 	}
-	return strings.TrimSpace(stdout)
+	return filepath.Clean(filepath.FromSlash(strings.TrimSpace(stdout)))
 }
 
 // MainToplevel entspricht git.main_toplevel: der Haupt-Checkout eines
@@ -89,7 +91,7 @@ func MainToplevel(path string) string {
 	if err != nil || code != 0 {
 		return top
 	}
-	common := strings.TrimSpace(stdout)
+	common := filepath.Clean(filepath.FromSlash(strings.TrimSpace(stdout)))
 	if common == "" {
 		return top
 	}

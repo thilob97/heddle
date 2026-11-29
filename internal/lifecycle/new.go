@@ -18,6 +18,7 @@ import (
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/index"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
@@ -373,7 +374,7 @@ func mainToplevel(path string) string {
 // gitRun führt einen lesenden Git-Aufruf aus und liefert Ausgabe und
 // Exit-Code wie fablib.git.
 func gitRun(args []string, cwd string) (string, int) {
-	command := exec.Command("git", args...)
+	command := proc.Command("git", args...)
 	command.Dir = cwd
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout

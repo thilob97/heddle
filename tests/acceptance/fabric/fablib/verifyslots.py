@@ -14,14 +14,12 @@ Ein Lauf belegt zusätzlich eine Besitzdatei
 Kernel: Ein später startender Lauf erkennt daran, dass der Besitzer eines
 `queued`/`running`-Laufs nicht mehr lebt, und kann den Lauf aufräumen.
 """
-import errno
-import fcntl
 import os
 import re
 import time
 from contextlib import contextmanager
 
-from . import agents, store, teams
+from . import agents, filelock, store, teams
 from .errors import FabError
 
 DEFAULT_MAX_VERIFY = 2
@@ -89,8 +87,10 @@ def start_claim(ticket, head):
     """
     fd = os.open(start_path(ticket, head), os.O_CREAT | os.O_RDWR, 0o644)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        filelock.lock(fd)
         try:
+            # Windows: die Sperre liegt bei Byte 64, die PID bleibt ab 0 lesbar.
+            os.lseek(fd, 0, os.SEEK_SET)
             os.ftruncate(fd, 0)
             os.write(fd, str(os.getpid()).encode("ascii"))
         except OSError:
@@ -98,7 +98,7 @@ def start_claim(ticket, head):
         yield
     finally:
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            filelock.unlock(fd)
         except OSError:
             pass
         try:
@@ -124,7 +124,7 @@ class _LockFile:
         if fd is None:
             return
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            filelock.unlock(fd)
         except OSError:
             pass
         try:
@@ -170,8 +170,10 @@ def claim_run(run_id):
     """
     path = run_path(run_id)
     fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
-    fcntl.flock(fd, fcntl.LOCK_EX)
+    filelock.lock(fd)
     try:
+        # Windows: die Sperre liegt bei Byte 64, die PID bleibt ab 0 lesbar.
+        os.lseek(fd, 0, os.SEEK_SET)
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode("ascii"))
     except OSError:
@@ -188,14 +190,14 @@ def abandoned(run_id):
     """
     fd = os.open(run_path(run_id), os.O_CREAT | os.O_RDWR, 0o644)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError as exc:
-        os.close(fd)
-        if exc.errno in (errno.EACCES, errno.EAGAIN):
+        if not filelock.try_lock(fd):
+            os.close(fd)
             return False
+    except OSError:
+        os.close(fd)
         raise
     try:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+        filelock.unlock(fd)
     except OSError:
         pass
     os.close(fd)
@@ -207,13 +209,15 @@ def _try_acquire(directory, count):
         path = os.path.join(directory, f"slot-{index}.lock")
         fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as exc:
+            free = filelock.try_lock(fd)
+        except OSError:
             os.close(fd)
-            if exc.errno in (errno.EACCES, errno.EAGAIN):
-                continue
             raise
+        if not free:
+            os.close(fd)
+            continue
         try:
+            os.lseek(fd, 0, os.SEEK_SET)
             os.ftruncate(fd, 0)
             os.write(fd, str(os.getpid()).encode("ascii"))
         except OSError:

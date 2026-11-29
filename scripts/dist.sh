@@ -1,9 +1,15 @@
 #!/bin/sh
-# Baut die Release-Artefakte nach dist/: vier Plattformen als
+# Baut die Release-Artefakte nach dist/: darwin und linux (je amd64/arm64) als
 # heddle_<tag>_<os>_<arch>.tar.gz (nur die Datei heddle im Archivwurzel-
-# verzeichnis), dazu für Linux amd64/arm64 je ein deb und rpm als
-# heddle_<tag-ohne-v>_<arch>.deb|.rpm sowie checksums.txt im Format von
-# sha256sum über alle Artefakte.
+# verzeichnis), windows (amd64/arm64) als heddle_<tag>_windows_<arch>.zip
+# (heddle.exe und heddlew.exe im Archivwurzelverzeichnis), dazu für Linux
+# amd64/arm64 je ein deb und rpm als heddle_<tag-ohne-v>_<arch>.deb|.rpm sowie
+# checksums.txt im Format von sha256sum über alle Artefakte.
+#
+# Die Zips sind reproduzierbar: feste mtime aus git, feste Reihenfolge und
+# `zip -X` ohne zusätzliche Attribute.
+#
+# `zip` muss vorhanden sein (nur für die Windows-Archive).
 #
 # Die Pakete beschreibt packaging/nfpm.yaml; nfpm (goreleaser/nfpm) wird
 # gepinnt aus dem Modul-Cache gebaut. NFPM=<pfad> nutzt ein vorhandenes
@@ -20,7 +26,7 @@ cd "$root"
 
 force=${FORCE:-0}
 pkg=github.com/thilob97/heddle/internal/cli
-targets="darwin/amd64 darwin/arm64 linux/amd64 linux/arm64"
+targets="darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64"
 
 if [ -n "${DIST_VERSION:-}" ]; then
 	if [ "$force" != "1" ]; then
@@ -63,6 +69,11 @@ pkgversion=$(printf '%s' "$pkgver" | tr '-' '~')
 nfpm=${NFPM:-}
 nfpm_version=v2.46.0
 
+if ! command -v zip >/dev/null 2>&1; then
+	echo "make dist: zip wird für die Windows-Archive benötigt." >&2
+	exit 1
+fi
+
 rm -rf dist
 mkdir -p dist
 
@@ -72,8 +83,27 @@ trap 'rm -rf "$pkgstage"' EXIT HUP INT TERM
 for target in $targets; do
 	os=${target%/*}
 	arch=${target#*/}
-	asset=heddle_${version}_${os}_${arch}.tar.gz
 	stage=$(mktemp -d "${TMPDIR:-/tmp}/heddle-dist.XXXXXX")
+
+	if [ "$os" = windows ]; then
+		asset=heddle_${version}_windows_${arch}.zip
+		# heddlew.exe startet den Wächter ohne Konsolenfenster; die
+		# Aufgabenplanung ruft es statt heddle.exe auf.
+		CGO_ENABLED=0 GOOS=$os GOARCH=$arch \
+			go build -trimpath -buildvcs=false -ldflags "$ldflags" \
+			-o "$stage/heddle.exe" ./cmd/heddle
+		CGO_ENABLED=0 GOOS=$os GOARCH=$arch \
+			go build -trimpath -buildvcs=false -ldflags "$ldflags -H=windowsgui" \
+			-o "$stage/heddlew.exe" ./cmd/heddlew
+		touch -t "$stamp" "$stage/heddle.exe" "$stage/heddlew.exe"
+		# Feste Reihenfolge, keine Zusatzfelder (Zeitstempel, Rechte).
+		(cd "$stage" && zip -X -9 -q "$root/dist/$asset" heddle.exe heddlew.exe)
+		rm -rf "$stage"
+		echo "dist/$asset"
+		continue
+	fi
+
+	asset=heddle_${version}_${os}_${arch}.tar.gz
 	binary=$stage/heddle
 
 	CGO_ENABLED=0 GOOS=$os GOARCH=$arch \
@@ -128,7 +158,7 @@ done
 
 (
 	cd dist
-	for asset in heddle_*.tar.gz heddle_*.deb heddle_*.rpm; do
+	for asset in heddle_*.tar.gz heddle_*.deb heddle_*.rpm heddle_*.zip; do
 		[ -f "$asset" ] || continue
 		if command -v sha256sum >/dev/null 2>&1; then
 			sha256sum "$asset"

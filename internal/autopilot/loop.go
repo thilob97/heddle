@@ -19,6 +19,7 @@ import (
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
@@ -35,7 +36,7 @@ func runCommand(args []string, cwd string, timeout time.Duration) (int, string, 
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	command := exec.Command(args[0], args[1:]...)
+	command := proc.Command(args[0], args[1:]...)
 	command.Dir = cwd
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout

@@ -16,7 +16,7 @@ keine Weitergabe mehr. Alle Befehle des Vertrags laufen nativ; `version` meldet
 Version, Build-Datum und Commit aus den Build-Angaben.
 
 - Datenbank: `$HEDDLE_HOME/heddle.db` (SQLite, Schema 5), Standard
-  `~/.local/share/heddle`.
+  `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`).
 - Alte Ablagen werden beim Öffnen migriert: Akteur `fab` → `heddle`,
   Workflow-Aktion `fab` → `heddle`, Anhangspfade absolut, Lesemodelle neu.
   Eine alte `fabric.db` im Datenordner wird zu `heddle.db` umbenannt.
@@ -28,8 +28,9 @@ Version, Build-Datum und Commit aus den Build-Angaben.
 
 ### Installation
 
-Es gibt drei Wege: Installer, Homebrew und deb/rpm-Pakete. Betreibe immer nur
-einen davon – sonst greifen PATH und Wächter auf verschiedene Stände zu.
+Es gibt vier Wege: Installer (macOS/Linux), PowerShell-Installer (Windows),
+Homebrew und deb/rpm-Pakete. Betreibe immer nur einen davon – sonst greifen
+PATH und Wächter auf verschiedene Stände zu.
 
 #### Installer (macOS und Linux)
 
@@ -56,6 +57,43 @@ Einmal heruntergeladen, lassen sich alle Optionen direkt nutzen:
 sh install.sh --dir ~/bin --no-watcher
 sh install.sh --from-dir dist # offline aus einem gebauten make dist
 ```
+
+#### Windows (PowerShell)
+
+Der PowerShell-Installer richtet heddle unter Windows (amd64 und arm64) ohne
+Go ein und läuft mit PowerShell 5.1 und 7: er lädt das passende Release-Zip
+von GitHub, prüft die SHA-256-Summe und legt `heddle.exe` samt `heddlew.exe`
+atomar nach `%LOCALAPPDATA%\Programs\heddle`. Danach trägt er den Ordner in den
+PATH des Benutzers ein (ein neues Terminal ist nötig) und richtet den Wächter
+über die Aufgabenplanung ein. Ohne `-Version` nimmt er das neueste Release.
+
+```powershell
+irm https://raw.githubusercontent.com/thilob97/heddle/main/install.ps1 | iex
+```
+
+Eine bestimmte Version oder weitere Optionen – die Parameter gehen an das
+Skript aus dem Netz:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/thilob97/heddle/main/install.ps1))) `
+  -Version v0.4.0 -NoWatcher
+```
+
+Einmal heruntergeladen, lassen sich alle Optionen direkt nutzen:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Dir D:\bin\heddle -NoWatcher
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -FromDir dist  # offline aus einem gebauten make dist
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
+```
+
+| Parameter | Bedeutung |
+|---|---|
+| `-Version vX.Y.Z` | Release-Tag (Standard: neuestes Release) |
+| `-Dir DIR` | Zielordner (Standard: `%LOCALAPPDATA%\Programs\heddle`) |
+| `-FromDir DIR` | offline aus einem gebauten `make dist` |
+| `-NoWatcher` | Wächter nicht einrichten |
+| `-Uninstall` | Wächter, Dateien und PATH-Eintrag entfernen; die Daten bleiben |
 
 #### Homebrew (macOS und Linux)
 
@@ -91,7 +129,8 @@ nicht GPG-signiert: Fedoras rpm verlangt deshalb `--nosignature` (dnf:
 ### Update
 
 - Installer: derselbe Befehl. Er ersetzt die Datei atomar und richtet den
-  Wächter neu ein.
+  Wächter neu ein. Unter Windows ist das erneut `install.ps1` (bzw.
+  `irm … | iex`); er ersetzt beide Dateien atomar.
 - Homebrew: `brew upgrade heddle`. Der Wächter zeigt auf
   `<prefix>/opt/heddle/bin/heddle` und läuft nach dem Upgrade weiter.
 - deb/rpm: das neue Paket mit `sudo dpkg -i …` bzw.
@@ -108,17 +147,22 @@ heddle tick --uninstall
 Danach je nach Weg:
 
 ```sh
-sh install.sh --uninstall      # Installer: entfernt ~/.local/bin/heddle
+sh install.sh --uninstall      # Installer (macOS/Linux): entfernt ~/.local/bin/heddle
 brew uninstall heddle          # Homebrew
 sudo dpkg -r heddle            # deb; rpm: sudo rpm -e heddle
 ```
 
-Die Daten bleiben in allen Fällen erhalten unter `~/.local/share/heddle`
-(bzw. `$HEDDLE_HOME`).
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall  # Windows
+```
+
+Die Daten bleiben in allen Fällen erhalten: `~/.local/share/heddle`
+(macOS/Linux) bzw. `%LOCALAPPDATA%\heddle` (Windows), sonst `$HEDDLE_HOME`.
 
 ### Datenordner
 
-Standard ist `~/.local/share/heddle`; `HEDDLE_HOME` lenkt ihn um. Dort liegen
+Standard ist `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`);
+`HEDDLE_HOME` lenkt ihn um. Dort liegen
 `heddle.db`, `lock`, `backups/`, `cache/attachments/` und `legacy/`. Der
 Anhang-Cache ist über die Einstellung `attachment_cache` umstellbar (absoluter
 Pfad, `~` erlaubt), z. B. für Herdrs `image()` innerhalb des App-Verzeichnisses:
@@ -141,21 +185,33 @@ Minute nach dem Anmelden und danach jede Minute. Fehlt `systemctl` oder die
 User-Session, bleiben die Unit-Dateien liegen und heddle nennt den Fehler als
 Hinweis.
 
+Unter Windows legt `heddle tick --install` über `schtasks` den Task
+`heddle tick` in der Aufgabenplanung an: Auslöser „bei Anmeldung, danach jede
+Minute“, Ausführung als angemeldete Benutzerin. Der Task startet
+`heddlew.exe tick` – ein fensterloses Hilfsprogramm neben `heddle.exe`, das
+`heddle.exe tick` ohne Konsolenfenster ausführt; `heddle tick --uninstall`
+löscht den Task mit `schtasks /Delete`. Fehlt `heddlew.exe`, fällt der Wächter
+auf `heddle.exe` zurück (funktioniert, blinkt aber jede Minute ein
+Konsolenfenster auf). Der Task backt kein `HEDDLE_HOME` ein; er erbt die
+Benutzerumgebung und liest sonst die Konfigurationsdatei.
+
 Fehlt der Auftrag, legt ihn jeder Aufruf eines installierten heddle selbst an
-(`~/.local/bin/heddle`, Homebrew `<prefix>/opt/heddle/bin/heddle` oder
-`/usr/bin/heddle` aus deb/rpm); Entwicklungs-Builds tun das nicht. Der Auftrag
-zeigt auf den dauerhaften Programmpfad: bei Homebrew auf
+(`~/.local/bin/heddle`, Homebrew `<prefix>/opt/heddle/bin/heddle`,
+`/usr/bin/heddle` aus deb/rpm oder unter Windows
+`%LOCALAPPDATA%\Programs\heddle\heddle.exe`); Entwicklungs-Builds tun das
+nicht. Der Auftrag zeigt auf den dauerhaften Programmpfad: bei Homebrew auf
 `<prefix>/opt/heddle/bin/heddle`, nicht auf die Version unter `Cellar`, damit
 ein `brew upgrade` ihn nicht ins Leere laufen lässt.
 `HEDDLE_TICK_AUTOSTART=0|1` erzwingt aus bzw. an,
-`HEDDLE_TICK_NO_LAUNCHCTL=1` bzw. `HEDDLE_TICK_NO_SYSTEMCTL=1` verhindert die
-jeweiligen Aufrufe (Tests).
+`HEDDLE_TICK_NO_LAUNCHCTL=1`, `HEDDLE_TICK_NO_SYSTEMCTL=1` bzw.
+`HEDDLE_TICK_NO_SCHTASKS=1` verhindert die jeweiligen Aufrufe (Tests).
 
 ### Konfiguration
 
 Alles, was früher nur über Umgebungsvariablen ging, steht in
 `~/.config/heddle/config.toml` (bzw. `$XDG_CONFIG_HOME/heddle/config.toml`;
-`$HEDDLE_CONFIG` nennt die Datei direkt). Jeder Schlüssel ist der
+unter Windows `%APPDATA%\heddle\config.toml`; `$HEDDLE_CONFIG` nennt die Datei
+direkt). Jeder Schlüssel ist der
 kleingeschriebene Variablenname ohne `HEDDLE_`. Eine gesetzte, nichtleere
 Umgebungsvariable schlägt die Datei, die Datei schlägt den eingebauten
 Standard. Pfade dürfen mit `~` beginnen. Unbekannte Schlüssel, falsche Typen
@@ -164,7 +220,7 @@ und kaputtes TOML brechen jeden Befehl mit `Fehler: <pfad>: <grund>` ab;
 
 | Schlüssel | Umgebungsvariable | Standard |
 |---|---|---|
-| `home` | `HEDDLE_HOME` | `~/.local/share/heddle` |
+| `home` | `HEDDLE_HOME` | `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`) |
 | `lock_timeout` | `HEDDLE_LOCK_TIMEOUT` | `30` (Sekunden) |
 | `tick_autostart` | `HEDDLE_TICK_AUTOSTART` | `auto` (`on`/`off` oder `true`/`false`) |
 | `launch_agents_dir` | `HEDDLE_LAUNCH_AGENTS_DIR` | `~/Library/LaunchAgents` |
@@ -182,14 +238,16 @@ wirksamen Wert mit Quelle (`env`, `datei`, `standard`; `--json` für die
 Fenster), `heddle config init` legt eine kommentierte Vorlage an (vorhandene
 Datei nur mit `--force` überschreiben). Der Standard-Home aus der Datei gilt
 auch für den Wächter: launchd-Plist und systemd-Unit backen ihn als
-`HEDDLE_HOME` ein.
+`HEDDLE_HOME` ein; unter Windows backt der Task kein `HEDDLE_HOME` ein und
+erbt stattdessen die Benutzerumgebung.
 
 Reine Testschalter bleiben Umgebungsvariablen und stehen nicht in der Datei:
 `HEDDLE_TEST_GUARD`, `HEDDLE_TEST_ROOT`, `HEDDLE_TEST_JOBS`,
 `HEDDLE_TEST_STARTED`, `HEDDLE_TEST_RELEASE`, `HEDDLE_NOW`,
-`HEDDLE_TICK_NO_LAUNCHCTL`, `HEDDLE_TICK_NO_SYSTEMCTL` und
-`HEDDLE_PREVIEW_ID`. Auch `HEDDLE_ROSTER` (Pfad der Altdatei für die einmalige
-Übernahme) bleibt eine reine Umgebungsvariable. Alte `FAB_*`-Variablen werden
+`HEDDLE_TICK_NO_LAUNCHCTL`, `HEDDLE_TICK_NO_SYSTEMCTL`,
+`HEDDLE_TICK_NO_SCHTASKS` und `HEDDLE_PREVIEW_ID`. Auch `HEDDLE_ROSTER` (Pfad
+der Altdatei für die einmalige Übernahme) bleibt eine reine
+Umgebungsvariable. Alte `FAB_*`-Variablen werden
 nicht mehr gelesen. Roster, Prompts, Vorlagen und Einstellungen bleiben in der
 Datenbank.
 
@@ -200,7 +258,7 @@ make build          # bin/heddle
 make test           # go vet + go test
 make acceptance     # Abnahmesuite tests/acceptance gegen bin/heddle
 make install        # sauberen, getaggten Stand nach ~/.local/bin/heddle
-make dist           # tar.gz, deb, rpm und checksums.txt nach dist/
+make dist           # tar.gz/zip, deb, rpm und checksums.txt nach dist/
 make contract       # docs/contract/ aus heddle selbst erzeugen
 ```
 

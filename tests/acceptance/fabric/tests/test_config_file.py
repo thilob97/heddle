@@ -25,6 +25,16 @@ class PathTests(ConfigFileCase):
         result = self.ok("config", "path")
         self.assertEqual(result.stdout.strip(), self.config_file)
 
+        if sys.platform.startswith("win"):
+            appdata = os.path.join(self.tmp, "appdata")
+            result = self.ok(
+                "config", "path", env={"HEDDLE_CONFIG": "", "APPDATA": appdata}
+            )
+            self.assertEqual(
+                result.stdout.strip(),
+                os.path.join(appdata, "heddle", "config.toml"),
+            )
+            return
         xdg = os.path.join(self.tmp, "xdg")
         result = self.ok(
             "config", "path", env={"HEDDLE_CONFIG": "", "XDG_CONFIG_HOME": xdg}

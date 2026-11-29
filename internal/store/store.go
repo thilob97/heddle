@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -18,9 +20,6 @@ import (
 
 // SchemaVersion ist die Version (`PRAGMA user_version`), die heddle versteht.
 const SchemaVersion = 5
-
-// DefaultHome ist der Datenordner ohne HEDDLE_HOME.
-const DefaultHome = "~/.local/share/heddle"
 
 // Home liefert den Datenordner. In Tests (HEDDLE_TEST_GUARD) muss HEDDLE_HOME
 // unter einem Temp-Ordner liegen: dort laufen nie die echten Daten.
@@ -35,36 +34,92 @@ func Home() (string, error) {
 		}
 	}
 	if raw == "" {
-		raw = DefaultHome
+		raw = envconfig.HomeDefault()
 	}
 	return expand(raw), nil
 }
 
 func underTemp(raw string) bool {
-	path, err := filepath.EvalSymlinks(expand(raw))
-	if err != nil {
-		path = filepath.Clean(expand(raw))
-	}
+	path := resolveExisting(expand(raw))
 	roots := []string{os.TempDir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"}
 	if extra := os.Getenv("HEDDLE_TEST_ROOT"); extra != "" {
 		roots = append(roots, extra)
 	}
 	for _, root := range roots {
-		resolved, err := filepath.EvalSymlinks(root)
-		if err != nil {
-			resolved = filepath.Clean(root)
-		}
-		if path == resolved || strings.HasPrefix(path, resolved+string(os.PathSeparator)) {
+		resolved := resolveExisting(root)
+		if samePathOrBelow(path, resolved) {
 			return true
 		}
 	}
 	return false
 }
 
+// resolveExisting löst Symlinks im vorhandenen Teil eines Pfads auf und lässt
+// fehlende Teile stehen. Windows: EvalSymlinks normalisiert dabei die
+// Schreibweise vorhandener Teile (RUNNER~1 wird zu RUNNERADMIN), während ein
+// fehlendes HEDDLE_HOME sonst in Kurzform bliebe und nicht mehr zum
+// Temp-Wurzelverzeichnis passte.
+func resolveExisting(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	missing := []string{}
+	current := path
+	for {
+		parent := filepath.Dir(current)
+		if parent == current {
+			return filepath.Clean(path)
+		}
+		missing = append([]string{filepath.Base(current)}, missing...)
+		current = parent
+		if resolved, err := filepath.EvalSymlinks(current); err == nil {
+			return filepath.Join(append([]string{resolved}, missing...)...)
+		}
+	}
+}
+
+// samePathOrBelow vergleicht einen Pfad mit einem Wurzelverzeichnis; unter
+// Windows ohne Rücksicht auf Groß-/Kleinschreibung.
+func samePathOrBelow(path, root string) bool {
+	if samePathOrBelowFold(path, root) {
+		return true
+	}
+	if runtime.GOOS != "windows" {
+		return false
+	}
+	return samePathOrBelowFold(strings.ToLower(path), strings.ToLower(root))
+}
+
+func samePathOrBelowFold(path, root string) bool {
+	return path == root || strings.HasPrefix(path, root+string(os.PathSeparator))
+}
+
+// SQLiteDSN baut den Treiber-DSN für eine Datei. Windows-Pfade enthalten
+// Backslashes und Laufwerksbuchstaben; als `file:`-URI mit Vorwärtsschrägen
+// und Prozent-Escaping versteht SQLite sie auf jedem System.
+func SQLiteDSN(path string) string {
+	slash := filepath.ToSlash(path)
+	// Windows: `C:/…` braucht ein führendes `/`, sonst liest SQLite den
+	// Laufwerksbuchstaben als URI-Authority (`file:///C:/…`).
+	if filepath.VolumeName(path) != "" {
+		slash = "/" + slash
+	}
+	dsn := url.URL{Scheme: "file", Path: slash}
+	dsn.RawQuery = "_pragma=busy_timeout(30000)"
+	return dsn.String()
+}
+
+// expand setzt ein führendes ~ auf den Benutzerordner um.
 func expand(path string) string {
-	if path == "~" || strings.HasPrefix(path, "~/") {
+	if path == "~" {
 		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, path[1:])
+			return home
+		}
+		return path
+	}
+	if strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, path[2:])
 		}
 	}
 	return path
@@ -87,7 +142,7 @@ func Open() (*DB, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("Datenbank fehlt: %s (heddle migrate anlegen lassen)", path)
 	}
-	conn, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
+	conn, err := sql.Open("sqlite", SQLiteDSN(path))
 	if err != nil {
 		return nil, err
 	}

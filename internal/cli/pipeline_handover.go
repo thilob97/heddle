@@ -16,6 +16,7 @@ import (
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
+	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
@@ -427,7 +428,7 @@ func gitRun(cwd string, args ...string) int {
 
 // gitText entspricht git.git: Ausgabe und Exit-Code, kein Fehler bei Exit 1.
 func gitText(cwd string, args ...string) (string, int) {
-	cmd := exec.Command("git", args...)
+	cmd := proc.Command("git", args...)
 	cmd.Dir = cwd
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout

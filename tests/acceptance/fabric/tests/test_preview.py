@@ -15,6 +15,13 @@ from fabric.fablib import preview as preview_mod
 from fabric.fablib.errors import FabError
 from fabric.tests.support import FABRIC, FabricCase
 
+# Windows kennt weder ps/lsof noch Unix-Prozessgruppen (killpg, setsid); die
+# Tests laufen dort als übersprungen mit, damit die Datei als Ganzes grün zählt.
+PREVIEW_UNSUPPORTED = sys.platform.startswith("win")
+UNSUPPORTED_REASON = (
+    "Vorschau braucht ps/lsof und Unix-Prozessgruppen (killpg, setsid)"
+)
+
 
 def process_running(pid):
     """Läuft `pid` noch? Ein Zombie gilt als beendet.
@@ -37,6 +44,7 @@ def process_running(pid):
     return True
 
 
+@unittest.skipIf(PREVIEW_UNSUPPORTED, UNSUPPORTED_REASON)
 class PreviewTests(FabricCase):
     def preview_root(self, tid):
         return os.path.join(self.env["HEDDLE_PREVIEW_ROOT"], tid)

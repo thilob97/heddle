@@ -8,16 +8,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/thilob97/heddle/internal/envconfig"
+	"github.com/thilob97/heddle/internal/filelock"
 )
 
 // LockTimeoutDefault ist das Zeitlimit aus store.LOCK_TIMEOUT_DEFAULT.
@@ -97,7 +96,7 @@ func (db *DB) lockWith(timeout time.Duration, fn func(*Tx) error) error {
 	if err := acquireLock(handle, db.Home, timeout); err != nil {
 		return err
 	}
-	defer syscall.Flock(int(handle.Fd()), syscall.LOCK_UN) //nolint:errcheck
+	defer filelock.Unlock(handle)
 	defer clearHolder(db.Home)
 
 	previous := db.SQL.Stats().MaxOpenConnections
@@ -130,12 +129,12 @@ func acquireLock(handle *os.File, home string, timeout time.Duration) error {
 	}
 	deadline := time.Now().Add(timeout)
 	for {
-		err := syscall.Flock(int(handle.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			return writeHolder(home)
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
+		locked, err := filelock.TryLock(handle)
+		if err != nil {
 			return err
+		}
+		if locked {
+			return writeHolder(home)
 		}
 		if !time.Now().Before(deadline) {
 			return &LockError{Msg: lockBusyText(home)}

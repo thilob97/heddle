@@ -17,10 +17,10 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/filelock"
 	"github.com/thilob97/heddle/internal/pyjson"
 )
 
@@ -376,7 +376,7 @@ func metaOf(path, key string) (string, bool, error) {
 
 // openPath öffnet eine SQLite-Datei so, wie store._connect es tut.
 func openPath(path string) (*sql.DB, error) {
-	conn, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(30000)")
+	conn, err := sql.Open("sqlite", SQLiteDSN(path))
 	if err != nil {
 		return nil, err
 	}
@@ -791,7 +791,7 @@ func withFileLock(home string, fn func() error) error {
 		return err
 	}
 	defer clearHolder(home)
-	defer func() { _ = syscall.Flock(int(handle.Fd()), syscall.LOCK_UN) }()
+	defer filelock.Unlock(handle)
 	return fn()
 }
 

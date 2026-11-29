@@ -13,8 +13,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/thilob97/heddle/internal/proc"
 )
 
 // Error ist ein erwarteter Fehler; die CLI zeigt ihn als „Fehler: …“.
@@ -42,12 +43,12 @@ func gitOutput(raw []byte) string {
 // command führt ein Programm aus und liefert Ausgabe und Exit-Code. Ein
 // fehlendes Programm oder ein Zeitlimit ergibt err.
 func command(program string, args []string, cwd string, timeout time.Duration) (string, string, int, error) {
-	cmd := exec.Command(program, args...)
+	cmd := proc.Command(program, args...)
 	cmd.Dir = cwd
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	proc.Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) || os.IsNotExist(err) {
 			return "", "", -1, errNotFound{program: program}
@@ -69,7 +70,7 @@ func command(program string, args []string, cwd string, timeout time.Duration) (
 		}
 		return gitOutput(stdout.Bytes()), gitOutput(stderr.Bytes()), code, nil
 	case <-time.After(timeout):
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		proc.KillTree(cmd.Process.Pid)
 		_ = cmd.Process.Kill()
 		<-done
 		return "", "", -1, errTimeout{program: program, args: args}
@@ -146,7 +147,8 @@ func Toplevel(path string) string {
 	if err != nil || code != 0 {
 		return ""
 	}
-	return strings.TrimSpace(stdout)
+	// Git gibt auf Windows Vorwärtsschrägen aus; heddle speichert native Pfade.
+	return filepath.Clean(filepath.FromSlash(strings.TrimSpace(stdout)))
 }
 
 // MainToplevel entspricht git.main_toplevel: Haupt-Checkout eines verlinkten
@@ -160,7 +162,7 @@ func MainToplevel(path string) string {
 	if err != nil || code != 0 {
 		return top
 	}
-	common := strings.TrimSpace(stdout)
+	common := filepath.Clean(filepath.FromSlash(strings.TrimSpace(stdout)))
 	if common == "" {
 		return top
 	}
@@ -502,23 +504,7 @@ var mergeWorktreeRE = regexp.MustCompile(`^heddle-merge-.+-([0-9]+)-([0-9]+)$`)
 const MergeWorktreeMaxAge = 12 * 3600
 
 // pidAlive entspricht git._pid_alive.
-func pidAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	err = process.Signal(syscall.Signal(0))
-	if err == nil {
-		return true
-	}
-	if errors.Is(err, syscall.EPERM) {
-		return true
-	}
-	return false
-}
+func pidAlive(pid int) bool { return proc.Alive(pid) }
 
 // PruneMergeWorktrees entspricht git.prune_merge_worktrees.
 func PruneMergeWorktrees(repo string, now float64) int {

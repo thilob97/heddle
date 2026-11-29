@@ -18,8 +18,6 @@ Migration fehl, bleiben die Altdateien unangetastet und `ensure()` meldet den
 Fehler; es gibt keinen Datei-Fallback mehr.
 """
 import contextlib
-import errno
-import fcntl
 import hashlib
 import json
 import os
@@ -31,7 +29,7 @@ import tempfile
 import time
 from datetime import datetime
 
-from . import clock
+from . import clock, filelock
 from .errors import FabError
 
 
@@ -329,6 +327,15 @@ def _sync_home():
     _state_home = current
 
 
+def close():
+    """Verbindung des Orakels schließen.
+
+    Windows verweigert das Löschen einer offenen SQLite-Datei; Tests, die die
+    DB-Datei ersetzen (Migration), schließen die Fixture-Verbindung vorher.
+    """
+    _close_conn()
+
+
 def _close_conn():
     global _conn, _conn_home
     if _conn is not None:
@@ -494,17 +501,12 @@ def _acquire(handle, timeout=None):
         limit = 0.0
     deadline = time.monotonic() + limit
     while True:
-        try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as exc:
-            if exc.errno not in (errno.EACCES, errno.EAGAIN):
-                raise
-            if time.monotonic() >= deadline:
-                raise FabError(_lock_busy_text()) from None
-            time.sleep(0.05)
-        else:
+        if filelock.try_lock(handle.fileno()):
             _write_holder()
             return
+        if time.monotonic() >= deadline:
+            raise FabError(_lock_busy_text()) from None
+        time.sleep(0.05)
 
 
 @contextlib.contextmanager
@@ -524,7 +526,7 @@ def _flock():
             _clear_holder()
     finally:
         try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            filelock.unlock(handle.fileno())
         finally:
             handle.close()
 
@@ -685,7 +687,7 @@ def _unlock():
         return
     _clear_holder()
     try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        filelock.unlock(handle.fileno())
     finally:
         handle.close()
 

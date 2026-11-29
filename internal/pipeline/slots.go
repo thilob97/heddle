@@ -4,7 +4,6 @@
 package pipeline
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -12,10 +11,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/thilob97/heddle/internal/envconfig"
+	"github.com/thilob97/heddle/internal/filelock"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -129,7 +128,7 @@ func (lock *LockFile) Release() {
 	if file == nil {
 		return
 	}
-	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+	filelock.Unlock(file)
 	_ = file.Close()
 }
 
@@ -163,7 +162,7 @@ func StartClaim(ticket, head string) (*LockFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+	if err := filelock.Lock(file); err != nil {
 		file.Close()
 		return nil, err
 	}
@@ -178,7 +177,7 @@ func claimRun(runID int64) (*RunLock, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+	if err := filelock.Lock(file); err != nil {
 		file.Close()
 		return nil, err
 	}
@@ -192,15 +191,16 @@ func Abandoned(runID int64) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	locked, err := filelock.TryLock(file)
 	if err != nil {
 		file.Close()
-		if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EAGAIN) {
-			return false, nil
-		}
 		return false, err
 	}
-	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+	if !locked {
+		file.Close()
+		return false, nil
+	}
+	filelock.Unlock(file)
 	file.Close()
 	return true, nil
 }
@@ -213,13 +213,14 @@ func tryAcquire(directory string, count int) (*Slot, error) {
 		if err != nil {
 			return nil, err
 		}
-		err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		locked, err := filelock.TryLock(file)
 		if err != nil {
 			file.Close()
-			if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EAGAIN) {
-				continue
-			}
 			return nil, err
+		}
+		if !locked {
+			file.Close()
+			continue
 		}
 		writePID(file)
 		return &Slot{LockFile: &LockFile{path: path, file: file}, Index: index}, nil

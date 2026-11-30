@@ -131,8 +131,8 @@ type DB struct {
 	Home string
 }
 
-// Open öffnet die Datenbank. Eine fehlende oder nicht migrierte Ablage ist
-// ein Fehler; bootstrap.Ensure legt sie vorher an bzw. hebt sie.
+// Open öffnet die Datenbank. Eine fehlende Ablage oder ein fremdes Schema ist
+// ein Fehler; bootstrap.Ensure legt sie vorher an bzw. prüft sie.
 func Open() (*DB, error) {
 	home, err := Home()
 	if err != nil {
@@ -153,7 +153,7 @@ func Open() (*DB, error) {
 	}
 	if version != SchemaVersion {
 		conn.Close()
-		return nil, fmt.Errorf("Datenbank %s hat Schema %d, heddle versteht %d (heddle migrate ausführen)", path, version, SchemaVersion)
+		return nil, fmt.Errorf("%s: Schema %d wird nicht unterstützt (erwartet %d)", path, version, SchemaVersion)
 	}
 	abs, err := filepath.Abs(home)
 	if err == nil {
@@ -163,10 +163,13 @@ func Open() (*DB, error) {
 }
 
 // OpenHome öffnet die Datenbank eines ausdrücklich genannten Ordners. Der
-// Aufrufer hat sie vorher angelegt (bootstrap.EnsureHome); Altdateien und
-// Versionsprüfung bleiben hier außen vor.
+// Aufrufer hat sie vorher angelegt (bootstrap.EnsureHome).
 func OpenHome(home string) (*DB, error) {
-	conn, err := openPath(filepath.Join(home, "heddle.db"))
+	path := filepath.Join(home, "heddle.db")
+	if err := requireSchema(path); err != nil {
+		return nil, err
+	}
+	conn, err := openPath(path)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +193,7 @@ type Ticket struct {
 	Parent   string
 }
 
-// Statuses in fester Reihenfolge, wie die Python-CLI sie kennt.
+// Statuses in fester Reihenfolge.
 var Statuses = []string{"draft", "todo", "doing", "review", "done", "dropped"}
 
 // Tickets liefert alle Tickets nach Nummer.

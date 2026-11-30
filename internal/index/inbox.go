@@ -79,7 +79,7 @@ func inboxWithAlarms(db *store.DB, now int64, alarms pyjson.Array) (pyjson.Array
 			continue
 		}
 		sinceValue := field(stall, "since")
-		since, ok := pythonInt(sinceValue)
+		since, ok := intValue(sinceValue)
 		if !ok {
 			continue
 		}
@@ -320,7 +320,9 @@ func sortAt(value any) int64 {
 	return number
 }
 
-func pythonInt(value any) (int64, bool) {
+// intValue liest eine Zahl aus einem JSON-Wert; Wahrheitswerte zählen als 0
+// bzw. 1.
+func intValue(value any) (int64, bool) {
 	switch typed := value.(type) {
 	case int64:
 		return typed, true

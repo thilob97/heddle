@@ -67,7 +67,7 @@ func fabTeamRows(c *acc.Case) map[string]map[string]any {
 	return rows
 }
 
-func TestFabrics_legacy_roster_hat_standard_ohne_fabrics_zu_schreiben(t *testing.T) {
+func TestFabrics_roster_ohne_fabrics_hat_standard(t *testing.T) {
 	t.Parallel()
 	c := acc.NewCase(t)
 	rows := fabFabricRows(c)

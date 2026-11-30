@@ -15,8 +15,7 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// prepareWriteDB legt eine Ablage mit dem Vertragsschema und der Altform des
-// Rosters an.
+// prepareWriteDB legt eine Ablage mit dem Vertragsschema und einem Roster an.
 func prepareWriteDB(t *testing.T) (*store.DB, string) {
 	t.Helper()
 	home := t.TempDir()
@@ -44,13 +43,24 @@ func prepareWriteDB(t *testing.T) (*store.DB, string) {
 			t.Fatalf("Schema: %v", err)
 		}
 	}
-	legacy := `{"max_sessions": 4, "reviewer": "ada",
+	seed := `{"max_sessions": 4, "reviewer": "ada",
 		"orchestrator": {"argv": ["true"], "prompt": "prompts/orchestrator.md"},
 		"agents": [
 			{"name": "zap", "role": "umsetzer", "color": "c1", "prompt": "prompts/zap.md", "argv": ["true"]},
 			{"name": "ada", "role": "pruefer", "color": "c2", "prompt": "prompts/ada.md", "argv": ["true"]}
-		]}`
-	if _, err := sqlDB.Exec("INSERT INTO config(key,value,updated_at) VALUES ('roster',?,1)", legacy); err != nil {
+		],
+		"blueprints": [
+			{"name": "zap", "role": "umsetzer", "color": "c1", "prompt": "prompts/zap.md", "argv": ["true"]},
+			{"name": "ada", "role": "pruefer", "color": "c2", "prompt": "prompts/ada.md", "argv": ["true"]}
+		],
+		"teams": [{
+			"name": "herdr-app", "repos": [],
+			"orchestrator": {"argv": ["true"], "prompt": "prompts/orchestrator.md"},
+			"members": [{"blueprint": "zap"}, {"blueprint": "ada"}],
+			"reviewer": "ada", "max_sessions": 4
+		}],
+		"max_sessions_total": 4}`
+	if _, err := sqlDB.Exec("INSERT INTO config(key,value,updated_at) VALUES ('roster',?,1)", seed); err != nil {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{
@@ -163,7 +173,7 @@ func TestTeamSettingsPromptUndTemplateUeberDieCLI(t *testing.T) {
 	}
 }
 
-func TestSchreibbefehleOhneAkteurGehenAnPython(t *testing.T) {
+func TestSchreibbefehleOhneAkteurSindBedienfehler(t *testing.T) {
 	env := Env{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
 	calls := []struct {
 		name string

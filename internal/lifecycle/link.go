@@ -1,5 +1,5 @@
-// `link`: Abhängigkeiten eintragen oder entfernen. Das Entfernen, das ein
-// Ticket startbereit macht, weckt und gehört der Python-CLI.
+// `link`: Abhängigkeiten eintragen oder entfernen. Das Entfernen macht ein
+// Ticket startbereit und weckt.
 package lifecycle
 
 import (

@@ -1,7 +1,6 @@
-// Tägliche Sicherung wie store._maybe_daily_backup: Vor jedem Schreibvorgang
-// unter der Sperre legt die Python-CLI einmal je Tag eine Kopie der Datenbank
-// in `<HEDDLE_HOME>/backups` ab und merkt sich den Tag in `meta`. Der Vermerk
-// gehört zum Zustand der Datenbank, deshalb schreibt heddle ihn genauso.
+// Tägliche Sicherung: Vor jedem Schreibvorgang unter der Sperre legt heddle
+// einmal je Tag eine Kopie der Datenbank in `<HEDDLE_HOME>/backups` ab und
+// merkt sich den Tag in `meta`.
 package store
 
 import (
@@ -28,7 +27,7 @@ var backupNameRE = regexp.MustCompile(`^fabric-(\d{8}-\d{6}-\d{6})(?:-(\d+))?\.d
 func BackupsDir(home string) string { return filepath.Join(home, "backups") }
 
 // maybeDailyBackup entspricht store._maybe_daily_backup. Fehler bleiben
-// folgenlos wie in Python: Die Sicherung darf das Schreiben nicht aufhalten.
+// folgenlos: Die Sicherung darf das Schreiben nicht aufhalten.
 func (db *DB) maybeDailyBackup() {
 	now, err := clock.NowMS()
 	if err != nil {

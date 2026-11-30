@@ -540,7 +540,7 @@ func Run(db *store.DB, until string) (int, error) {
 		paused = Paused(db)
 		keepGoing, err := Once(db)
 		if err != nil {
-			if _, logErr := Log(db, "Fehler: "+pythonRepr(err)); logErr != nil {
+			if _, logErr := Log(db, "Fehler: "+err.Error()); logErr != nil {
 				return 1, logErr
 			}
 		} else if !keepGoing {
@@ -858,32 +858,14 @@ func specSection(lines []string, start int) ([]string, int) {
 	return section, end
 }
 
-// splitLines entspricht Pythons str.splitlines für die hier vorkommenden
-// Zeilenenden.
+// splitLines zerlegt Text an den hier vorkommenden Zeilenenden.
 func splitLines(text string) []string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 	return strings.Split(text, "\n")
 }
 
-// pythonRepr entspricht `repr(exc)`: Pythons Klasse und die Repr-Schreibweise
-// der Meldung. Die Schleife fängt nur Ausnahmen aus Fablib-Funktionen; sie
-// sind FabError, HcError oder HerdrError. Unbekannte Go-Fehler bilden den
-// FabError-Fall ab, den Python an derselben Stelle hätte.
-func pythonRepr(err error) string {
-	className := "FabError"
-	var hcError *hc.Error
-	var herdrError *hc.HerdrError
-	switch {
-	case errors.As(err, &herdrError):
-		className = "HerdrError"
-	case errors.As(err, &hcError):
-		className = "HcError"
-	}
-	return className + "(" + pyjson.Repr(err.Error()) + ")"
-}
-
-// lastChars entspricht `text[-n:]` in Zeichen.
+// lastChars liefert die letzten Zeichen des Textes.
 func lastChars(text string, limit int) string {
 	runes := []rune(text)
 	if len(runes) <= limit {

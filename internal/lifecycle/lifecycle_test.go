@@ -45,15 +45,15 @@ func TestSlugifyUndAnhangsname(t *testing.T) {
 	if _, err := attachmentName("notiz.txt"); err == nil {
 		t.Fatal("Textdatei wurde angenommen")
 	}
-	// Umlaute und Akzente jenseits der Ersetzung entscheidet die Python-CLI.
+	// Umlaute und Akzente jenseits der Ersetzung lehnt slugify ab.
 	if _, err := attachmentName("Cafe\u0301.png"); err == nil {
 		t.Fatal("Akzent wurde nicht weitergegeben")
 	}
 }
 
 func TestTextregeln(t *testing.T) {
-	if got := pySplit("  ein \t zwei\n drei "); got != "ein zwei drei" {
-		t.Errorf("pySplit = %q", got)
+	if got := squeezeSpaces("  ein \t zwei\n drei "); got != "ein zwei drei" {
+		t.Errorf("squeezeSpaces = %q", got)
 	}
 	if got := truncateRunes("äöüß", 2); got != "äö" {
 		t.Errorf("truncateRunes = %q", got)
@@ -64,27 +64,27 @@ func TestTextregeln(t *testing.T) {
 	if got := numberOf("quatsch"); got != 0 {
 		t.Errorf("numberOf = %d", got)
 	}
-	stem, suffix := pySplitext("bild-2.png")
+	stem, suffix := splitExtension("bild-2.png")
 	if stem != "bild-2" || suffix != ".png" {
-		t.Errorf("pySplitext = %q, %q", stem, suffix)
+		t.Errorf("splitExtension = %q, %q", stem, suffix)
 	}
 }
 
-func TestMaxCostWiePython(t *testing.T) {
+func TestMaxCost(t *testing.T) {
 	cases := map[string]any{
 		"":       nil,
 		"1,5":    1.5,
 		"1_0":    10.0,
 		"1e-400": 0.0,
-		"-0.5":   "Kostenlimit muss eine Zahl ab 0 sein: '-0.5'",
-		"-1":     "Kostenlimit muss eine Zahl ab 0 sein: '-1'",
-		"inf":    "Kostenlimit muss eine Zahl ab 0 sein: 'inf'",
-		"1e400":  "Kostenlimit muss eine Zahl ab 0 sein: '1e400'",
-		"nan":    "Kostenlimit muss eine Zahl ab 0 sein: 'nan'",
-		"abc":    "Ungültiges Kostenlimit: 'abc'",
-		"0x1p3":  "Ungültiges Kostenlimit: '0x1p3'",
-		"-0x1p3": "Ungültiges Kostenlimit: '-0x1p3'",
-		"1.2.3":  "Ungültiges Kostenlimit: '1.2.3'",
+		"0x1p3":  8.0,
+		"-0.5":   `Kostenlimit muss eine Zahl ab 0 sein: "-0.5"`,
+		"-1":     `Kostenlimit muss eine Zahl ab 0 sein: "-1"`,
+		"inf":    `Kostenlimit muss eine Zahl ab 0 sein: "inf"`,
+		"1e400":  `Kostenlimit muss eine Zahl ab 0 sein: "1e400"`,
+		"nan":    `Kostenlimit muss eine Zahl ab 0 sein: "nan"`,
+		"abc":    `Ungültiges Kostenlimit: "abc"`,
+		"-0x1p3": `Kostenlimit muss eine Zahl ab 0 sein: "-0x1p3"`,
+		"1.2.3":  `Ungültiges Kostenlimit: "1.2.3"`,
 	}
 	for raw, want := range cases {
 		got, err := maxCost(raw)

@@ -1,7 +1,6 @@
-// Package clock ist die zentrale Uhr wie fablib.clock: die echte Zeit oder
-// die mit HEDDLE_NOW eingefrorene Zeit (Millisekunden seit der Epoche oder eine
-// ISO-Zeit). Eine ISO-Zeit ohne Zone gilt lokal, mit `Z` oder Offset gilt die
-// angegebene Zone.
+// Package clock ist die zentrale Uhr: die echte Zeit oder die mit HEDDLE_NOW
+// eingefrorene Zeit (Millisekunden seit der Epoche oder eine ISO-Zeit). Eine
+// ISO-Zeit ohne Zone gilt lokal, mit `Z` oder Offset gilt die angegebene Zone.
 package clock
 
 import (
@@ -11,8 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/thilob97/heddle/internal/pyjson"
 )
 
 // NowMS liefert die aktuelle Zeit in Millisekunden.
@@ -34,12 +31,9 @@ func Parse(raw string) (int64, error) {
 	}
 	parsed, _, err := parseISO(raw)
 	if err != nil {
-		return 0, fmt.Errorf("HEDDLE_NOW ist keine ISO-Zeit und keine Millisekunden: %s", pyjson.Repr(raw))
+		return 0, fmt.Errorf("HEDDLE_NOW ist keine ISO-Zeit und keine Millisekunden: %q", raw)
 	}
-	// Python rechnet `parsed.timestamp() * 1000` als Fließkommazahl und
-	// schneidet ab; der Umweg über float64 hält das Ergebnis gleich.
-	seconds := float64(parsed.Unix()) + float64(parsed.Nanosecond())/1e9
-	return int64(seconds * 1000), nil
+	return parsed.UnixMilli(), nil
 }
 
 func isDigits(text string) bool {
@@ -59,8 +53,7 @@ var isoRE = regexp.MustCompile(
 		`(?:[T ](\d{2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?)?` +
 		`(Z|[+-]\d{2}(?::?\d{2})?(?::?\d{2}(?:[.,]\d+)?)?)?$`)
 
-// parseISO bildet die von Pythons datetime.fromisoformat akzeptierten Formen
-// ab, soweit HEDDLE_NOW sie braucht.
+// parseISO liest die ISO-Formen, die HEDDLE_NOW braucht.
 func parseISO(raw string) (time.Time, bool, error) {
 	match := isoRE.FindStringSubmatch(raw)
 	if match == nil {
@@ -121,8 +114,7 @@ func ISOUTCMillis(raw string) (int64, bool) {
 		parsed = time.Date(parsed.Year(), parsed.Month(), parsed.Day(), parsed.Hour(),
 			parsed.Minute(), parsed.Second(), parsed.Nanosecond(), time.UTC)
 	}
-	seconds := float64(parsed.Unix()) + float64(parsed.Nanosecond())/1e9
-	return int64(seconds * 1000), true
+	return parsed.UnixMilli(), true
 }
 
 func parseZone(text string) *time.Location {

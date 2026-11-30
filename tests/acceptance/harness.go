@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thilob97/heddle/internal/bootstrap"
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/lifecycle"
@@ -156,9 +155,8 @@ func NewCase(t *testing.T) *Case {
 	c.WriteFile(c.ReadJSON, "{}")
 	c.WriteFile(c.HerdrLS, `{"spaces": [{"id": "sp-fabric", "name": "Fabric"}]}`)
 
-	// Datenbank samt Vorgaben anlegen und die Datei-Fixtures übernehmen.
-	legacy := filepath.Join(c.FakeHome, ".config", "herdr-app", "fabric")
-	if err := store.Ensure(c.Home, legacy, bootstrap.Rebuild); err != nil {
+	// Datenbank samt Vorgaben anlegen und die Fixtures übernehmen.
+	if err := store.Ensure(c.Home); err != nil {
 		t.Fatalf("Ablage anlegen: %v", err)
 	}
 	c.seedPrompts()
@@ -656,7 +654,7 @@ func (c *Case) baseEnv() map[string]string {
 	for key := range env {
 		switch {
 		case key == "HEDDLE_HOME", key == "HEDDLE_CONFIG", key == "XDG_CONFIG_HOME",
-			key == "HEDDLE_ROSTER", key == "HEDDLE_NOW", key == "HEDDLE_STUB_EXE",
+			key == "HEDDLE_NOW", key == "HEDDLE_STUB_EXE",
 			key == "HEDDLE_CLAUDE_JSON", key == "HEDDLE_TEST_ROOT",
 			key == "HEDDLE_TICK_AUTOSTART", key == "HEDDLE_LAUNCH_AGENTS_DIR",
 			key == "HEDDLE_SYSTEMD_USER_DIR", key == "LAUNCHCTL_LOG",
@@ -1351,9 +1349,7 @@ func (c *Case) WriteRoster(overrides map[string]any) map[string]any {
 	for key, value := range overrides {
 		data[key] = value
 	}
-	// Die Fixture liegt schon in der neuen Form (Blaupausen + Teams) vor;
-	// damit entspricht sie dem Stand nach dem ersten heddle-Aufruf der
-	// Python-Suite und erspart der Ablage eine Migration unter der Sperre.
+	// Die Fixture liegt in der aktuellen Form (Blaupausen + Teams) vor.
 	if !hasKey(data, "blueprints") {
 		agents := Objs(data, "agents")
 		blueprints := make([]any, 0, len(agents))

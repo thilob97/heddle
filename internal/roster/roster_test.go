@@ -93,7 +93,7 @@ func TestEnsureFabricsNormalisiert(t *testing.T) {
 	}
 }
 
-func TestExpansionMigriert(t *testing.T) {
+func TestExpansionMitTeams(t *testing.T) {
 	data := &Data{root: mustDecode(t, `{
 		"blueprints": [{"name": "zap", "role": "u", "color": "c1", "argv": ["omp", "--model=a", "--max-cost=1"]}],
 		"teams": [{"name": "t", "repos": [], "reviewer": "zap", "max_sessions": 2,
@@ -152,43 +152,6 @@ func TestExpansionFaelltAufStandardwerteZurueck(t *testing.T) {
 	}
 	if expansion.MaxSessionsTotal != 3 || expansion.MaxVerify != DefaultMaxVerify || expansion.ContextLimit != DefaultContextLimit {
 		t.Fatalf("Expansion = %+v", expansion)
-	}
-}
-
-func TestExpansionLegacy(t *testing.T) {
-	data := &Data{root: mustDecode(t, `{
-		"max_sessions": 6, "reviewer": "ada",
-		"orchestrator": {"argv": ["true"], "prompt": "p.md"},
-		"agents": [{"name": "zap", "role": "u", "color": "c1", "argv": ["true"]}]
-	}`).Obj}
-	expansion, err := data.Expansion()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if expansion.MaxSessions != 6 || expansion.Orchestrator.Prompt != "p.md" ||
-		len(expansion.Orchestrator.Argv) != 1 || expansion.Team.Kind != NullKind {
-		t.Fatalf("Expansion = %+v", expansion)
-	}
-	if got := expansion.Agents[0].Obj.GetOr("prompt").Text; got != "prompts/zap.md" {
-		t.Fatalf("Prompt = %q", got)
-	}
-}
-
-func TestMigrateNeededNurOhneTeams(t *testing.T) {
-	cases := map[string]bool{
-		`{"agents": []}`:                       true,
-		`{"blueprints": []}`:                   true,
-		`{"agents": [], "teams": []}`:          false,
-		`{"blueprints": [], "teams": [{}]}`:    false,
-		`{"max_sessions": 4}`:                  false,
-		`{"agents": {}, "blueprints": []}`:     true,
-		`{"agents": [], "blueprints": "nein"}`: true,
-	}
-	for raw, want := range cases {
-		data := &Data{root: mustDecode(t, raw).Obj}
-		if got := data.migrateNeeded(); got != want {
-			t.Errorf("migrateNeeded(%s) = %v, will %v", raw, got, want)
-		}
 	}
 }
 
@@ -274,16 +237,17 @@ func TestTeamAliases(t *testing.T) {
 	}
 }
 
-func TestPythonInt(t *testing.T) {
-	ok := map[string]int{"4": 4, " 4 ": 4, "+4": 4, "-3": -3, "1_0": 10}
+func TestIntText(t *testing.T) {
+	ok := map[string]int{"4": 4, " 4 ": 4, "+4": 4, "-3": -3}
 	for text, want := range ok {
-		if got, valid := pythonInt(text); !valid || got != want {
-			t.Errorf("pythonInt(%q) = %d, %v", text, got, valid)
+		got, valid, err := intText(String(text))
+		if err != nil || !valid || got != want {
+			t.Errorf("intText(%q) = %d, %v, %v", text, got, valid, err)
 		}
 	}
-	for _, text := range []string{"", "4.0", "1_", "_1", "1__0", "0x10", "True", "١٢"} {
-		if _, valid := pythonInt(text); valid {
-			t.Errorf("pythonInt(%q) gilt als gültig", text)
+	for _, text := range []string{"", "4.0", "1_", "_1", "1_0", "0x10", "True", "١٢"} {
+		if _, valid, _ := intText(String(text)); valid {
+			t.Errorf("intText(%q) gilt als gültig", text)
 		}
 	}
 }

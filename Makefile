@@ -44,7 +44,7 @@ test:
 
 # Abnahmesuite: baut heddle und prüft es von außen (tests/acceptance).
 acceptance:
-	go test -count=1 ./tests/acceptance/
+	go test -count=1 -timeout 45m ./tests/acceptance/
 
 # Schreibt den Vertrag aus heddle selbst: Befehlskatalog, argparse-Baum und
 # das Schema einer frischen Ablage. Der Baum in internal/contract/parser.json

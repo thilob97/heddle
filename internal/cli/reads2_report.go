@@ -5,6 +5,7 @@ package cli
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -192,7 +193,7 @@ func reportText(env Env, payload *pyjson.Object, team string, hasTeam bool,
 			if agentRange <= 0 {
 				continue
 			}
-			share := pyRound(floatField(agent, "share") * 100)
+			share := roundEven(floatField(agent, "share") * 100)
 			fmt.Fprintf(&out, "    %s%s%s %%  %d Sessions\n",
 				padRune(stringField(agent, "name"), 12),
 				leftPad(index.FormatCost(agentRange), 10),
@@ -210,7 +211,7 @@ func reportText(env Env, payload *pyjson.Object, team string, hasTeam bool,
 	line := fmt.Sprintf("  Läufe: %d grün, %d rot, %d abgebrochen",
 		intField(counts, "pass"), intField(counts, "fail"), intField(counts, "aborted"))
 	if rate := fieldValue(overview, "pass_rate"); rate != nil {
-		line += fmt.Sprintf(", %d %% grün", pyRound(floatValue(rate)*100))
+		line += fmt.Sprintf(", %d %% grün", roundEven(floatValue(rate)*100))
 	}
 	out.WriteString(line + "\n")
 	waits, _ := fieldValue(payload, "waits").(*pyjson.Object)
@@ -258,14 +259,9 @@ func fieldValue(object *pyjson.Object, key string) any {
 	return value
 }
 
-// pyRound entspricht Pythons round(wert) ohne Stellen: kaufmännisch auf die
-// gerade Zahl.
-func pyRound(value float64) int64 {
-	rounded, err := strconv.ParseFloat(strconv.FormatFloat(value, 'f', 0, 64), 64)
-	if err != nil {
-		return int64(value)
-	}
-	return int64(rounded)
+// roundEven rundet auf die nächste ganze Zahl, halbe Werte auf die gerade.
+func roundEven(value float64) int64 {
+	return int64(math.RoundToEven(value))
 }
 
 func floatValue(value any) float64 {

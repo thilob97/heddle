@@ -9,8 +9,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/argparse"
 	"github.com/thilob97/heddle/internal/bootstrap"
+	"github.com/thilob97/heddle/internal/cliparse"
 	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/ops"
 	"github.com/thilob97/heddle/internal/store"
@@ -28,8 +28,7 @@ type UserError struct{ Msg string }
 
 func (e UserError) Error() string { return e.Msg }
 
-// UsageError meldet ungültige Argumente; Run beendet mit Exit-Code 2 wie
-// argparse.
+// UsageError meldet ungültige Argumente; Run beendet mit Exit-Code 2.
 type UsageError struct{ Msg string }
 
 func (e UsageError) Error() string { return e.Msg }
@@ -75,11 +74,10 @@ func Run(args []string, env Env) int {
 		return 0
 	}
 	args = normalizeArgv(args)
-	// Hilfe und Bedienfehler entscheidet argparse: Wortlaut, Umbruch und
-	// Exit-Code (0 bzw. 2) sind die der Python-CLI. Erst danach läuft der
-	// native Befehl; gültige Aufrufe bleiben unverändert.
-	if _, decision := argparse.Parse(args); decision != nil {
-		return decision.WriteTo(env.Stdout, env.Stderr, argparse.ColumnsFor(env.Stdout))
+	// Hilfe und Bedienfehler entscheidet cliparse anhand des Kommandobaums.
+	// Erst danach läuft der native Befehl.
+	if _, decision := cliparse.Parse(args); decision != nil {
+		return decision.WriteTo(env.Stdout, env.Stderr, cliparse.ColumnsFor(env.Stdout))
 	}
 	if len(args) == 0 {
 		fmt.Fprintln(env.Stderr, "Fehler: fehlende Argumente: BEFEHL")
@@ -127,10 +125,9 @@ func Run(args []string, env Env) int {
 // DefaultEnv nutzt die Standardausgaben des Prozesses.
 func DefaultEnv() Env { return Env{Stdout: os.Stdout, Stderr: os.Stderr} }
 
-// normalizeArgv entspricht cli._normalize_argv: `decide T-1 …` ist die
-// Kurzform für `decide propose T-1 …`; bei `wake` rücken Optionen vor die
-// Positionals, damit argparse einen Text mit führendem `-` hinter `--`
-// weiterhin dem optionalen TEXT zuordnet.
+// normalizeArgv kürzt `decide T-1 …` zu `decide propose T-1 …`; bei `wake`
+// rücken Optionen vor die Positionals, damit ein Text mit führendem `-`
+// hinter `--` beim optionalen TEXT bleibt.
 func normalizeArgv(args []string) []string {
 	if len(args) == 0 {
 		return args

@@ -1,6 +1,6 @@
 // Schreibzugriffe auf die Ablage: Lesemodelle und `meta.rev`. Sie laufen
-// nur innerhalb von DB.Locked, also unter demselben flock und in derselben
-// Transaktion wie die Python-CLI.
+// nur innerhalb von DB.Locked, unter demselben flock und in derselben
+// Transaktion.
 package store
 
 import (

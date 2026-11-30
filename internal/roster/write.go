@@ -1,23 +1,21 @@
-// Schreibseite des Rosters: was fablib/teams.py und fablib/agents.py an
-// Prüfungen und Umformungen brauchen, damit internal/config den Roster
-// ändern kann. Die Regeln und Meldungen sind wortgleich mit der Python-CLI.
+// Schreibseite des Rosters: Prüfungen und Umformungen, mit denen
+// internal/config den Roster ändert.
 package roster
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Feste Werte aus fablib/teams.py, die nur die Schreibseite braucht.
+// Feste Werte der Roster-Regeln, die nur die Schreibseite braucht.
 const (
-	DefaultTeam      = "herdr-app"
-	DefaultRepo      = "~/.config/herdr-app"
 	TickMaxMinutes   = 1440
 	ContextShortHint = "[…] gekürzt"
-	// ContextMinLimit ist `len(SHORT_HINT)` in Zeichen, wie Python zählt.
+	// ContextMinLimit ist `len(SHORT_HINT)` in Zeichen.
 	ContextMinLimit = 11
 )
 
@@ -38,146 +36,6 @@ func NewData(root *Object) *Data { return &Data{root: root} }
 
 // Root liefert das JSON-Objekt des Rosters.
 func (d *Data) Root() *Object { return d.root }
-
-// Migrated entspricht teams.is_migrated.
-func (d *Data) Migrated() bool { return d.isMigrated() }
-
-// Migrate entspricht teams.migrate: die Altform (agents/blueprints) einmalig
-// im Speicher zu Blaupausen und Team `herdr-app` umschreiben. Das zweite
-// Ergebnis ist falsch, wenn eine Umformung nur die Python-CLI kann.
-func (d *Data) Migrate() (bool, error) {
-	hasAgents := d.root.GetOr("agents").IsList()
-	hasBlueprints := d.root.GetOr("blueprints").IsList()
-	if !hasAgents && !hasBlueprints {
-		return false, nil
-	}
-	if d.root.GetOr("teams").IsList() {
-		// Auch ein leeres `teams` ist die neue Form.
-		return false, nil
-	}
-
-	blueprints := append([]Value{}, d.entries("blueprints")...)
-	known := map[string]bool{}
-	for _, entry := range blueprints {
-		if !entry.IsObject() {
-			continue
-		}
-		name := entry.Obj.GetOr("name")
-		if !name.Truthy() {
-			continue
-		}
-		text, err := name.PyStr()
-		if err != nil {
-			return false, err
-		}
-		known[text] = true
-	}
-	members := []Value{}
-	for _, entry := range d.entries("agents") {
-		if !entry.IsObject() || !entry.Obj.GetOr("name").Truthy() {
-			continue
-		}
-		raw, err := entry.Obj.GetOr("name").PyStr()
-		if err != nil {
-			return false, err
-		}
-		name := strings.TrimSpace(raw)
-		if name == "" {
-			continue
-		}
-		members = append(members, Fields("blueprint", String(name)))
-		if known[name] {
-			continue
-		}
-		known[name] = true
-		carried := NewObject()
-		for _, key := range entry.Obj.Keys() {
-			switch key {
-			case "name", "role", "color", "prompt", "argv":
-				continue
-			}
-			value, _ := entry.Obj.Get(key)
-			carried.Set(key, value)
-		}
-		role, err := orEmpty(entry.Obj.GetOr("role"))
-		if err != nil {
-			return false, err
-		}
-		color, err := orEmpty(entry.Obj.GetOr("color"))
-		if err != nil {
-			return false, err
-		}
-		prompt, err := promptOf(entry, name)
-		if err != nil {
-			return false, err
-		}
-		argv, err := stringsOf(entry.Obj.GetOr("argv"))
-		if err != nil {
-			return false, err
-		}
-		carried.Set("name", String(name))
-		carried.Set("role", String(role))
-		carried.Set("color", String(color))
-		carried.Set("prompt", String(prompt))
-		carried.Set("argv", StringList(argv))
-		blueprints = append(blueprints, ObjectValue(carried))
-	}
-
-	maxSessions := DefaultMaxSessions
-	if rawLimit, ok := d.root.Get("max_sessions"); ok && rawLimit.Kind != NullKind {
-		if value, err := checkSessions(rawLimit, "max_sessions"); err == nil {
-			maxSessions = value
-		}
-	}
-	total := maxSessions
-	if rawTotal, ok := d.root.Get(GlobalKey); ok && rawTotal.Kind != NullKind {
-		if value, err := checkTotalSessions(rawTotal); err == nil {
-			total = value
-		}
-	}
-
-	names := map[string]bool{}
-	for _, member := range members {
-		names[member.Obj.At("blueprint").Text] = true
-	}
-	reviewer, err := orEmpty(d.root.GetOr("reviewer"))
-	if err != nil {
-		return false, err
-	}
-	reviewer = strings.TrimSpace(reviewer)
-	if !names[reviewer] {
-		reviewer = ""
-	}
-
-	rawOrchestrator := d.root.GetOr("orchestrator")
-	orchestrator := NewObject()
-	if rawOrchestrator.IsObject() {
-		orchestrator = rawOrchestrator.Obj
-	}
-	argv, err := stringsOf(orchestrator.GetOr("argv"))
-	if err != nil {
-		return false, err
-	}
-	prompt, err := orDefault(orchestrator.GetOr("prompt"), DefaultOrchestratorPrompt)
-	if err != nil {
-		return false, err
-	}
-
-	d.root.Set("blueprints", List(blueprints))
-	d.root.Set("teams", List([]Value{Fields(
-		"name", String(DefaultTeam),
-		"repos", StringList([]string{mustNormalizeRepo(DefaultRepo)}),
-		"orchestrator", Fields(
-			"argv", StringList(argv),
-			"prompt", String(prompt),
-		),
-		"members", List(members),
-		"reviewer", String(reviewer),
-		"max_sessions", Integer(maxSessions),
-	)}))
-	d.root.Set(GlobalKey, Integer(total))
-	return true, nil
-}
 
 // Lookup entspricht teams.blueprint/teams.team: das Objekt zum Namen, sonst
 // ein Fehler mit den vorhandenen Namen.
@@ -334,10 +192,6 @@ func CheckRole(raw string) (string, error) {
 	return value, nil
 }
 
-// PythonInt entspricht `int(text)` für ASCII-Ziffern samt Vorzeichen und
-// einfachen Unterstrichen zwischen Ziffern.
-func PythonInt(text string) (int, bool) { return pythonInt(text) }
-
 // CheckSessionsText entspricht teams.check_sessions für einen Textwert.
 func CheckSessionsText(raw, what string) (int, error) {
 	return checkSessions(String(raw), what)
@@ -360,15 +214,11 @@ func CheckContextLimitText(raw string) (int, error) {
 	return checkContextLimit(String(raw))
 }
 
-// ParseArgv entspricht teams.parse_argv: eine nicht-leere JSON-Liste aus
-// nicht-leeren Strings. Ein JSON-Syntaxfehler bleibt der Python-CLI.
+// ParseArgv liest eine nicht-leere JSON-Liste aus nicht-leeren Strings.
 func ParseArgv(raw, what string) ([]string, error) {
 	value, err := pyjson.Decode([]byte(raw))
 	if err != nil {
-		if message := pyjson.SyntaxErrorMessage([]byte(raw), err); message != "" {
-			return nil, failf("%s ist kein gültiges JSON: %s", what, message)
-		}
-		return nil, failf("%s ist kein gültiges JSON", what)
+		return nil, failf("%s ist kein gültiges JSON: %v", what, err)
 	}
 	if !value.IsList() || len(value.Items) == 0 {
 		return nil, failf("%s muss eine nicht-leere JSON-Liste sein, z. B. [\"omp\", \"--model=…\"]", what)
@@ -376,11 +226,7 @@ func ParseArgv(raw, what string) ([]string, error) {
 	parts := make([]string, 0, len(value.Items))
 	for _, item := range value.Items {
 		if item.Kind != StringKind {
-			text, ok := valueRepr(item)
-			if !ok {
-				text = string(Dump(item))
-			}
-			return nil, failf("%s enthält keinen String: %s", what, text)
+			return nil, failf("%s enthält keinen String: %s", what, string(Dump(item)))
 		}
 		if strings.TrimSpace(item.Text) == "" {
 			return nil, failf("%s enthält einen leeren Eintrag", what)
@@ -390,15 +236,11 @@ func ParseArgv(raw, what string) ([]string, error) {
 	return parts, nil
 }
 
-// ParseMembers entspricht teams.parse_members. Ein JSON-Syntaxfehler bleibt
-// der Python-CLI.
+// ParseMembers liest eine JSON-Liste von Mitgliedern.
 func ParseMembers(raw, what string) ([]Value, error) {
 	value, err := pyjson.Decode([]byte(raw))
 	if err != nil {
-		if message := pyjson.SyntaxErrorMessage([]byte(raw), err); message != "" {
-			return nil, failf("%s ist kein gültiges JSON: %s", what, message)
-		}
-		return nil, failf("%s ist kein gültiges JSON", what)
+		return nil, failf("%s ist kein gültiges JSON: %v", what, err)
 	}
 	if !value.IsList() {
 		return nil, failf("%s muss eine JSON-Liste sein, z. B. [{\"blueprint\": \"zap\"}]", what)
@@ -407,11 +249,7 @@ func ParseMembers(raw, what string) ([]Value, error) {
 	seen := map[string]bool{}
 	for _, item := range value.Items {
 		if !item.IsObject() {
-			text, ok := valueRepr(item)
-			if !ok {
-				text = string(Dump(item))
-			}
-			return nil, failf("%s enthält kein Objekt: %s", what, text)
+			return nil, failf("%s enthält kein Objekt: %s", what, string(Dump(item)))
 		}
 		for _, key := range item.Obj.Keys() {
 			if key != "blueprint" && key != "model" && key != "max_cost" {
@@ -464,8 +302,8 @@ func checkCost(raw Value, what string) (int, error) {
 	default:
 		return 0, invalid
 	}
-	value, ok := pythonInt(text)
-	if !ok || value < 0 {
+	value, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || value < 0 {
 		return 0, invalid
 	}
 	return value, nil
@@ -558,16 +396,6 @@ func NormalizeRepo(raw string) (string, error) { return normalizeRepo(raw) }
 // PathEqual vergleicht zwei normalisierte Repo-Pfade; unter Windows ohne
 // Rücksicht auf Groß-/Kleinschreibung und Kurznamen.
 func PathEqual(a, b string) bool { return sameRepoPath(a, b) }
-
-// mustNormalizeRepo löst einen festen Pfad auf; der Fehlerfall (leer) kann
-// bei den Vorgaben nicht eintreten.
-func mustNormalizeRepo(raw string) string {
-	path, err := normalizeRepo(raw)
-	if err != nil {
-		return raw
-	}
-	return path
-}
 
 // TeamRepos entspricht config._team_repos.
 func TeamRepos(entry Value) ([]string, error) {
@@ -714,8 +542,8 @@ func TeamLive(db *store.DB, d *Data, teamName string) (map[string]Value, error) 
 	for _, alias := range names {
 		orchestrators[OrchestratorName(alias)] = true
 	}
-	legacy := d.legacyTeamName()
-	if legacy != "" && contains(names, legacy) {
+	first := d.firstTeamName()
+	if first != "" && contains(names, first) {
 		orchestrators[LegacyOrchestrator] = true
 	}
 	owner := strings.TrimSpace(teamName)
@@ -819,26 +647,7 @@ func prefixOwner(terminal string, pairs [][2]string) string {
 	return bestOwner
 }
 
-// valueRepr entspricht `repr(value)` für JSON-Werte, soweit es die
-// Fehlermeldungen brauchen. Objekte und Listen bleiben der Python-CLI.
-func valueRepr(value Value) (string, bool) {
-	switch value.Kind {
-	case NullKind:
-		return "None", true
-	case BoolKind:
-		if value.Flag {
-			return "True", true
-		}
-		return "False", true
-	case NumberKind:
-		return value.Text, true
-	case StringKind:
-		return pyjson.Repr(value.Text), true
-	}
-	return "", false
-}
-
-// OrchestratorObject legt das Legacy-Orchestrator-Objekt an, wenn es fehlt.
+// OrchestratorObject legt das Orchestrator-Objekt an, wenn es fehlt.
 func OrchestratorObject(root *Object) *Object {
 	raw := root.GetOr("orchestrator")
 	if raw.IsObject() {

@@ -4,7 +4,7 @@ Abgeschlossen. Maßstab ist `make test` und `make acceptance`; eine Weitergabe
 an die Python-CLI gibt es nicht mehr. heddle ist Eigentümer seines Verhaltens.
 
 Vertrag: `docs/contract/commands.json` (96 Befehle mit Argumenten),
-`docs/contract/parser.json` (argparse-Baum) und `docs/contract/schema.sql`
+`docs/contract/parser.json` (Kommandobaum) und `docs/contract/schema.sql`
 (SQLite, Schema 5). Erzeugt `make contract` aus heddle selbst.
 
 ## Phase 0 – Gerüst ✅
@@ -64,7 +64,7 @@ Lesemodelle neu und legt wie Python das tägliche Backup an.
   wie Python); `repo test` bleibt bei der Python-CLI, braucht `pipeline.run`
   aus Phase 4
 
-Inzwischen ebenfalls nativ: argparse-Wortlaut, unlesbare `--brief-file`,
+Inzwischen ebenfalls nativ: Bedienfehler-Wortlaut, unlesbare `--brief-file`,
 `JSONDecodeError`-Text für `--argv-json`/`--members-json`.
 
 ## Phase 3 – Ticket-Lebenszyklus
@@ -122,9 +122,9 @@ einige `nargs="+"`-Formen mit abgekürzten Optionen).
 
 ## Phase 5 – Ablösung
 
-- [x] argparse nativ (`internal/argparse`: Python-3.11-Parser, Hilfe,
-  `textwrap`, Terminalbreite; Vertrag `docs/contract/parser.json`). 116 Hilfen
-  × 3 Breiten und 39 Fehlerfälle gleich zur Python-CLI.
+- [x] Eigener Kommandoparser (`internal/cliparse`: Hilfe, Aufrufzeile,
+  Bedienfehler, Terminalbreite; Vertrag `docs/contract/parser.json`). Keine
+  Optionsabkürzungen, deutsche Hilfe und deutsche Fehler mit Exit 2.
 - [x] Eigene Abnahmesuite `tests/acceptance/` (`make acceptance`): die
   CLI-Tests der Python-Suite, immer gegen `bin/heddle`, ohne Weitergabe;
   `fablib` nur noch als eingefrorenes Orakel zum Seeden. Reine

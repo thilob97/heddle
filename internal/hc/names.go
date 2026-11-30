@@ -1,4 +1,4 @@
-// Terminalnamen und Ticket-IDs wie fablib/hc.py.
+// Terminalnamen und Ticket-IDs.
 package hc
 
 import (

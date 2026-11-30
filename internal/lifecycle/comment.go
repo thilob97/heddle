@@ -1,10 +1,10 @@
 // `comment`: einen Kommentar anhängen. Nur ohne Erwähnung (`@name`) läuft
-// der Befehl hier; jede Erwähnung kann jemanden wecken und gehört der
-// Python-CLI.
+// der Befehl hier; Erwähnungen wecken über AddCommentWithMentions.
 package lifecycle
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/pyjson"
@@ -13,10 +13,10 @@ import (
 
 // Comment entspricht cli.cmd_comment auf dem Pfad ohne Erwähnung.
 func Comment(db *store.DB, rawID, actor, text string) (string, error) {
-	if pyStrip(text) == "" {
+	if trimText(text) == "" {
 		return "", failf("Der Kommentar ist leer")
 	}
-	// Python lädt den Roster vor der Sperre; Fehler bleiben seine.
+	// Der Roster wird vor der Sperre geladen; Fehler bleiben seine.
 	if _, err := loadRoster(db, true); err != nil {
 		return "", err
 	}
@@ -118,7 +118,7 @@ func addCommentMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, autho
 }
 
 // HasMention entspricht wake.MENTION_RE.search: gibt es im Text eine
-// Erwähnung? Nicht-ASCII im Umfeld einer Erwähnung entscheidet Python.
+// Erwähnung? Ein Nicht-ASCII-Zeichen nach dem @ zählt ebenfalls als eine.
 func HasMention(text string) bool {
 	runes := []rune(text)
 	for index, runeValue := range runes {
@@ -160,12 +160,12 @@ func asciiLetter(runeValue rune) bool {
 	return runeValue >= 'a' && runeValue <= 'z' || runeValue >= 'A' && runeValue <= 'Z'
 }
 
-// pyStrip entspricht str.strip().
-func pyStrip(text string) string {
-	return strings.TrimFunc(text, pythonSpace)
+// trimText entfernt Leerraum an beiden Rändern.
+func trimText(text string) string {
+	return strings.TrimSpace(text)
 }
 
-// pyRStrip entspricht str.rstrip().
-func pyRStrip(text string) string {
-	return strings.TrimRightFunc(text, pythonSpace)
+// trimRightText entfernt Leerraum am rechten Rand.
+func trimRightText(text string) string {
+	return strings.TrimRightFunc(text, unicode.IsSpace)
 }

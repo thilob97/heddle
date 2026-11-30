@@ -272,8 +272,8 @@ func CommitCount(repo, base, branch string) (int, error) {
 	}
 	value, convErr := strconv.Atoi(strings.TrimSpace(stdout))
 	if convErr != nil {
-		return 0, failf("git rev-list --count %s..%s lieferte keine Zahl: %s",
-			base, branch, pyRepr(strings.TrimSpace(stdout)))
+		return 0, failf("git rev-list --count %s..%s lieferte keine Zahl: %q",
+			base, branch, strings.TrimSpace(stdout))
 	}
 	return value, nil
 }
@@ -809,28 +809,4 @@ func containsString(items []string, wanted string) bool {
 		}
 	}
 	return false
-}
-
-// pyRepr entspricht pythons repr() für einfache Zeichenketten.
-func pyRepr(text string) string {
-	var out strings.Builder
-	out.WriteByte('\'')
-	for _, runeValue := range text {
-		switch runeValue {
-		case '\\':
-			out.WriteString(`\\`)
-		case '\'':
-			out.WriteString(`\'`)
-		case '\n':
-			out.WriteString(`\n`)
-		case '\r':
-			out.WriteString(`\r`)
-		case '\t':
-			out.WriteString(`\t`)
-		default:
-			out.WriteRune(runeValue)
-		}
-	}
-	out.WriteByte('\'')
-	return out.String()
 }

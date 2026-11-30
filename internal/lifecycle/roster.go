@@ -8,8 +8,7 @@ import (
 )
 
 // loadRoster entspricht agents.load(required): fehlt der Roster und ist er
-// nicht Pflicht, kommt nil. Eine Migration, die die Python-CLI erst
-// schreiben müsste, meldet einen Fehler.
+// nicht Pflicht, kommt nil. Eine nötige Migration meldet einen Fehler.
 func loadRoster(db *store.DB, required bool) (*roster.Data, error) {
 	if !required {
 		_, found, err := db.ConfigGet(store.RosterKey)
@@ -24,8 +23,8 @@ func loadRoster(db *store.DB, required bool) (*roster.Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	// agents.load baut die abgeleiteten Felder mit; ungültige Zahlen dort
-	// sind Fehler der Python-CLI.
+	// Expansion baut die abgeleiteten Felder mit; ungültige Zahlen dort
+	// sind Fehler.
 	if _, err := data.Expansion(); err != nil {
 		return nil, err
 	}

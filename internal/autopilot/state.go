@@ -1,7 +1,6 @@
 // Autopilot: nimmt Tickets ab und hält den Betrieb ohne Menschen am Laufen.
 // Status, Log und Pausemarke liegen in der Datenbank; Skip-Zustand und die
-// Laufzeitgedächtnisse dieser Schleife liegen wie in fablib/autopilot.py im
-// Prozess.
+// Laufzeitgedächtnisse dieser Schleife liegen im Prozess.
 package autopilot
 
 import (
@@ -261,7 +260,7 @@ func recordSkip(db *store.DB, paths []string, repo string) error {
 			"Autopilot: main ist seit %d Runden nicht sauber (blockierend: %s).",
 			count, strings.Join(paths, ", "))
 		if _, err := Log(db, fmt.Sprintf(
-			"Alarm: main nicht sauber, Orchestrator geweckt: %s", listRepr(paths))); err != nil {
+			"Alarm: main nicht sauber, Orchestrator geweckt: %s", joinText(paths))); err != nil {
 			return err
 		}
 		wakeOrchestrator(db, text)
@@ -269,7 +268,7 @@ func recordSkip(db *store.DB, paths []string, repo string) error {
 		return err
 	}
 	_, err = Log(db, fmt.Sprintf("main nicht sauber, Abnahme übersprungen (%d): %s",
-		count, listRepr(paths)))
+		count, joinText(paths)))
 	return err
 }
 
@@ -351,7 +350,7 @@ func EnsureCleanMain(db *store.DB, repo string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if _, err := Log(db, "Konfiguration committet: "+listRepr(dirty)); err != nil {
+		if _, err := Log(db, "Konfiguration committet: "+joinText(dirty)); err != nil {
 			return false, err
 		}
 		if code == 0 {
@@ -385,7 +384,7 @@ func EnsureCleanMain(db *store.DB, repo string) (bool, error) {
 	}
 	if _, err := Log(db, fmt.Sprintf(
 		"main nicht sauber, Abnahme übersprungen (%d): %s",
-		state.count, listRepr(paths))); err != nil {
+		state.count, joinText(paths))); err != nil {
 		return false, err
 	}
 	return false, nil
@@ -527,23 +526,16 @@ func textOf(value any) string {
 	case int:
 		return strconv.Itoa(typed)
 	case float64:
-		return pyjson.Float(typed)
+		return strconv.FormatFloat(typed, 'g', -1, 64)
 	case bool:
-		if typed {
-			return "True"
-		}
-		return "False"
+		return strconv.FormatBool(typed)
 	}
 	return fmt.Sprint(value)
 }
 
-// listRepr entspricht `str(liste)` mit einfachen Anführungszeichen.
-func listRepr(items []string) string {
-	parts := make([]string, 0, len(items))
-	for _, item := range items {
-		parts = append(parts, pyjson.Repr(item))
-	}
-	return "[" + strings.Join(parts, ", ") + "]"
+// joinText verbindet die Einträge mit Komma und Leerzeichen.
+func joinText(items []string) string {
+	return strings.Join(items, ", ")
 }
 
 func containsString(items []string, wanted string) bool {
@@ -582,5 +574,5 @@ func ticketNumber(ticketID string) int64 {
 	return value
 }
 
-// errNotFound wird von Fehlerpfaden benutzt, die Python mit FabError meldet.
+// errNotFound meldet, dass ein Eintrag fehlt.
 var errNotFound = errors.New("nicht gefunden")

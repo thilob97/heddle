@@ -1,6 +1,6 @@
-// Autopilot-Steuerung wie fablib/autopilot.py: Status in `meta.autopilot`,
-// Log in `autopilot_log`, Pausemarke in `meta.autopilot_pause`, Start im
-// Terminal `autopilot` mit heddle selbst als `autopilot run`.
+// Autopilot-Steuerung: Status in `meta.autopilot`, Log in `autopilot_log`,
+// Pausemarke in `meta.autopilot_pause`, Start im Terminal `autopilot` mit
+// heddle selbst als `autopilot run`.
 package ops
 
 import (

@@ -1,6 +1,6 @@
-// Herdrs Fenster: gemeinsamer Space „Fabric“ und ein Tab je Agent – wie
-// fablib/herdr.py. Ein selbst gestartetes Terminal erscheint genau dann im
-// Fenster, wenn es beim Start die Labels `herdr.space` und `herdr.tab` trägt.
+// Herdrs Fenster: gemeinsamer Space „Fabric“ und ein Tab je Agent. Ein selbst
+// gestartetes Terminal erscheint genau dann im Fenster, wenn es beim Start
+// die Labels `herdr.space` und `herdr.tab` trägt.
 package hc
 
 import (

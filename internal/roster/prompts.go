@@ -1,18 +1,16 @@
 package roster
 
-// Prompts und Vorlagen aus der Datenbank lesen (fablib/prompts.py,
-// fablib/templates.py).
+// Prompts und Vorlagen aus der Datenbank lesen.
 
 import (
 	"regexp"
 	"sort"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Feste Pfade und Platzhalter aus fablib/prompts.py.
+// Feste Pfade und Platzhalter für Prompts.
 const (
 	OrchestratorPrompt = "orchestrator"
 	PreamblePrompt     = "preamble"
@@ -34,7 +32,7 @@ func Placeholders(text string) []string {
 	return found
 }
 
-// PromptAgents entspricht prompts._agents: alle Blaupausen; vor der Migration
+// PromptAgents entspricht prompts._agents: alle Blaupausen; ohne Blaupausen
 // die expandierten Agenten.
 func (d *Data) PromptAgents(expansion *Expansion) []Value {
 	if entries := d.entries("blueprints"); len(entries) > 0 {
@@ -44,7 +42,7 @@ func (d *Data) PromptAgents(expansion *Expansion) []Value {
 }
 
 // PromptEntries entspricht prompts.entries. `name` und `path` bleiben roh:
-// die Python-CLI gibt sie so aus, wie sie im Roster stehen (auch null).
+// sie werden so ausgegeben, wie sie im Roster stehen (auch null).
 func PromptEntries(db *store.DB, d *Data, expansion *Expansion) ([]Value, error) {
 	type source struct{ name, kind, path Value }
 	sources := []source{
@@ -61,7 +59,7 @@ func PromptEntries(db *store.DB, d *Data, expansion *Expansion) ([]Value, error)
 		}
 		path, ok := entry.Obj.Get("prompt")
 		if !ok {
-			return nil, failf("Roster: Agent „%s“ hat keinen Prompt", pyjson.Repr(name.Text))
+			return nil, failf("Roster: Agent „%s“ hat keinen Prompt", name.Text)
 		}
 		sources = append(sources, source{name, String("agent"), path})
 	}
@@ -90,9 +88,8 @@ func PromptEntries(db *store.DB, d *Data, expansion *Expansion) ([]Value, error)
 	return rows, nil
 }
 
-// promptKey bildet den Suchschlüssel für `WHERE path=?` wie sqlite ihn aus
-// dem Python-Wert bindet; null trifft nie. Objekte und Listen bringen die
-// Python-CLI beim Binden zum Absturz; der Aufruf geht dorthin.
+// promptKey bildet den Suchschlüssel für `WHERE path=?` aus dem JSON-Wert;
+// null trifft nie. Objekte und Listen sind hier ein Fehler.
 func promptKey(path Value) (string, bool, error) {
 	switch path.Kind {
 	case StringKind, NumberKind:

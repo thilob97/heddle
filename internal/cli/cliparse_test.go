@@ -6,10 +6,9 @@ import (
 	"testing"
 )
 
-// TestRunHilfeUndFehlerNativ: Hilfe und argparse-Fehler entscheidet heddle
-// selbst – ohne Python-CLI, auch wenn HEDDLE_FALLBACK ins Leere zeigt.
+// TestRunHilfeUndFehlerNativ: Hilfe und Bedienfehler entscheidet cliparse
+// anhand des Kommandobaums.
 func TestRunHilfeUndFehlerNativ(t *testing.T) {
-	t.Setenv("HEDDLE_FALLBACK", "/nonexistent")
 	t.Setenv("COLUMNS", "80")
 	var stdout, stderr bytes.Buffer
 	env := Env{Stdout: &stdout, Stderr: &stderr}
@@ -17,8 +16,8 @@ func TestRunHilfeUndFehlerNativ(t *testing.T) {
 	if code := Run([]string{"--help"}, env); code != 0 {
 		t.Fatalf("--help: Exit %d, stderr %q", code, stderr.String())
 	}
-	if !strings.HasPrefix(stdout.String(), "usage: heddle [-h] BEFEHL ...\n") ||
-		!strings.Contains(stdout.String(), "positional arguments:") {
+	if !strings.HasPrefix(stdout.String(), "Aufruf: heddle [-h] BEFEHL ...\n") ||
+		!strings.Contains(stdout.String(), "Befehle:") {
 		t.Fatalf("--help: unerwartete Ausgabe %q", stdout.String())
 	}
 	if stderr.Len() != 0 {
@@ -30,7 +29,7 @@ func TestRunHilfeUndFehlerNativ(t *testing.T) {
 	if code := Run([]string{"team", "-h"}, env); code != 0 {
 		t.Fatalf("team -h: Exit %d, stderr %q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "usage: heddle team [-h] AKTION ...") {
+	if !strings.Contains(stdout.String(), "Aufruf: heddle team [-h] AKTION ...") {
 		t.Fatalf("team -h: unerwartete Ausgabe %q", stdout.String())
 	}
 
@@ -39,7 +38,7 @@ func TestRunHilfeUndFehlerNativ(t *testing.T) {
 	if code := Run(nil, env); code != 2 {
 		t.Fatalf("ohne Argumente: Exit %d", code)
 	}
-	want := "usage: heddle [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
+	want := "Aufruf: heddle [-h] BEFEHL ...\nFehler: fehlende Argumente: BEFEHL\n"
 	if stderr.String() != want || stdout.Len() != 0 {
 		t.Fatalf("ohne Argumente: stderr %q, stdout %q", stderr.String(), stdout.String())
 	}
@@ -51,6 +50,15 @@ func TestRunHilfeUndFehlerNativ(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "Fehler: Argument --status: erwartet einen Wert\n") {
 		t.Fatalf("list --status: stderr %q", stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run([]string{"list", "--stat", "doing"}, env); code != 2 {
+		t.Fatalf("list --stat: Exit %d", code)
+	}
+	if !strings.Contains(stderr.String(), "Fehler: unbekannte Option: --stat\n") {
+		t.Fatalf("list --stat: stderr %q", stderr.String())
 	}
 }
 

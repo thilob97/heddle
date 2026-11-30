@@ -1,6 +1,6 @@
 // `decide` und `lesson`: Vorschläge in der Ablage. Bestätigen schreibt eine
-// Repo-Datei samt Commit und gehört der Python-CLI; Vorschlagen durch den
-// Menschen schreibt in derselben Datei und ebenso.
+// Repo-Datei samt Commit; Vorschlagen durch den Menschen schreibt in
+// derselben Datei und ebenso.
 package lifecycle
 
 import (
@@ -205,11 +205,11 @@ func checkout(path string) string {
 func lessonLines(text string) []string {
 	lines := []string{}
 	for _, raw := range strings.Split(text, "\n") {
-		line := pyStrip(raw)
+		line := trimText(raw)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		line = pyStrip(lessonMarker.ReplaceAllString(line, ""))
+		line = trimText(lessonMarker.ReplaceAllString(line, ""))
 		if line != "" {
 			lines = append(lines, line)
 		}
@@ -220,11 +220,11 @@ func lessonLines(text string) []string {
 // DecidePropose entspricht dem Vorschlagen einer Entscheidung durch einen
 // Agenten; `mensch` schreibt direkt in die Repo-Datei und gehört der CLI.
 func DecidePropose(db *store.DB, rawID, actor, value, reason string) (string, error) {
-	sentence := pyStrip(value)
+	sentence := trimText(value)
 	if sentence == "" || strings.ContainsAny(sentence, "\n\r") {
 		return "", failf("Eine Entscheidung ist ein Satz: kein leerer Text und kein Zeilenumbruch")
 	}
-	trimmedReason := pyStrip(reason)
+	trimmedReason := trimText(reason)
 	if strings.ContainsAny(reason, "\n\r") {
 		return "", failf("Eine Begründung ist ein Satz: kein leerer Text und kein Zeilenumbruch")
 	}
@@ -346,7 +346,7 @@ func DecideReject(db *store.DB, rawID, proposalRef, actor string) (string, error
 
 // LessonPropose entspricht dem Vorschlagen einer Lehre.
 func LessonPropose(db *store.DB, rawID, actor, value string) (string, error) {
-	sentence := pyStrip(value)
+	sentence := trimText(value)
 	if sentence == "" || strings.ContainsAny(sentence, "\n\r") {
 		return "", failf("Eine Lehre ist ein Satz: kein leerer Text und kein Zeilenumbruch")
 	}
@@ -447,7 +447,7 @@ func proposalList(ticket *pyjson.Object, key string, pattern *regexp.Regexp, pre
 	if raw != nil {
 		list := arrayOf(raw)
 		if list == nil {
-			// Python verwirft eine Nicht-Liste und legt eine neue an.
+			// Eine Nicht-Liste wird verworfen und durch eine neue ersetzt.
 			list = nil
 		}
 		proposals = append(proposals, list...)
@@ -473,7 +473,7 @@ func proposalList(ticket *pyjson.Object, key string, pattern *regexp.Regexp, pre
 
 // findProposal entspricht _decision_proposal/_lesson_proposal.
 func findProposal(ticket *pyjson.Object, key, reference, label string) (*pyjson.Object, error) {
-	wanted := strings.ToUpper(pyStrip(reference))
+	wanted := strings.ToUpper(trimText(reference))
 	proposals := arrayOf(field(ticket, key))
 	for _, value := range proposals {
 		proposal := objectOf(value)

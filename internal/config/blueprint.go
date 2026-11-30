@@ -1,5 +1,4 @@
-// Blaupausen und Agenten anlegen, ändern und entfernen (config.py,
-// Abschnitte „Blaupausen" und „Agenten (Legacy)").
+// Blaupausen und Agenten anlegen, ändern und entfernen.
 package config
 
 import (
@@ -18,7 +17,7 @@ func AddBlueprint(db *store.DB, actor, name, role string, color *string, argvJSO
 			return "", err
 		}
 		entry = added
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		return describeAdded("Blaupause", added)
@@ -34,7 +33,7 @@ func EditBlueprint(db *store.DB, actor, name string, rename, role, color, argvJS
 		if err != nil {
 			return "", err
 		}
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		message = "Blaupause „" + target + "“ geändert: " + joinChanges(changes)
@@ -68,7 +67,7 @@ func RemoveBlueprint(db *store.DB, actor, name string) (string, error) {
 		if err := removeEntry(data.Root(), "blueprints", entries, entry); err != nil {
 			return "", err
 		}
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		return "Blaupause " + name + " entfernt; Prompt " + rel + " bleibt", nil
@@ -97,7 +96,7 @@ func AddAgent(db *store.DB, actor, name, role string, color *string, argvJSON st
 			items = append(items, roster.Fields("blueprint", membersValue))
 			first.Obj.Set("members", roster.List(items))
 		}
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		return describeAdded("Agent", added)
@@ -113,7 +112,7 @@ func EditAgent(db *store.DB, actor, name string, rename, role, color, argvJSON, 
 		if err != nil {
 			return "", err
 		}
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		message = "Agent „" + target + "“ geändert: " + joinChanges(changes)
@@ -195,7 +194,7 @@ func RemoveAgent(db *store.DB, actor, name string) (string, error) {
 		if err := removeEntry(data.Root(), "blueprints", entries, entry); err != nil {
 			return "", err
 		}
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		return "Agent " + name + " entfernt; Prompt " + rel + " bleibt", nil
@@ -487,7 +486,7 @@ func promptPathOf(entry *roster.Object, name string) (string, error) {
 	return value.PyStr()
 }
 
-// removeEntry entfernt das Objekt aus seiner Liste (Python `list.remove`).
+// removeEntry entfernt das Objekt aus seiner Liste.
 func removeEntry(root *roster.Object, key string, entries []roster.Value, entry *roster.Object) error {
 	for index, candidate := range entries {
 		if candidate.IsObject() && candidate.Obj == entry {

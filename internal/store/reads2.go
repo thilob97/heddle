@@ -151,9 +151,8 @@ func (db *DB) EventRows() ([]Event, error) {
 	return db.queryEvents("SELECT at,kind,ticket,actor,target,text,reason FROM events ORDER BY id")
 }
 
-// AttachmentModel ist ein Anhang im Lesemodell, wie store.attachment_models
-// ihn liefert. HasData unterscheidet Anhänge, deren Bytes im Cache liegen
-// (die Python-CLI schreibt ihn beim Lesen), von Altzeilen ohne Bytes.
+// AttachmentModel ist ein Anhang im Lesemodell. HasData unterscheidet
+// Anhänge, deren Bytes im Cache liegen, von Altzeilen ohne Bytes.
 type AttachmentModel struct {
 	Position int64
 	Name     string

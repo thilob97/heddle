@@ -12,7 +12,6 @@ import (
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/pyjson"
-	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -434,17 +433,6 @@ func orchestratorAlarms(db *store.DB) (pyjson.Array, error) {
 	rosterObject := asObject(parsed)
 	if rosterObject == nil {
 		return nil, fmt.Errorf("Roster in heddle.db ist kein JSON-Objekt")
-	}
-	if migratesOnLoad(rosterObject) {
-		data, err := roster.Load(db)
-		if err != nil {
-			return nil, err
-		}
-		normalized, err := pyjson.Parse(roster.Dump(roster.ObjectValue(data.Root())))
-		if err != nil {
-			return nil, err
-		}
-		rosterObject = asObject(normalized)
 	}
 	for _, value := range asArray(field(rosterObject, "teams")) {
 		team := asObject(value)

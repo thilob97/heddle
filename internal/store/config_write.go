@@ -1,6 +1,5 @@
-// Schreibzugriffe auf Konfiguration, Prompts und Vorlagen: dieselben
-// Anweisungen wie store.config_set/prompt_set/prompt_delete/template_set in
-// der Python-CLI, samt `meta.rev` in derselben Transaktion.
+// Schreibzugriffe auf Konfiguration, Prompts und Vorlagen: Wert und
+// Zeitstempel setzen, samt `meta.rev` in derselben Transaktion.
 package store
 
 import (

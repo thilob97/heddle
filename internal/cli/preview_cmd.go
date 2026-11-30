@@ -79,7 +79,7 @@ func previewStart(args []string, env Env) error {
 	}
 	id, _ := ticket.Get("id")
 	fmt.Fprintf(env.Stdout, "%s: Vorschau läuft in %v (PID %v, Core %v)\n",
-		pyValue(id), state["home"], previewStateText(state["pid"]), state["session"])
+		displayText(id), state["home"], previewStateText(state["pid"]), state["session"])
 	return nil
 }
 
@@ -104,7 +104,7 @@ func previewShot(args []string, env Env) error {
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
 		if value, ok := ticket.Get("assignee"); ok {
-			actor = pyValue(value)
+			actor = displayText(value)
 		}
 	}
 	if actor == "" {
@@ -130,7 +130,7 @@ func previewStop(rawID string, env Env) error {
 		return previewError(err)
 	}
 	id, _ := ticket.Get("id")
-	tid := pyValue(id)
+	tid := displayText(id)
 	if _, err := preview.Stop(tid); err != nil {
 		return previewError(err)
 	}

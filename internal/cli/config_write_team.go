@@ -2,11 +2,8 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	"github.com/thilob97/heddle/internal/config"
@@ -112,32 +109,14 @@ func teamWrite(action string, args []string, env Env) error {
 	return nil
 }
 
-// readBriefFile liest --brief-file wie `open(path, encoding="utf-8").read()`
-// und meldet einen Lesefehler im Python-Wortlaut (OSError).
+// readBriefFile liest --brief-file als UTF-8.
 func readBriefFile(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		var errno syscall.Errno
-		if errors.As(err, &errno) {
-			text := errno.Error()
-			if text != "" {
-				text = strings.ToUpper(text[:1]) + text[1:]
-			}
-			return "", UserError{Msg: fmt.Sprintf(
-				"Brief-Datei %s ist nicht lesbar: [Errno %d] %s: %s",
-				path, int(errno), text, pythonQuote(path))}
-		}
-		return "", errUsage
+		return "", UserError{Msg: fmt.Sprintf("Brief-Datei %s ist nicht lesbar: %v", path, err)}
 	}
 	if !utf8.Valid(data) {
 		return "", errUsage
 	}
 	return string(data), nil
-}
-
-// pythonQuote bildet repr() für einen Pfad nach (einfache Anführungszeichen).
-func pythonQuote(text string) string {
-	text = strings.ReplaceAll(text, `\`, `\\`)
-	text = strings.ReplaceAll(text, "'", `\'`)
-	return "'" + text + "'"
 }

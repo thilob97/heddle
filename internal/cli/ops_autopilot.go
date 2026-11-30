@@ -130,7 +130,7 @@ func alarmAck(args []string, env Env) error {
 	if len(acked) > 0 {
 		names := make([]string, 0, len(acked))
 		for _, value := range acked {
-			names = append(names, pyValue(value))
+			names = append(names, displayText(value))
 		}
 		fmt.Fprintln(env.Stdout, "Quittiert: "+strings.Join(names, ", "))
 		return nil

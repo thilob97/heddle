@@ -1,5 +1,5 @@
-// Lesezugriffe auf Roster, Prompts und Vorlagen. Geschrieben wird hier
-// nichts: Änderungen gehören der Python-CLI (Phase 2 der Roadmap).
+// Lesezugriffe auf Roster, Prompts und Vorlagen. Geschrieben wird in
+// `config_write.go`.
 package store
 
 import (

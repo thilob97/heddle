@@ -1,6 +1,6 @@
 // Schreibzugriffe auf Workflow-Definitionen, -Läufe und -Schritte sowie
 // `meta`-Marken ohne Revisionszählung. Sie laufen nur innerhalb von
-// DB.Locked und bilden die gleichnamigen Funktionen aus fablib/store.py ab.
+// DB.Locked.
 package store
 
 import (

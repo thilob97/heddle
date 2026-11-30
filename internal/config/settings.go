@@ -178,8 +178,8 @@ func SetSetting(db *store.DB, actor, key, value string, team *string) (string, e
 			text = "context_limit: " + oldText + " → " + strconv.Itoa(number)
 		default:
 			if contains(tickKeys, key) {
-				number, ok := roster.PythonInt(strings.TrimSpace(raw))
-				if !ok {
+				number, err := strconv.Atoi(strings.TrimSpace(raw))
+				if err != nil {
 					return "", failf("%s muss eine ganze Zahl zwischen 0 und %d sein", key, roster.TickMaxMinutes)
 				}
 				if number < 0 || number > roster.TickMaxMinutes {
@@ -198,8 +198,8 @@ func SetSetting(db *store.DB, actor, key, value string, team *string) (string, e
 			if !found {
 				return "", failf("Unbekannte Einstellung „%s“; erlaubt: %s", key, strings.Join(Settings, ", "))
 			}
-			number, ok := roster.PythonInt(strings.TrimSpace(raw))
-			if !ok {
+			number, err := strconv.Atoi(strings.TrimSpace(raw))
+			if err != nil {
 				return "", failf("%s muss eine ganze Zahl zwischen 0 und %d sein", key, spec.Max)
 			}
 			if number < 0 || number > spec.Max {
@@ -234,7 +234,7 @@ func SetSetting(db *store.DB, actor, key, value string, team *string) (string, e
 			}
 			text = key + " (" + teamName + "): " + oldText + " → " + strconv.Itoa(number)
 		}
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		return text, nil

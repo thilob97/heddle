@@ -1,5 +1,5 @@
 // Ticket-Lesen aus der SQLite-Ablage: eine Zeile plus Kommentare, Sessions
-// und Anhänge – dieselben Teile, die fablib.store.load zusammensetzt.
+// und Anhänge.
 package store
 
 import (

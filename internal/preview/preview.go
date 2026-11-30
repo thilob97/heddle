@@ -117,7 +117,7 @@ func SessionName(ticketID string) string {
 func environment(state State) []string {
 	removed := map[string]bool{
 		"HC_TERMINAL_SOCKET": true, "HC_SCOPE": true,
-		"HC_TERMINAL_ID": true, "HEDDLE_ROSTER": true,
+		"HC_TERMINAL_ID": true,
 	}
 	env := []string{}
 	for _, entry := range os.Environ() {

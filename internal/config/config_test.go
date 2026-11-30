@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,22 +43,44 @@ func mustExec(t *testing.T, db *store.DB, query string, args ...any) {
 	}
 }
 
-// legacyRoster entspricht der Altform, die config._migrate im Speicher
-// umschreibt.
-const legacyRoster = `{
+// rosterSeed ist der Roster in der neuen Form (Blaupausen + Teams).
+func rosterSeed(t *testing.T) string {
+	t.Helper()
+	return fmt.Sprintf(`{
   "max_sessions": 4,
   "reviewer": "ada",
   "orchestrator": {"argv": ["true"], "prompt": "prompts/orchestrator.md"},
   "agents": [
     {"name": "zap", "role": "umsetzer", "color": "c1", "prompt": "prompts/zap.md", "argv": ["true"]},
     {"name": "ada", "role": "pruefer", "color": "c2", "prompt": "prompts/ada.md", "argv": ["true"]}
-  ]
+  ],
+  "blueprints": [
+    {"name": "zap", "role": "umsetzer", "color": "c1", "prompt": "prompts/zap.md", "argv": ["true"]},
+    {"name": "ada", "role": "pruefer", "color": "c2", "prompt": "prompts/ada.md", "argv": ["true"]}
+  ],
+  "teams": [
+    {
+      "name": "herdr-app",
+      "repos": [
+        %q
+      ],
+      "orchestrator": {"argv": ["true"], "prompt": "prompts/orchestrator.md"},
+      "members": [
+        {"blueprint": "zap"},
+        {"blueprint": "ada"}
+      ],
+      "reviewer": "ada",
+      "max_sessions": 4
+    }
+  ],
+  "max_sessions_total": 4
 }
-`
+`, teamRepo(t))
+}
 
 func seedRoster(t *testing.T, db *store.DB) {
 	t.Helper()
-	mustExec(t, db, "INSERT INTO config(key,value,updated_at) VALUES ('roster',?,1)", legacyRoster)
+	mustExec(t, db, "INSERT INTO config(key,value,updated_at) VALUES ('roster',?,1)", rosterSeed(t))
 	for path, text := range map[string]string{
 		"prompts/orchestrator.md": "# Orchestrator\n",
 		"prompts/zap.md":          "Zap.\n",
@@ -95,8 +118,8 @@ func rev(t *testing.T, db *store.DB) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, ok := roster.PythonInt(raw.String)
-	if !ok {
+	value, err := strconv.Atoi(strings.TrimSpace(raw.String))
+	if err != nil {
 		t.Fatalf("rev unlesbar: %q", raw.String)
 	}
 	return value
@@ -150,8 +173,8 @@ func snapshot(t *testing.T, db *store.DB) string {
 	return out.String()
 }
 
-// migratedTeam liefert den erwarteten Repo-Pfad der Migration.
-func migratedTeam(t *testing.T) string {
+// teamRepo liefert den Repo-Pfad des angelegten Teams.
+func teamRepo(t *testing.T) string {
 	t.Helper()
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -164,7 +187,7 @@ func migratedTeam(t *testing.T) string {
 	return path
 }
 
-func TestAddAgentMigriertUndSchreibtAlles(t *testing.T) {
+func TestAddAgentSchreibtAlles(t *testing.T) {
 	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
 	db := openTestDB(t)
@@ -277,7 +300,7 @@ func TestAddAgentMigriertUndSchreibtAlles(t *testing.T) {
   ],
   "max_sessions_total": 4
 }
-`, migratedTeam(t))
+`, teamRepo(t))
 	if got := rosterText(t, db); got != want {
 		t.Fatalf("Roster =\n%s\nwill\n%s", got, want)
 	}
@@ -302,7 +325,7 @@ func TestAddAgentMigriertUndSchreibtAlles(t *testing.T) {
 	}
 }
 
-func TestPromptSetSchreibtMigrationUndPrompt(t *testing.T) {
+func TestPromptSetSchreibtPrompt(t *testing.T) {
 	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
 	db := openTestDB(t)
@@ -320,16 +343,13 @@ func TestPromptSetSchreibtMigrationUndPrompt(t *testing.T) {
 	if path != "prompts/zap.md" || size != 4 || len(unknown) != 0 {
 		t.Fatalf("SavePrompt = %q %d %q", path, size, unknown)
 	}
-	if !strings.Contains(rosterText(t, db), `"teams"`) {
-		t.Fatal("Migration fehlt im Roster")
-	}
 	texts := eventTexts(t, db)
 	if len(texts) != 1 || texts[0] != "Prompt prompts/zap.md gespeichert (4 Bytes)" {
 		t.Fatalf("Ereignisse = %q", texts)
 	}
-	// Migration (config_set + Lesemodell) und Prompt (prompt_set + Lesemodell).
-	if got := rev(t, db) - before; got != 4 {
-		t.Fatalf("meta.rev += %d, will 4", got)
+	// Prompt (prompt_set + Lesemodell).
+	if got := rev(t, db) - before; got != 2 {
+		t.Fatalf("meta.rev += %d, will 2", got)
 	}
 }
 
@@ -378,10 +398,9 @@ func TestValidierungsfehlerSchreibenNichts(t *testing.T) {
 	}
 }
 
-// TestUnbekannterPromptMigriertVorzuerst hält fest, dass `prompt set` wie die
-// Python-CLI zuerst den Roster lädt: Die Migration wird geschrieben, der
-// unbekannte Prompt aber nicht.
-func TestUnbekannterPromptMigriertVorzuerst(t *testing.T) {
+// TestUnbekannterPromptSchreibtNichts hält fest, dass ein unbekannter Prompt
+// weder Roster noch Ablage verändert.
+func TestUnbekannterPromptSchreibtNichts(t *testing.T) {
 	t.Setenv("HEDDLE_NOW", "1800000000000")
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
 	db := openTestDB(t)
@@ -394,9 +413,6 @@ func TestUnbekannterPromptMigriertVorzuerst(t *testing.T) {
 	if _, _, _, err := session.SavePrompt(db, "mensch", "gibtsnicht", "x", nil); err == nil ||
 		!strings.Contains(err.Error(), "Unbekannter Prompt") {
 		t.Fatalf("SavePrompt = %v", err)
-	}
-	if !strings.Contains(rosterText(t, db), `"teams"`) {
-		t.Fatal("Migration fehlt im Roster")
 	}
 	if len(eventTexts(t, db)) != 0 {
 		t.Fatal("Ereignis geschrieben")

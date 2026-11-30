@@ -1068,47 +1068,6 @@ func TestConfig_agent_add_und_rename_committen_nichts(t *testing.T) {
 	c.True(ok, "Prompt pruefer fehlt")
 }
 
-// ------------------------------------------------------------- Migration
-
-func TestConfig_migration_beim_lesen_schreibt_einmal(t *testing.T) {
-	t.Parallel()
-	c := acceptance.NewCase(t)
-	legacy := map[string]any{
-		"max_sessions": 10,
-		"reviewer":     "ada",
-		"orchestrator": map[string]any{
-			"argv": []any{"true"}, "prompt": "prompts/orchestrator.md",
-		},
-		"agents": []any{
-			map[string]any{"name": "zap", "role": "umsetzer", "color": "c1",
-				"prompt": "prompts/zap.md", "argv": []any{"true"}},
-			map[string]any{"name": "ada", "role": "pruefer", "color": "c2",
-				"prompt": "prompts/ada.md", "argv": []any{"true"}},
-		},
-	}
-	configWriteRawRoster(t, c, legacy)
-	configGitRosterRepo(t, c)
-	c.OK("roster", "--json")
-	data := configRosterJSON(t, c)
-	c.Equal([]any{"zap", "ada"}, names(acceptance.Objs(data, "blueprints")))
-	team := acceptance.Objs(data, "teams")[0]
-	c.Equal("herdr-app", acceptance.Str(team, "name"))
-	c.Equal([]any{realPath(t, filepath.Join(c.FakeHome, ".config", "herdr-app"))},
-		acceptance.List(team, "repos"))
-	c.Equal([]any{"zap", "ada"}, blueprintNames(acceptance.Objs(team, "members")))
-	c.Equal("ada", acceptance.Str(team, "reviewer"))
-	c.Equal(10, acceptance.Int(team, "max_sessions"))
-	c.Equal(10, acceptance.Int(data, "max_sessions"))
-	c.Equal(10, acceptance.Int(data, "max_sessions_total"))
-	c.Equal([]any{"zap", "ada"}, names(acceptance.Objs(data, "agents")))
-
-	raw := c.ReadFile(c.RosterPath)
-	c.OK("roster", "--json")
-	c.Equal(raw, c.ReadFile(c.RosterPath))
-	c.Equal("1", c.GitOut(c.RosterDir, "rev-list", "--count", "HEAD"))
-	c.Equal(data, configRosterJSON(t, c))
-}
-
 // ------------------------------------------------------------- Blaupausen
 
 func TestConfig_edit_erhaelt_zusatzfelder_und_zieht_rename_nach(t *testing.T) {
@@ -1306,34 +1265,4 @@ func TestConfig_ungueltige_werte_lassen_datei_unveraendert(t *testing.T) {
 		c.Contains(result.Stderr, "max_sessions_total")
 		c.Equal(before, c.RosterConfig())
 	}
-}
-
-// ------------------------------------------------------------- Legacy
-
-func TestConfig_nach_migration_bleiben_agents_und_grenzen(t *testing.T) {
-	t.Parallel()
-	c := acceptance.NewCase(t)
-	before := configRosterJSON(t, c)
-	c.OK("roster", "--json")
-	agentPayload := acceptance.DecodeJSON[map[string]any](c, c.OK("agents", "--json"))
-	c.Equal([]any{"zap", "ada"}, names(acceptance.Objs(agentPayload, "agents")))
-	roles := []any{}
-	for _, row := range acceptance.Objs(agentPayload, "agents") {
-		roles = append(roles, acceptance.Str(row, "role"))
-	}
-	c.Equal([]any{"umsetzer", "pruefer"}, roles)
-	c.Equal(4, acceptance.Int(agentPayload, "max_sessions"))
-	c.Equal("ada", acceptance.Str(agentPayload, "reviewer"))
-
-	rosterPayload := acceptance.DecodeJSON[map[string]any](c, c.OK("roster", "--json"))
-	argv := []any{}
-	for _, row := range acceptance.Objs(rosterPayload, "agents") {
-		argv = append(argv, acceptance.List(row, "argv"))
-	}
-	c.Equal([]any{[]any{"true"}, []any{"true"}}, argv)
-	c.Equal(4, acceptance.Int(rosterPayload, "max_sessions"))
-	c.Equal("ada", acceptance.Str(rosterPayload, "reviewer"))
-	c.Equal([]any{"true"}, acceptance.List(rosterPayload, "orchestrator", "argv"))
-	c.Equal("prompts/orchestrator.md", acceptance.Str(rosterPayload, "orchestrator", "prompt"))
-	c.Equal(before["agents"], configRosterJSON(t, c)["agents"])
 }

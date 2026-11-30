@@ -53,8 +53,7 @@ type keySpec struct {
 
 // keys ist der vollständige Satz konfigurierbarer Variablen, alphabetisch.
 // Reine Testschalter (HEDDLE_TEST_*, HEDDLE_NOW, HEDDLE_TICK_NO_*,
-// HEDDLE_PREVIEW_ID, HEDDLE_FALLBACK) und HEDDLE_ROSTER fehlen bewusst:
-// HEDDLE_ROSTER ist nur die Quelle der Altdaten-Übernahme.
+// HEDDLE_PREVIEW_ID, HEDDLE_FALLBACK) fehlen bewusst.
 var keys = []keySpec{
 	{name: "claude_json", env: "HEDDLE_CLAUDE_JSON", kind: kindString, path: true, defaultText: "~/.claude.json"},
 	{name: "claude_projects", env: "HEDDLE_CLAUDE_PROJECTS", kind: kindString, path: true, defaultText: "~/.claude/projects"},

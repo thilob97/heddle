@@ -1,7 +1,7 @@
 package roster
 
 // `hc` (herdr-core) so weit die Roster-Ansichten es abfragen: nur
-// `hc ls --json`, wie fablib/hc.py.
+// `hc ls --json`.
 
 import (
 	"bytes"
@@ -15,12 +15,12 @@ import (
 	"github.com/thilob97/heddle/internal/proc"
 )
 
-// HcError ist ein Fehler von `hc`; die Meldungen sind wortgleich mit fablib.
+// HcError ist ein Fehler von `hc`.
 type HcError struct{ Msg string }
 
 func (e *HcError) Error() string { return e.Msg }
 
-// hcTimeout ist das Zeitlimit aus fablib.hc.ls.
+// hcTimeout ist das Zeitlimit für `hc ls`.
 const hcTimeout = 60 * time.Second
 
 // LsRows ruft `hc ls --json` und liefert die Terminalzeilen in

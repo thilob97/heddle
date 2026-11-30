@@ -360,9 +360,6 @@ func templateList(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	if roster.LegacyImportPending(db) {
-		return errUsage
-	}
 	rows, err := roster.TemplateEntries(db)
 	if err != nil {
 		return err
@@ -389,9 +386,6 @@ func templateShow(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	if roster.LegacyImportPending(db) {
-		return errUsage
-	}
 	text, err := roster.TemplateShow(db, p.rest[0])
 	if err != nil {
 		return rosterUserError(err)

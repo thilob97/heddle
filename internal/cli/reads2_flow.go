@@ -5,6 +5,7 @@ package cli
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -39,7 +40,7 @@ func cmdCommands(args []string, env Env) error {
 	return nil
 }
 
-// leftPad füllt links auf; die Python-CLI zählt Zeichen, nicht Bytes.
+// leftPad füllt links auf; gezählt werden Zeichen, nicht Bytes.
 func leftPad(text string, width int) string {
 	count := utf8.RuneCountInString(text)
 	if count >= width {
@@ -116,23 +117,20 @@ func flowList(args []string, env Env) error {
 	return nil
 }
 
-// scalarText entspricht str(wert) für einfache Werte. Objekte und Listen
-// würde Python in eigener Syntax ausgeben; dafür gibt es hier keinen Text.
+// scalarText gibt einfache Werte als Text zurück. Objekte und Listen haben
+// hier keinen Text.
 func scalarText(value any) (string, error) {
 	switch typed := value.(type) {
 	case nil:
-		return "None", nil
+		return "", nil
 	case string:
 		return typed, nil
 	case bool:
-		if typed {
-			return "True", nil
-		}
-		return "False", nil
+		return strconv.FormatBool(typed), nil
 	case int64:
-		return fmt.Sprint(typed), nil
+		return strconv.FormatInt(typed, 10), nil
 	case float64:
-		return pyjson.Float(typed), nil
+		return strconv.FormatFloat(typed, 'g', -1, 64), nil
 	}
 	return "", errUsage
 }
@@ -208,7 +206,7 @@ func flowRuns(args []string, env Env) error {
 // flowRunValue entspricht flows.runs für einen Lauf.
 func flowRunValue(run store.FlowRun) *pyjson.Object {
 	outputs, ok := run.Data.Get("outputs")
-	if !ok || !pyTruthy(outputs) {
+	if !ok || !isSet(outputs) {
 		outputs = pyjson.New()
 	}
 	steps := pyjson.Array{}
@@ -237,7 +235,7 @@ func flowRunValue(run store.FlowRun) *pyjson.Object {
 // orEmptyText entspricht `data.get(key) or ""` für Textfelder.
 func flowFieldText(data *pyjson.Object, key string) string {
 	value, ok := data.Get(key)
-	if !ok || !pyTruthy(value) {
+	if !ok || !isSet(value) {
 		return ""
 	}
 	text, err := scalarText(value)
@@ -247,8 +245,8 @@ func flowFieldText(data *pyjson.Object, key string) string {
 	return text
 }
 
-// truthyValue entspricht Pythons Wahrheitswert für gelesene JSON-Werte.
-func pyTruthy(value any) bool {
+// isSet meldet, ob ein Wert gesetzt ist: nicht null, nicht leer, nicht 0.
+func isSet(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return false
@@ -257,6 +255,8 @@ func pyTruthy(value any) bool {
 	case string:
 		return typed != ""
 	case int64:
+		return typed != 0
+	case int:
 		return typed != 0
 	case float64:
 		return typed != 0

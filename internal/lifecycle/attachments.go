@@ -4,6 +4,7 @@ package lifecycle
 
 import (
 	"database/sql"
+	"mime"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,11 +15,12 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// attachmentSuffixes entspricht cli._ATTACHMENT_SUFFIXES.
+// attachmentSuffixes sind die erlaubten Bildendungen in fester Reihenfolge.
 var attachmentSuffixes = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
-// mimeBySuffix sind die Typen für die erlaubten Bildendungen.
-var mimeBySuffix = map[string]string{
+// imageMimeTypes ordnet den erlaubten Bildendungen ihren Typ zu. Der Wert
+// dient als Rückfall, wenn mime.TypeByExtension nichts kennt.
+var imageMimeTypes = map[string]string{
 	".png":  "image/png",
 	".jpg":  "image/jpeg",
 	".jpeg": "image/jpeg",
@@ -26,14 +28,18 @@ var mimeBySuffix = map[string]string{
 	".webp": "image/webp",
 }
 
-// pyMime entspricht store._mime: unbekannte Endungen sind
-// application/octet-stream, nicht ein Fehler.
-func pyMime(name string) (string, error) {
+// attachmentMime liefert den Medientyp eines Anhangs. Nur die erlaubten
+// Bildendungen sind bekannt; alles andere ist application/octet-stream.
+func attachmentMime(name string) string {
 	suffix := strings.ToLower(filepath.Ext(name))
-	if mime, ok := mimeBySuffix[suffix]; ok {
-		return mime, nil
+	fallback, ok := imageMimeTypes[suffix]
+	if !ok {
+		return "application/octet-stream"
 	}
-	return "application/octet-stream", nil
+	if detected := mime.TypeByExtension(suffix); detected != "" {
+		return detected
+	}
+	return fallback
 }
 
 // attachmentModels entspricht store.attachment_models samt Materialisierung.
@@ -51,13 +57,10 @@ func attachmentModels(db *store.DB, tid string, materialize bool) (pyjson.Array,
 		mime := row.Mime.String
 		if !row.Mime.Valid || row.Mime.String == "" {
 			if !row.Name.Valid {
-				// mimetypes.guess_type(name or "") kennt keinen Namen.
+				// Ohne Namen lässt sich kein Typ ableiten.
 				mime = "application/octet-stream"
 			} else {
-				mime, err = pyMime(display)
-				if err != nil {
-					return nil, err
-				}
+				mime = attachmentMime(display)
 			}
 		}
 		rel := db.AttachmentCachePath(tid, row.Position, display)
@@ -117,13 +120,7 @@ func nullableInt(value sql.NullInt64) any {
 // attachmentName entspricht cli._attachment_name.
 func attachmentName(source string) (string, error) {
 	suffix := strings.ToLower(filepath.Ext(source))
-	allowed := false
-	for _, item := range attachmentSuffixes {
-		if item == suffix {
-			allowed = true
-			break
-		}
-	}
+	_, allowed := imageMimeTypes[suffix]
 	if !allowed {
 		return "", failf("Nur Bilder als Anhang: erlaubt sind %s",
 			strings.Join(attachmentSuffixes, ", "))
@@ -141,8 +138,8 @@ func attachmentName(source string) (string, error) {
 	return slug + suffix, nil
 }
 
-// slugify entspricht cli._slug. Zeichen außerhalb von ASCII übernimmt die
-// Python-CLI: dort entscheidet NFKD, was wegfällt.
+// slugify bildet aus einem Namen einen ASCII-Dateinamen. Umlaute werden
+// ersetzt; alle übrigen Zeichen außerhalb von ASCII sind ein Fehler.
 func slugify(text string, limit int) (string, error) {
 	value := strings.ToLower(text)
 	value = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss").Replace(value)
@@ -205,10 +202,7 @@ func attachmentAdd(db *store.DB, tx *store.Tx, tid, source, wanted string, dedup
 	if err != nil {
 		return "", "", err
 	}
-	mime, err := pyMime(name)
-	if err != nil {
-		return "", "", err
-	}
+	mime := attachmentMime(name)
 	if err := db.InsertAttachment(tx, tid, position, name, rel, at, data, mime); err != nil {
 		return "", "", err
 	}
@@ -220,7 +214,7 @@ func uniqueAttachmentName(db *store.DB, tx *store.Tx, tid, wanted string) (strin
 	if wanted == "" {
 		wanted = "bild"
 	}
-	stem, suffix := pySplitext(wanted)
+	stem, suffix := splitExtension(wanted)
 	name := wanted
 	for counter := 2; ; counter++ {
 		used, err := db.AttachmentNameUsed(tx, tid, name)
@@ -234,8 +228,8 @@ func uniqueAttachmentName(db *store.DB, tx *store.Tx, tid, wanted string) (strin
 	}
 }
 
-// pySplitext entspricht os.path.splitext für den Dateinamen.
-func pySplitext(name string) (string, string) {
+// splitExtension trennt einen Dateinamen in Rumpf und Endung.
+func splitExtension(name string) (string, string) {
 	index := strings.LastIndex(name, ".")
 	if index <= 0 {
 		return name, ""

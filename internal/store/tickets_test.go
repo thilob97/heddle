@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestNormalizeIDWiePython(t *testing.T) {
+func TestNormalizeID(t *testing.T) {
 	cases := map[string]string{"T-1": "T-1", "t-007": "T-7", " T-12 ": "T-12"}
 	for raw, want := range cases {
 		got, err := NormalizeID(raw)

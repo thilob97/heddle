@@ -85,26 +85,19 @@ func Edit(db *store.DB, rawID string, in EditInput) (string, error) {
 	return line, nil
 }
 
-// maxCost entspricht cli._max_cost.
+// maxCost liest ein Kostenlimit. Ein Komma gilt als Dezimaltrennzeichen.
 func maxCost(raw string) (any, error) {
 	text := strings.ReplaceAll(strings.TrimSpace(raw), ",", ".")
 	if text == "" {
 		return nil, nil
 	}
-	lower := strings.ToLower(text)
-	// Hexadezimale Gleitkommazahlen nimmt Go an, Python nicht.
-	if strings.HasPrefix(lower, "0x") || strings.HasPrefix(lower, "-0x") ||
-		strings.HasPrefix(lower, "+0x") {
-		return nil, failf("Ungültiges Kostenlimit: %s", pyjson.Repr(raw))
-	}
 	value, err := strconv.ParseFloat(text, 64)
 	if err != nil && !errors.Is(err, strconv.ErrRange) {
-		return nil, failf("Ungültiges Kostenlimit: %s", pyjson.Repr(raw))
+		return nil, failf("Ungültiges Kostenlimit: %q", raw)
 	}
-	// ErrRange liefert wie Python unendlich bzw. null; die Bereichsprüfung
-	// unten entscheidet.
+	// ErrRange liefert ±Inf bzw. 0; die Bereichsprüfung unten entscheidet.
 	if !(value >= 0) || math.IsInf(value, 1) {
-		return nil, failf("Kostenlimit muss eine Zahl ab 0 sein: %s", pyjson.Repr(raw))
+		return nil, failf("Kostenlimit muss eine Zahl ab 0 sein: %q", raw)
 	}
 	return value, nil
 }

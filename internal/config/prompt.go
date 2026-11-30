@@ -1,5 +1,4 @@
-// Prompts und Vorlagen in der Datenbank speichern (config.py,
-// fablib/prompts.py.save und fablib/templates.py.save).
+// Prompts und Vorlagen in der Datenbank speichern.
 package config
 
 import (
@@ -17,9 +16,9 @@ type PromptSession struct {
 	expansion *roster.Expansion
 }
 
-// LoadForPrompt entspricht agents.load für `prompt set`.
+// LoadForPrompt lädt den Roster samt abgeleiteten Feldern für `prompt set`.
 func LoadForPrompt(db *store.DB) (*PromptSession, error) {
-	data, err := LoadMigrating(db)
+	data, err := Load(db)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,6 @@
-// Roster, Prompts und Vorlagen als Daten exportieren und importieren, wie
-// store.config_export/config_import in fablib/store.py. Die Vorschau legt
-// damit eine Kopie der Konfiguration in ihrer eigenen Datenbank an.
+// Roster, Prompts und Vorlagen als Daten exportieren und importieren. Die
+// Vorschau legt damit eine Kopie der Konfiguration in ihrer eigenen
+// Datenbank an.
 package store
 
 import (
@@ -11,9 +11,9 @@ import (
 	"github.com/thilob97/heddle/internal/pyjson"
 )
 
-// ConfigExport entspricht store.config_export: Roster, Prompts und Vorlagen
-// der aktuellen Datenbank als Daten.
-func (db *DB) ConfigExport() (*pyjson.Object, error) {
+// ExportConfig liefert Roster, Prompts und Vorlagen der aktuellen Datenbank
+// als Daten.
+func (db *DB) ExportConfig() (*pyjson.Object, error) {
 	result := pyjson.New()
 	var roster sql.NullString
 	err := db.SQL.QueryRow("SELECT value FROM config WHERE key='roster'").Scan(&roster)
@@ -62,20 +62,20 @@ func (db *DB) ConfigExport() (*pyjson.Object, error) {
 	return result.Set("prompts", prompts).Set("templates", templates), nil
 }
 
-// ConfigImport entspricht store.config_import: Einträge schreiben, die
-// Importmarke setzen und `meta.rev` einmal zählen.
-func (db *DB) ConfigImport(tx *Tx, data *pyjson.Object) error {
+// ImportConfig schreibt die Einträge und zählt `meta.rev` einmal.
+func (db *DB) ImportConfig(tx *Tx, data *pyjson.Object) error {
 	at, err := clock.NowMS()
 	if err != nil {
 		return err
 	}
-	if roster, ok := data.Get("roster"); ok && truthyValue(roster) {
-		text, _ := roster.(string)
-		if _, err := tx.Exec(
-			"INSERT INTO config(key,value,updated_at) VALUES ('roster',?,?) "+
-				"ON CONFLICT(key) DO UPDATE SET value=excluded.value, "+
-				"updated_at=excluded.updated_at", text, at); err != nil {
-			return err
+	if roster, ok := data.Get("roster"); ok {
+		if text, ok := roster.(string); ok && text != "" {
+			if _, err := tx.Exec(
+				"INSERT INTO config(key,value,updated_at) VALUES ('roster',?,?) "+
+					"ON CONFLICT(key) DO UPDATE SET value=excluded.value, "+
+					"updated_at=excluded.updated_at", text, at); err != nil {
+				return err
+			}
 		}
 	}
 	if prompts, ok := data.Get("prompts"); ok {
@@ -105,12 +105,6 @@ func (db *DB) ConfigImport(tx *Tx, data *pyjson.Object) error {
 				}
 			}
 		}
-	}
-	if _, err := tx.Exec(
-		"INSERT INTO meta(key,value) VALUES (?,?) "+
-			"ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-		configMarker, "1"); err != nil {
-		return err
 	}
 	_, err = db.BumpRev(tx)
 	return err

@@ -1,7 +1,7 @@
 package roster
 
-// Dieser Teil bildet die Helfer aus fablib/agents.py nach, die nur lesen:
-// argv-Zerlegung, Terminalnamen und der Zustand des Team-Orchestrators.
+// Dieser Teil enthält die nur lesenden Helfer: argv-Zerlegung,
+// Terminalnamen und der Zustand des Team-Orchestrators.
 
 import (
 	"crypto/sha1"
@@ -126,8 +126,8 @@ func (d *Data) OrchestratorTargets(teamName string) []string {
 			targets = append(targets, target)
 		}
 	}
-	legacy := d.legacyTeamName()
-	if legacy != "" && contains(aliases, legacy) && !contains(targets, LegacyOrchestrator) {
+	first := d.firstTeamName()
+	if first != "" && contains(aliases, first) && !contains(targets, LegacyOrchestrator) {
 		targets = append(targets, LegacyOrchestrator)
 	}
 	return targets
@@ -142,8 +142,8 @@ type OrchestratorState struct {
 	Terminal Value
 }
 
-// OrchestratorStatus fragt `hc ls --json` ab; ein Fehler von `hc` ergibt wie
-// in der Python-CLI „läuft nicht“.
+// OrchestratorStatus fragt `hc ls --json` ab; ein Fehler von `hc` ergibt
+// „läuft nicht“.
 func OrchestratorStatus(d *Data, teamEntry Value) (OrchestratorState, error) {
 	teamName, err := orEmpty(teamEntry.Obj.GetOr("name"))
 	if err != nil {

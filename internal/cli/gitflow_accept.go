@@ -592,7 +592,7 @@ func cmdAccept(args []string, env Env) error {
 		printWakeResults(env, hintWakes)
 		issue := objectOfField(ticket, "issue")
 		if issue != nil {
-			if number, ok := issue.Get("number"); ok && truthyValue(number) {
+			if number, ok := issue.Get("number"); ok && isSet(number) {
 				fmt.Fprintf(env.Stdout,
 					"Issue #%s bleibt offen: kein PR-Merge ohne GitHub-Remote/gh\n",
 					mustScalar(number))
@@ -737,7 +737,7 @@ func acceptCheckFailed(ticket *pyjson.Object, report preview.ModReport,
 	stallRaw, hadStall := ticket.Get("stall")
 	_ = stageComment(ticket, "mensch",
 		"herdr-app check rot — Merge zurückgesetzt:\n"+output, known, events)
-	// Python stellt `waiting` und `stall` nach dem Kommentar wieder her.
+	// waiting und stall werden nach dem Kommentar wiederhergestellt.
 	if hadWaiting {
 		ticket.Set("waiting", waitingRaw)
 	}
@@ -806,7 +806,7 @@ func prBody(db *store.DB, ticket *pyjson.Object, branch string) (string, error) 
 	}
 	issue := objectOfField(ticket, "issue")
 	if issue != nil {
-		if number, ok := issue.Get("number"); ok && truthyValue(number) {
+		if number, ok := issue.Get("number"); ok && isSet(number) {
 			lines = append(lines, "", "Closes #"+mustScalar(number))
 		}
 	}
@@ -1209,7 +1209,7 @@ func firstN(items []string, count int) []string {
 	return items[:count]
 }
 
-// prefixBytes schneidet auf höchstens n Bytes; Python zählt Zeichen.
+// prefixBytes schneidet auf höchstens n Bytes.
 func prefixBytes(text string, limit int) string {
 	if len(text) <= limit {
 		return text

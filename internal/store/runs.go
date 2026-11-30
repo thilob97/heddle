@@ -50,8 +50,8 @@ func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	return run, err
 }
 
-// PipelineRunList entspricht store.pipeline_run_list; `ticket` filtert
-// exakt (ohne Normalisierung) wie die Python-CLI.
+// PipelineRunList liefert Läufe; `ticket` filtert exakt (ohne
+// Normalisierung).
 func (db *DB) PipelineRunList(ticket *string) ([]Run, error) {
 	sqlText := "SELECT " + runColumns + " FROM pipeline_runs ORDER BY id"
 	var args []any

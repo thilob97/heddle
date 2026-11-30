@@ -1,6 +1,6 @@
 //go:build windows
 
-package argparse
+package cliparse
 
 import (
 	"os"

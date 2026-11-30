@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thilob97/heddle/internal/bootstrap"
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/pipeline"
@@ -27,7 +26,7 @@ func loopTestDB(t *testing.T) *store.DB {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HEDDLE_HOME", home)
-	if err := store.Ensure(home, filepath.Join(home, "roster"), bootstrap.Rebuild); err != nil {
+	if err := store.Ensure(home); err != nil {
 		t.Fatalf("Ablage: %v", err)
 	}
 	db, err := store.OpenHome(home)

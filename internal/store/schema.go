@@ -1,10 +1,9 @@
-// Das Schema der Ablage (Version 4) und die mitgelieferten Prompts und
-// Vorlagen einer frischen Datenbank. Die Reihenfolge der Anweisungen ist die
-// von fablib/store.py `_SCHEMA`; sie bestimmt den Aufbau der Datei.
+// Das Schema der Ablage (Version 5) und die mitgelieferten Prompts und
+// Vorlagen einer frischen Datenbank. Die Reihenfolge der Anweisungen
+// bestimmt den Aufbau der Datei.
 package store
 
-// schemaStatements entspricht store._SCHEMA samt _FLOW_SCHEMA und
-// _PIPELINE_SCHEMA in genau dieser Reihenfolge.
+// schemaStatements enthält das Schema in Anlage-Reihenfolge.
 var schemaStatements = []string{
 	`CREATE TABLE IF NOT EXISTS tickets (
         id TEXT PRIMARY KEY,

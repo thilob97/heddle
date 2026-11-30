@@ -1,17 +1,15 @@
 // `new`, `edit`, `status`, `assign`, `link`, `comment`, `attach`, `decide`
-// und `lesson`: die Ticketbefehle. `new` (außer `--issue`), `comment` und
-// `reject` wecken selbst; `link`-Autostart, Sitzungen, Bestätigen in
-// Repo-Dateien und GitHub-Issues gehen an die Python-CLI.
+// und `lesson`: die Ticketbefehle. `new`, `comment` und `reject` wecken
+// selbst; `link`-Autostart, Sitzungen, Bestätigen in Repo-Dateien und
+// GitHub-Issues folgen im selben Aufruf.
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	"github.com/thilob97/heddle/internal/lifecycle"
@@ -83,7 +81,7 @@ func cmdNew(args []string, env Env) error {
 	if raw, ok := p.values["--issue"]; ok {
 		number, convErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 		if convErr != nil {
-			// argparse `type=int` meldet den Wortlaut der Python-CLI.
+			// Ein nicht-numerisches --issue ist ein Bedienfehler.
 			return errUsage
 		}
 		issue = &number
@@ -361,8 +359,8 @@ func cmdAttach(args []string, env Env) error {
 	return nil
 }
 
-// cmdDecide entspricht cli.cmd_decide; list, propose (ohne mensch) und reject
-// laufen nativ, confirm gehört der Python-CLI.
+// cmdDecide entspricht cli.cmd_decide; list, propose, reject und confirm
+// laufen nativ.
 func cmdDecide(args []string, env Env) error {
 	if len(args) == 0 {
 		return errUsage
@@ -496,7 +494,7 @@ func ticketError(err error) error {
 }
 
 // readBodyFile entspricht dem `--body-file`-Teil von cmd_edit: ~ auflösen,
-// UTF-8 lesen; Fehler und fremde Kodierung übernimmt die Python-CLI.
+// UTF-8 lesen.
 func readBodyFile(path string) (string, error) {
 	raw := path
 	if strings.HasPrefix(path, "~") && path != "~" && !strings.HasPrefix(path, "~/") {
@@ -509,32 +507,10 @@ func readBodyFile(path string) (string, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		detail, ok := pythonOSError(err)
-		if !ok {
-			return "", errUsage
-		}
-		return "", UserError{Msg: "Body-Datei nicht lesbar: " + raw + ": " + detail}
+		return "", UserError{Msg: fmt.Sprintf("Body-Datei nicht lesbar: %s: %v", raw, err)}
 	}
 	if !utf8.Valid(data) {
 		return "", errUsage
 	}
 	return string(data), nil
-}
-
-// pythonOSError bildet eine OSError-Meldung nach: `[Errno N] Text: 'pfad'`.
-func pythonOSError(err error) (string, bool) {
-	var pathErr *os.PathError
-	if !errors.As(err, &pathErr) {
-		return "", false
-	}
-	errno, ok := pathErr.Err.(syscall.Errno)
-	if !ok {
-		return "", false
-	}
-	message := errno.Error()
-	if message != "" {
-		message = strings.ToUpper(message[:1]) + message[1:]
-	}
-	return fmt.Sprintf("[Errno %d] %s: '%s'",
-		int(errno), message, pathErr.Path), true
 }

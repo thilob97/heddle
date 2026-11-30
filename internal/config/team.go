@@ -60,7 +60,7 @@ func AddTeam(db *store.DB, actor, name string, repos []string, membersJSON strin
 				return "", failf("Team „%s“ gibt es schon; wähle einen anderen Namen", name)
 			}
 		}
-		legacy := orchestratorLegacy(data)
+		defaults := rootOrchestrator(data)
 		var argv []string
 		if orchestratorArgvJSON != nil {
 			argv, err = roster.ParseArgv(*orchestratorArgvJSON, "--orchestrator-argv-json")
@@ -68,7 +68,7 @@ func AddTeam(db *store.DB, actor, name string, repos []string, membersJSON strin
 				return "", err
 			}
 		} else {
-			argv, err = legacyArgv(legacy)
+			argv, err = argvOf(defaults)
 			if err != nil {
 				return "", err
 			}
@@ -86,8 +86,8 @@ func AddTeam(db *store.DB, actor, name string, repos []string, membersJSON strin
 			prompt = *orchestratorPrompt
 		} else {
 			prompt = "prompts/orchestrator-" + name + ".md"
-			if legacy != nil {
-				template, err = stringValue(legacy.GetOr("prompt"))
+			if defaults != nil {
+				template, err = stringValue(defaults.GetOr("prompt"))
 				if err != nil {
 					return "", err
 				}
@@ -131,7 +131,7 @@ func AddTeam(db *store.DB, actor, name string, repos []string, membersJSON strin
 		)
 		teams = append(teams, entry)
 		setList(data.Root(), "teams", teams)
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		descriptions, err := roster.MemberDescriptions(members)
@@ -244,7 +244,7 @@ func EditTeam(db *store.DB, actor, name string, rename *string, repos []string, 
 		}
 
 		orchestrator := roster.TeamOrchestrator(entry)
-		oldArgv, err := legacyArgv(orchestrator)
+		oldArgv, err := argvOf(orchestrator)
 		if err != nil {
 			return "", err
 		}
@@ -362,7 +362,7 @@ func EditTeam(db *store.DB, actor, name string, rename *string, repos []string, 
 		entry.Set("fabric", roster.String(finalFabric))
 		orchestrator.Set("argv", roster.StringList(finalArgv))
 		orchestrator.Set("prompt", roster.String(finalPrompt))
-		if err := syncLegacy(data); err != nil {
+		if err := syncDerived(data); err != nil {
 			return "", err
 		}
 		message = "Team " + name + " geändert: " + joinChanges(changes)
@@ -410,12 +410,12 @@ func RemoveTeam(db *store.DB, actor, name string) (string, error) {
 			kept = append(kept, item)
 		}
 		setList(data.Root(), "teams", kept)
-		if data.Migrated() {
-			if err := syncLegacy(data); err != nil {
+		if len(kept) > 0 {
+			if err := syncDerived(data); err != nil {
 				return "", err
 			}
 		} else {
-			// Ohne Team darf die alte Spiegelung keine Agenten wiederbeleben.
+			// Ohne Team darf die Spiegelung keine Agenten wiederbeleben.
 			data.Root().Set("agents", roster.List(nil))
 			data.Root().Set("reviewer", roster.String(""))
 		}
@@ -442,8 +442,8 @@ func teamFabric(data *roster.Data, raw *string) (string, error) {
 	return "", failf("Unbekanntes Fabric: %s (vorhanden: %s)", name, strings.Join(known, ", "))
 }
 
-// legacyArgv entspricht `[str(part) for part in (entry.get("argv") or [])]`.
-func legacyArgv(entry *roster.Object) ([]string, error) {
+// argvOf liest die Programmargumente eines Orchestrator-Objekts.
+func argvOf(entry *roster.Object) ([]string, error) {
 	if entry == nil {
 		return nil, nil
 	}
@@ -617,7 +617,7 @@ func dashJoin(items []string) string {
 	return strings.Join(items, ", ")
 }
 
-// sameStrings vergleicht zwei String-Listen wie Python.
+// sameStrings vergleicht zwei String-Listen elementweise.
 func sameStrings(left, right []string) bool {
 	if len(left) != len(right) {
 		return false
@@ -630,7 +630,7 @@ func sameStrings(left, right []string) bool {
 	return true
 }
 
-// sameValues vergleicht zwei JSON-Werte wie `==` in Python.
+// sameValues vergleicht zwei JSON-Werte elementweise.
 func sameValues(left, right []roster.Value) bool {
 	if len(left) != len(right) {
 		return false
@@ -643,7 +643,7 @@ func sameValues(left, right []roster.Value) bool {
 	return true
 }
 
-// equalJSON vergleicht JSON-Werte wie Python (Zahlen über ihren Wert).
+// equalJSON vergleicht JSON-Werte (Zahlen über ihren Wert).
 func equalJSON(left, right roster.Value) bool {
 	if left.Kind != right.Kind {
 		return false

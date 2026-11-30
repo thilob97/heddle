@@ -56,7 +56,7 @@ func Sessions(db *store.DB) ([]Session, error) {
 		}
 		value, err := Decode([]byte(data))
 		if err != nil || !value.IsObject() {
-			continue // die Python-CLI überspringt unlesbare Einträge
+			continue // unlesbare Einträge werden übersprungen
 		}
 		sessions = append(sessions, Session{Ticket: ticket, Data: value})
 	}

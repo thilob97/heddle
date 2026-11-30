@@ -1,11 +1,9 @@
 package roster
 
-// Dieser Teil bildet fablib/teams.py nach: Fabrics, Blaupausen, Teams und die
-// abgeleiteten Roster-Felder. Fehlermeldungen sind deutsch und wortgleich.
+// Dieser Teil enthält Fabrics, Blaupausen, Teams und die abgeleiteten
+// Roster-Felder. Fehlermeldungen sind deutsch.
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 	"math/big"
 	"os"
@@ -14,12 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/envconfig"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Feste Werte aus fablib/teams.py.
+// Feste Werte der Roster-Regeln.
 const (
 	DefaultFabric             = "standard"
 	GlobalKey                 = "max_sessions_total"
@@ -35,8 +31,8 @@ const (
 	MaxContextLimit           = 100000
 )
 
-// Error ist ein erwarteter Roster-Fehler; die CLI gibt ihn wie die
-// Python-CLI als „Fehler: …“ aus.
+// Error ist ein erwarteter Roster-Fehler; die CLI gibt ihn als
+// „Fehler: …“ aus.
 type Error struct{ Msg string }
 
 func (e *Error) Error() string { return e.Msg }
@@ -51,29 +47,18 @@ type Data struct {
 }
 
 // Load liest den Roster und normalisiert die Fabrics. Fehlt der Roster, kommt
-// ein *Error. Eine Altform (agents/blueprints ohne teams) wird einmalig unter
-// der Store-Sperre umgeschrieben.
+// ein *Error.
 func Load(db *store.DB) (*Data, error) {
 	raw, found, err := db.ConfigGet(store.RosterKey)
 	if err != nil {
 		return nil, err
 	}
 	if !found {
-		if LegacyImportPending(db) {
-			return nil, failf("Roster fehlt in heddle.db: die Altdateien wurden noch nicht übernommen; heddle migrate ausführen")
-		}
 		return nil, &Error{Msg: "Roster fehlt: heddle.db/config.roster; heddle roster init anlegen"}
 	}
 	data, err := rosterData(raw)
 	if err != nil {
 		return nil, err
-	}
-	if data.migrateNeeded() {
-		migrated, err := migrateStoredRoster(db, data)
-		if err != nil {
-			return nil, err
-		}
-		data = migrated
 	}
 	if err := data.EnsureFabrics(); err != nil {
 		return nil, err
@@ -92,95 +77,6 @@ func rosterData(raw string) (*Data, error) {
 	}
 	return &Data{root: value.Obj}, nil
 }
-
-// migrateStoredRoster schreibt die Altform unter der Store-Sperre in die neue
-// Form. Während der Bootstrap-Migration hält `store` die Sperre bereits; dann
-// bleibt der gespeicherte Stand unverändert und der nächste Aufruf schreibt.
-func migrateStoredRoster(db *store.DB, fallback *Data) (*Data, error) {
-	if _, err := fallback.Migrate(); err != nil {
-		return nil, err
-	}
-	if store.BootstrapActive() {
-		return fallback, nil
-	}
-	fresh := fallback
-	err := db.Locked(func(tx *store.Tx) error {
-		var raw sql.NullString
-		err := tx.QueryRow("SELECT value FROM config WHERE key=?", store.RosterKey).Scan(&raw)
-		if err == nil {
-			parsed, err := rosterData(raw.String)
-			if err != nil {
-				return err
-			}
-			fresh = parsed
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if !fresh.migrateNeeded() {
-			return nil
-		}
-		if _, err := fresh.Migrate(); err != nil {
-			return err
-		}
-		text, err := pyjson.MarshalString(fresh.root)
-		if err != nil {
-			return err
-		}
-		_, err = db.ConfigSet(tx, store.RosterKey, text+"\n")
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return fresh, nil
-}
-
-// LegacyImportPending entspricht store._needs_upgrade: Fehlt das Roster in
-// der Datenbank, hat die Datenbank noch keine Konfiguration übernommen
-// (`meta.config_imported`) und liegt `roster.json` im Altordner, dann stehen
-// Altdateien zur Übernahme an.
-func LegacyImportPending(db *store.DB) bool {
-	var marker int
-	err := db.SQL.QueryRow("SELECT 1 FROM meta WHERE key='config_imported'").Scan(&marker)
-	if err == nil {
-		return false
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return true // unklarer Zustand: die Altübernahme entscheidet
-	}
-	info, err := os.Stat(filepath.Join(legacyRosterDir(), "roster.json"))
-	return err == nil && !info.IsDir()
-}
-
-// LegacyRosterDir ist der Ordner der alten Python-CLI.
-const LegacyRosterDir = "~/.config/herdr-app/fabric"
-
-// legacyRosterDir entspricht store._legacy_roster_dir: `HEDDLE_ROSTER` oder
-// der Ordner der alten Python-CLI.
-func legacyRosterDir() string {
-	if raw := strings.TrimSpace(envconfig.Get("HEDDLE_ROSTER")); raw != "" {
-		path := expandUser(raw)
-		if absolute, err := filepath.Abs(path); err == nil {
-			path = absolute
-		}
-		return filepath.Dir(path)
-	}
-	return expandUser(LegacyRosterDir)
-}
-
-// migrateNeeded entspricht der Vorbedingung von teams.migrate: alte Form
-// (agents/blueprints als Liste) ohne `teams`.
-func (d *Data) migrateNeeded() bool {
-	hasAgents := d.root.GetOr("agents").IsList()
-	hasBlueprints := d.root.GetOr("blueprints").IsList()
-	if !hasAgents && !hasBlueprints {
-		return false
-	}
-	return !d.root.GetOr("teams").IsList()
-}
-
-// isMigrated entspricht teams.is_migrated: `teams` ist eine nicht-leere Liste.
-func (d *Data) isMigrated() bool { return len(d.entries("teams")) > 0 }
 
 // entries liefert eine Liste aus dem Roster; alles andere wird zur leeren Liste.
 func (d *Data) entries(key string) []Value {
@@ -271,108 +167,40 @@ func (d *Data) Expansion() (*Expansion, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d.isMigrated() {
-		entry, ok := d.firstTeam()
-		if !ok {
-			entry = ObjectValue(NewObject())
-		}
-		maxSessions, err := teamLimit(entry)
-		if err != nil {
-			return nil, err
-		}
-		agents, err := d.allAgents()
-		if err != nil {
-			return nil, err
-		}
-		reviewer, err := orEmpty(entry.Obj.GetOr("reviewer"))
-		if err != nil {
-			return nil, err
-		}
-		teamName, err := orEmpty(entry.Obj.GetOr("name"))
-		if err != nil {
-			return nil, err
-		}
-		team := Nil()
-		if teamName != "" {
-			team = String(teamName)
-		}
-		return &Expansion{
-			MaxSessions:      maxSessions,
-			MaxSessionsTotal: d.total(d.teamTotal()),
-			MaxVerify:        maxVerify,
-			Reviewer:         reviewer,
-			Orchestrator:     orchestratorConfig(entry),
-			Agents:           agents,
-			Team:             team,
-			ContextLimit:     limit,
-		}, nil
+	entry, ok := d.firstTeam()
+	if !ok {
+		entry = ObjectValue(NewObject())
 	}
-	// Alte Form ohne Teams: Agenten stehen direkt im Roster.
-	rawLimit := d.root.GetOr("max_sessions")
-	maxSessions := DefaultMaxSessions
-	if rawLimit.Kind != NullKind {
-		maxSessions, err = checkSessions(rawLimit, "max_sessions")
-		if err != nil {
-			return nil, err
-		}
-	}
-	reviewer, err := orEmpty(d.root.GetOr("reviewer"))
+	maxSessions, err := teamLimit(entry)
 	if err != nil {
 		return nil, err
 	}
-	agents := []Value{}
-	for _, entry := range d.entries("agents") {
-		if !entry.IsObject() || !entry.Obj.GetOr("name").Truthy() {
-			continue
-		}
-		row, err := d.legacyAgent(entry)
-		if err != nil {
-			return nil, err
-		}
-		agents = append(agents, row)
+	agents, err := d.allAgents()
+	if err != nil {
+		return nil, err
+	}
+	reviewer, err := orEmpty(entry.Obj.GetOr("reviewer"))
+	if err != nil {
+		return nil, err
+	}
+	teamName, err := orEmpty(entry.Obj.GetOr("name"))
+	if err != nil {
+		return nil, err
+	}
+	team := Nil()
+	if teamName != "" {
+		team = String(teamName)
 	}
 	return &Expansion{
 		MaxSessions:      maxSessions,
-		MaxSessionsTotal: d.total(maxSessions),
+		MaxSessionsTotal: d.total(d.teamTotal()),
 		MaxVerify:        maxVerify,
 		Reviewer:         reviewer,
-		Orchestrator:     normalizeOrchestrator(d.root.GetOr("orchestrator")),
+		Orchestrator:     orchestratorConfig(entry),
 		Agents:           agents,
-		Team:             Nil(),
+		Team:             team,
 		ContextLimit:     limit,
 	}, nil
-}
-
-// legacyAgent entspricht teams._legacy_agents für einen Eintrag.
-func (d *Data) legacyAgent(entry Value) (Value, error) {
-	name, err := entry.Obj.GetOr("name").PyStr()
-	if err != nil {
-		return Value{}, err
-	}
-	role, err := orEmpty(entry.Obj.GetOr("role"))
-	if err != nil {
-		return Value{}, err
-	}
-	color, err := orEmpty(entry.Obj.GetOr("color"))
-	if err != nil {
-		return Value{}, err
-	}
-	prompt, err := promptOf(entry, name)
-	if err != nil {
-		return Value{}, err
-	}
-	argv, err := expandArgv(entry.Obj.GetOr("argv"), Nil(), Nil())
-	if err != nil {
-		return Value{}, err
-	}
-	return Fields(
-		"name", String(name),
-		"role", String(role),
-		"color", String(color),
-		"prompt", String(prompt),
-		"argv", StringList(argv),
-		"teams", List(nil),
-	), nil
 }
 
 // allAgents entspricht teams.all_agents: Mitglieder aller Teams, je Name
@@ -518,7 +346,7 @@ func (d *Data) blueprint(name Value) (*Object, error) {
 	return nil, failf("Unbekannte Blaupause: %s (vorhanden: %s)", shown, strings.Join(known, ", "))
 }
 
-// equalValues vergleicht wie Python ==: Strings über ihren Text, Zahlen über
+// equalValues vergleicht JSON-Werte: Strings über ihren Text, Zahlen über
 // ihren Wert, Schalter untereinander. Namen sind in der Praxis Strings; alles
 // andere bleibt ungleich.
 func equalValues(left, right Value) bool {
@@ -546,7 +374,7 @@ func equalValues(left, right Value) bool {
 	return leftErr == nil && rightErr == nil && leftFloat == rightFloat
 }
 
-// numericText liefert die Python-Form einer Zahl oder eines Schalters.
+// numericText liefert die Textform einer Zahl oder eines Schalters.
 func numericText(value Value) (string, bool) {
 	switch value.Kind {
 	case NumberKind:
@@ -769,8 +597,8 @@ func (d *Data) firstTeam() (Value, bool) {
 	return Value{}, false
 }
 
-// legacyTeamName entspricht teams.legacy_team_name.
-func (d *Data) legacyTeamName() string {
+// firstTeamName liefert den Namen des ersten Teams oder "".
+func (d *Data) firstTeamName() string {
 	entry, ok := d.firstTeam()
 	if !ok {
 		return ""
@@ -941,59 +769,18 @@ func checkContextLimit(raw Value) (int, error) {
 	return value, nil
 }
 
-// intText liest `int(str(raw).strip())`; ok ist falsch, wenn Python int()
-// scheitern würde.
+// intText liest eine ganze Zahl aus einem Textwert; ok ist falsch, wenn der
+// Text keine Zahl ist.
 func intText(raw Value) (value int, ok bool, err error) {
 	text, err := raw.PyStr()
 	if err != nil {
 		return 0, false, err
 	}
-	value, ok = pythonInt(text)
-	return value, ok, nil
-}
-
-// pythonInt entspricht int() für ASCII-Ziffern samt Vorzeichen und einfachen
-// Unterstrichen zwischen Ziffern.
-func pythonInt(text string) (int, bool) {
-	value := strings.TrimSpace(text)
-	if value == "" {
-		return 0, false
-	}
-	sign := 1
-	if value[0] == '+' || value[0] == '-' {
-		if value[0] == '-' {
-			sign = -1
-		}
-		value = value[1:]
-	}
-	if value == "" {
-		return 0, false
-	}
-	digits := make([]byte, 0, len(value))
-	underscore := false
-	for index := range len(value) {
-		char := value[index]
-		switch {
-		case char == '_':
-			if len(digits) == 0 || underscore {
-				return 0, false
-			}
-			underscore = true
-		case char >= '0' && char <= '9':
-			underscore = false
-			digits = append(digits, char)
-		default:
-			return 0, false
-		}
-	}
-	if underscore || len(digits) == 0 {
-		return 0, false
-	}
-	number, err := strconv.Atoi(string(digits))
+	value, err = strconv.Atoi(strings.TrimSpace(text))
 	if err != nil {
-		return 0, false
+		return 0, false, nil
 	}
-	return sign * number, true
+	return value, true, nil
 }
 
 // expandArgv entspricht teams.expand_argv samt _replace_flag.

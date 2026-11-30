@@ -1,8 +1,7 @@
-// Package lifecycle schreibt Tickets so, wie es die Python-CLI tut: eine
-// Transaktion unter der Store-Sperre, danach die Lesemodelle `ticket:<ID>` und
-// `index` sowie ein Schritt `meta.rev`. Nur Pfade ohne Nebenwirkungen laufen
-// hier; alles, was jemanden weckt oder Sitzungen, Git und Repo-Dateien
-// anfasst, gibt der Aufrufer an die Python-CLI weiter.
+// Package lifecycle schreibt Tickets: eine Transaktion unter der
+// Store-Sperre, danach die Lesemodelle `ticket:<ID>` und `index` sowie ein
+// Schritt `meta.rev`. Pfade, die jemanden wecken oder Sitzungen, Git und
+// Repo-Dateien anfassen, laufen über die jeweiligen Aufrufer.
 package lifecycle
 
 import (
@@ -237,7 +236,7 @@ func arrayOf(value any) []any {
 	return nil
 }
 
-// truthy entspricht Pythons Wahrheitswert.
+// truthy meldet, ob ein Wert gesetzt ist.
 func truthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:
@@ -262,7 +261,7 @@ func truthy(value any) bool {
 	return true
 }
 
-// stringOf entspricht `str(value or "")`.
+// stringOf liefert den Text eines gesetzten Werts, sonst einen leeren Text.
 func stringOf(value any) (string, error) {
 	if !truthy(value) {
 		return "", nil
@@ -270,16 +269,13 @@ func stringOf(value any) (string, error) {
 	return strValue(value)
 }
 
-// strValue entspricht Pythons str(); Objekte und Listen gehören der CLI.
+// strValue schreibt skalare Werte als Text.
 func strValue(value any) (string, error) {
 	switch typed := value.(type) {
 	case nil:
-		return "None", nil
+		return "", nil
 	case bool:
-		if typed {
-			return "True", nil
-		}
-		return "False", nil
+		return strconv.FormatBool(typed), nil
 	case string:
 		return typed, nil
 	case int64:
@@ -287,7 +283,7 @@ func strValue(value any) (string, error) {
 	case int:
 		return strconv.Itoa(typed), nil
 	case float64:
-		return pyjson.Float(typed), nil
+		return strconv.FormatFloat(typed, 'g', -1, 64), nil
 	}
 	return "", fmt.Errorf("Wert lässt sich nicht als Text schreiben (%T)", value)
 }
@@ -312,15 +308,14 @@ func intOrZero(value any) (int64, error) {
 	case string:
 		number, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
 		if err != nil {
-			return 0, fmt.Errorf("Zahl ist ungültig: %s", pyjson.Repr(typed))
+			return 0, fmt.Errorf("Zahl ist ungültig: %q", typed)
 		}
 		return number, nil
 	}
 	return 0, fmt.Errorf("Wert ist keine Zahl (%T)", value)
 }
 
-// foreignTilde meldet `~name`, das Go nicht auflöst; die Python-CLI kennt
-// fremde Heimatordner.
+// foreignTilde meldet `~name`, das Go nicht auflöst.
 func foreignTilde(path string) bool {
 	if !strings.HasPrefix(path, "~") {
 		return false
@@ -338,33 +333,9 @@ func expandUser(path string) string {
 	return path
 }
 
-// pySplit entspricht `" ".join(text.split())` ohne Argument: Folgen von
-// Leerraum werden zu einem Leerzeichen.
-func pySplit(text string) string {
-	fields := strings.FieldsFunc(text, pythonSpace)
-	return strings.Join(fields, " ")
-}
-
-// pythonSpace ist str.isspace aus Python.
-func pythonSpace(runeValue rune) bool {
-	switch {
-	case runeValue >= 0x09 && runeValue <= 0x0d:
-		return true
-	case runeValue >= 0x1c && runeValue <= 0x20:
-		return true
-	case runeValue == 0x85, runeValue == 0xa0:
-		return true
-	}
-	return isUnicodeSpace(runeValue)
-}
-
-// isUnicodeSpace entspricht der Kategorie Zs (ohne die oben genannten Fälle).
-func isUnicodeSpace(runeValue rune) bool {
-	switch runeValue {
-	case 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000:
-		return true
-	}
-	return runeValue >= 0x2000 && runeValue <= 0x200a
+// squeezeSpaces fasst Leerraumfolgen zu je einem Leerzeichen zusammen.
+func squeezeSpaces(text string) string {
+	return strings.Join(strings.Fields(text), " ")
 }
 
 // RegenerateAll entspricht store._regenerate_all: alle Lesemodelle aus der

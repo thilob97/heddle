@@ -1,8 +1,6 @@
-// Package config schreibt den Roster, wie fablib/config.py: jede Änderung
-// läuft unter der Sperre, schreibt das Roster-JSON in die Tabelle `config`,
-// lässt unbekannte Felder stehen, hängt ein `config`-Ereignis an und baut das
-// Lesemodell `index` neu. Meldungen und Reihenfolge der Felder sind wortgleich
-// mit der Python-CLI.
+// Package config schreibt den Roster: jede Änderung läuft unter der Sperre,
+// schreibt das Roster-JSON in die Tabelle `config`, lässt unbekannte Felder
+// stehen, hängt ein `config`-Ereignis an und baut das Lesemodell `index` neu.
 package config
 
 import (
@@ -30,21 +28,13 @@ func failf(format string, args ...any) error {
 	return &roster.Error{Msg: fmt.Sprintf(format, args...)}
 }
 
-// Load entspricht config._load samt _migrate: den Roster roh lesen und die
-// Altform nur im Speicher umschreiben. Fehlt er oder ist er unlesbar, sind
-// die Meldungen die der Python-CLI.
+// Load liest den Roster. Fehlt er oder ist er unlesbar, kommen die Fehler
+// unverändert zurück.
 func Load(db *store.DB) (*roster.Data, error) {
-	data, err := rawLoad(db)
-	if err != nil {
-		return nil, err
-	}
-	if err := migrate(data); err != nil {
-		return nil, err
-	}
-	return data, nil
+	return rawLoad(db)
 }
 
-// rawLoad entspricht agents.roster_data: der Roster ohne jede Migration.
+// rawLoad liest den Roster ohne weitere Umformung.
 func rawLoad(db *store.DB) (*roster.Data, error) {
 	raw, found, err := db.ConfigGet(store.RosterKey)
 	if err != nil {
@@ -61,82 +51,6 @@ func rawLoad(db *store.DB) (*roster.Data, error) {
 		return nil, failf("Roster in heddle.db ist kein JSON-Objekt")
 	}
 	return roster.NewData(value.Obj), nil
-}
-
-// migrate entspricht config._migrate.
-func migrate(data *roster.Data) error {
-	root := data.Root()
-	for _, key := range []string{"agents", "blueprints"} {
-		if value, ok := root.Get(key); ok && value.Kind != roster.NullKind && !value.IsList() {
-			return failf("Roster: „%s“ ist keine Liste", key)
-		}
-	}
-	migrated, err := data.Migrate()
-	if err != nil {
-		return err
-	}
-	if migrated || data.Migrated() {
-		return nil
-	}
-	if _, ok := root.Get("blueprints"); !ok {
-		root.Set("blueprints", roster.List(nil))
-	}
-	if _, ok := root.Get("agents"); !ok {
-		root.Set("agents", roster.List(nil))
-	}
-	_, err = data.Migrate()
-	return err
-}
-
-// LoadMigrating entspricht agents.load: den Roster roh lesen und eine fällige
-// Migration unter der Sperre festschreiben. Nur `prompt set` braucht das,
-// weil die Python-CLI dort zuerst den Roster lädt.
-func LoadMigrating(db *store.DB) (*roster.Data, error) {
-	data, err := rawLoad(db)
-	if err != nil {
-		return nil, err
-	}
-	migrated, err := data.Migrate()
-	if err != nil {
-		return nil, err
-	}
-	if migrated {
-		result := data
-		err = db.Locked(func(tx *store.Tx) error {
-			fresh := data
-			raw, found, err := db.ConfigGet(store.RosterKey)
-			if err != nil {
-				return err
-			}
-			if found {
-				value, decodeErr := pyjson.Decode([]byte(raw))
-				if decodeErr != nil {
-					return failf("Roster in heddle.db ist kein gültiges JSON: %s", decodeErr.Error())
-				}
-				if !value.IsObject() {
-					return failf("Roster in heddle.db ist kein JSON-Objekt")
-				}
-				fresh = roster.NewData(value.Obj)
-			}
-			changed, err := fresh.Migrate()
-			if err != nil {
-				return err
-			}
-			result = fresh
-			if !changed {
-				return nil
-			}
-			return writeRosterAndIndex(db, tx, fresh)
-		})
-		if err != nil {
-			return nil, err
-		}
-		data = result
-	}
-	if err := data.EnsureFabrics(); err != nil {
-		return nil, err
-	}
-	return data, nil
 }
 
 // Update entspricht dem Muster von cli.cmd_team & Co: Roster unter der Sperre
@@ -170,19 +84,6 @@ func commit(db *store.DB, tx *store.Tx, data *roster.Data, actor, text string) e
 	return rebuildIndex(db, tx)
 }
 
-// writeRosterAndIndex entspricht dem Schreiben der Migration: nur das
-// Roster-JSON und das Lesemodell, ohne Ereignis.
-func writeRosterAndIndex(db *store.DB, tx *store.Tx, data *roster.Data) error {
-	raw, err := rosterJSON(data)
-	if err != nil {
-		return err
-	}
-	if _, err := db.ConfigSet(tx, store.RosterKey, raw); err != nil {
-		return err
-	}
-	return rebuildIndex(db, tx)
-}
-
 // rosterJSON entspricht `json.dumps(data, ensure_ascii=False, indent=2) + "\n"`.
 func rosterJSON(data *roster.Data) (string, error) {
 	raw, err := pyjson.MarshalString(pyjson.ObjectValue(data.Root()))
@@ -195,9 +96,6 @@ func rosterJSON(data *roster.Data) (string, error) {
 // rebuildIndex entspricht `index.rebuild()` samt dem Schreiben am Ende der
 // Transaktion: Lesemodell `index` und ein weiterer `meta.rev`-Schritt.
 func rebuildIndex(db *store.DB, tx *store.Tx) error {
-	if err := ensureMigrated(db, tx); err != nil {
-		return err
-	}
 	payload, err := index.Build(db)
 	if err != nil {
 		return err
@@ -213,46 +111,10 @@ func rebuildIndex(db *store.DB, tx *store.Tx) error {
 	return err
 }
 
-// ensureMigrated entspricht der Migration, die `index.build` über
-// agents.load auslöst: Steht die Altform noch im Roster, schreibt sie der
-// laufende Vorgang in derselben Transaktion um.
-func ensureMigrated(db *store.DB, tx *store.Tx) error {
-	raw, found, err := db.ConfigGet(store.RosterKey)
-	if err != nil {
-		return err
-	}
-	if !found {
-		return nil
-	}
-	value, err := pyjson.Decode([]byte(raw))
-	if err != nil {
-		return failf("Roster in heddle.db ist kein gültiges JSON: %s", err.Error())
-	}
-	if !value.IsObject() {
-		return failf("Roster in heddle.db ist kein JSON-Objekt")
-	}
-	data := roster.NewData(value.Obj)
-	migrated, err := data.Migrate()
-	if err != nil {
-		return err
-	}
-	if !migrated {
-		return nil
-	}
-	raw, err = rosterJSON(data)
-	if err != nil {
-		return err
-	}
-	// Nur das Roster: Das Lesemodell schreibt der laufende Vorgang am Ende
-	// selbst, den `meta.rev`-Schritt zählt config_set wie in Python mit.
-	_, err = db.ConfigSet(tx, store.RosterKey, raw)
-	return err
-}
-
-// syncLegacy entspricht config._sync_legacy: die Legacy-Felder aus dem ersten
-// Team spiegeln und Zusatzfelder erhalten.
-func syncLegacy(data *roster.Data) error {
-	if !data.Migrated() {
+// syncDerived spiegelt die abgeleiteten Felder aus dem ersten Team und
+// erhält Zusatzfelder.
+func syncDerived(data *roster.Data) error {
+	if _, ok := data.FirstTeam(); !ok {
 		return nil
 	}
 	expanded, err := data.Expansion()
@@ -349,8 +211,8 @@ func stringValue(value roster.Value) (string, error) {
 // requiredText entspricht `str(wert)` für Pflichtfelder.
 func requiredText(value roster.Value) (string, error) { return value.PyStr() }
 
-// orchestratorLegacy entspricht config._legacy_orchestrator.
-func orchestratorLegacy(data *roster.Data) *roster.Object {
+// rootOrchestrator liefert das Orchestrator-Objekt auf oberster Ebene.
+func rootOrchestrator(data *roster.Data) *roster.Object {
 	raw := data.Root().GetOr("orchestrator")
 	if raw.IsObject() {
 		return raw.Obj

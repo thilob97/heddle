@@ -1,6 +1,6 @@
 // Package hc spricht die beiden Hilfsprogramme an: herdr-core (`hc`) und
-// Herdrs Fenster (`herdr-app`) – wie fablib/hc.py und fablib/herdr.py.
-// Dieselben Programme, dieselben Argumente, dieselben Meldungen.
+// Herdrs Fenster (`herdr-app`). Dieselben Programme, dieselben Argumente,
+// dieselben Meldungen.
 package hc
 
 import (
@@ -35,8 +35,8 @@ type command struct {
 	code   int
 }
 
-// run entspricht subprocess.run(args, capture_output=True, text=True).
-// timeoutMs ist das Zeitlimit in Sekunden wie in Python.
+// run führt ein Programm aus und sammelt Ausgabe und Exit-Code.
+// timeout ist das Zeitlimit der Ausführung.
 func run(program string, args []string, timeout time.Duration) (command, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -74,25 +74,11 @@ func detail(result command) string {
 	if source == "" {
 		source = result.stdout
 	}
-	trimmed := pythonStrip(source)
+	trimmed := strings.TrimSpace(source)
 	if trimmed != "" {
 		return trimmed
 	}
 	return fmt.Sprintf("Exit %d", result.code)
-}
-
-// pythonStrip entspricht str.strip() ohne Argument.
-func pythonStrip(text string) string {
-	return strings.TrimFunc(text, pythonSpace)
-}
-
-// pythonSpace ist str.isspace aus Python für die Randzeichen.
-func pythonSpace(runeValue rune) bool {
-	switch runeValue {
-	case '\t', '\n', '\v', '\f', '\r', ' ', 0x1c, 0x1d, 0x1e, 0x1f, 0x85, 0xa0:
-		return true
-	}
-	return runeValue > 0x7f && strings.TrimSpace(string(runeValue)) == ""
 }
 
 // hcRun entspricht hc._run samt seinen Fehlermeldungen.

@@ -29,7 +29,7 @@ func main() {
 		fail(err)
 	}
 	defer os.RemoveAll(home)
-	if err := store.Ensure(home, "", nil); err != nil {
+	if err := store.Ensure(home); err != nil {
 		fail(err)
 	}
 	schema, err := store.SchemaDump(filepath.Join(home, "heddle.db"))

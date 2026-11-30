@@ -77,7 +77,7 @@ func autopilotStatus(env Env, p parsed) error {
 		return nil
 	}
 	status, _ := state.Get("state")
-	if !truthyValue(status) {
+	if !isSet(status) {
 		fmt.Fprintln(env.Stdout, "Autopilot: kein Status (nicht gestartet)")
 		return nil
 	}
@@ -86,16 +86,16 @@ func autopilotStatus(env Env, p parsed) error {
 		live = "läuft"
 	}
 	reason := ""
-	if value, _ := state.Get("reason"); truthyValue(value) {
-		reason = " · " + pyValue(value)
+	if value, _ := state.Get("reason"); isSet(value) {
+		reason = " · " + displayText(value)
 	}
 	end := "offen"
-	if value, _ := state.Get("end"); truthyValue(value) {
-		end = pyValue(value)
+	if value, _ := state.Get("end"); isSet(value) {
+		end = displayText(value)
 	}
-	fmt.Fprintf(env.Stdout, "Autopilot: %s%s · Ende %s · %s\n", pyValue(status), reason, end, live)
-	if value, _ := state.Get("last_action"); truthyValue(value) {
-		fmt.Fprintln(env.Stdout, "Zuletzt: "+pyValue(value))
+	fmt.Fprintf(env.Stdout, "Autopilot: %s%s · Ende %s · %s\n", displayText(status), reason, end, live)
+	if value, _ := state.Get("last_action"); isSet(value) {
+		fmt.Fprintln(env.Stdout, "Zuletzt: "+displayText(value))
 	}
 	return nil
 }
@@ -173,7 +173,7 @@ func cmdAlarm(args []string, env Env) error {
 		return nil
 	}
 	active, _ := state.Get("active")
-	if !truthyValue(active) {
+	if !isSet(active) {
 		fmt.Fprintln(env.Stdout, "Kein Alarm.")
 		return nil
 	}
@@ -182,7 +182,7 @@ func cmdAlarm(args []string, env Env) error {
 		for _, value := range array {
 			alarm, _ := value.(*pyjson.Object)
 			text, _ := alarm.Get("text")
-			fmt.Fprintln(env.Stdout, pyValue(text))
+			fmt.Fprintln(env.Stdout, displayText(text))
 		}
 	}
 	return nil
@@ -217,46 +217,18 @@ func autopilotLive() bool {
 		}
 		name, _ := row.Get("name")
 		state, _ := row.Get("state")
-		if text, ok := name.(string); ok && text == "autopilot" && pyValue(state) == "live" {
+		if text, ok := name.(string); ok && text == "autopilot" && displayText(state) == "live" {
 			return true
 		}
 	}
 	return false
 }
 
-// truthyValue bildet Pythons Wahrheitswert für Statusfelder ab.
-func truthyValue(value any) bool {
-	switch typed := value.(type) {
-	case nil:
-		return false
-	case bool:
-		return typed
-	case string:
-		return typed != ""
-	case int64:
-		return typed != 0
-	case float64:
-		return typed != 0
+// displayText gibt einen Statuswert als Text aus.
+func displayText(value any) string {
+	text, err := scalarText(value)
+	if err != nil {
+		return ""
 	}
-	return true
-}
-
-// pyValue entspricht str() für die Statusausgabe.
-func pyValue(value any) string {
-	switch typed := value.(type) {
-	case nil:
-		return "None"
-	case string:
-		return typed
-	case bool:
-		if typed {
-			return "True"
-		}
-		return "False"
-	case int64:
-		return strconv.FormatInt(typed, 10)
-	case float64:
-		return pyjson.Float(typed)
-	}
-	return ""
+	return text
 }

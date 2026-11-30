@@ -34,11 +34,11 @@ func TestDurationWieCliduration(t *testing.T) {
 	}
 }
 
-func TestPyRoundWiePython(t *testing.T) {
-	if got := pyRound(2.5); got != 2 {
-		t.Errorf("round(2.5) = %d", got)
+func TestRoundEven(t *testing.T) {
+	if got := roundEven(2.5); got != 2 {
+		t.Errorf("roundEven(2.5) = %d", got)
 	}
-	if got := pyRound(3.5); got != 4 {
-		t.Errorf("round(3.5) = %d", got)
+	if got := roundEven(3.5); got != 4 {
+		t.Errorf("roundEven(3.5) = %d", got)
 	}
 }

@@ -1,4 +1,4 @@
-package argparse
+package cliparse
 
 import (
 	"bytes"
@@ -80,13 +80,8 @@ func TestHelpGolden(t *testing.T) {
 // walkTree besucht jeden Parser im Baum.
 func walkTree(node *Tree, path []string, visit func(*Tree, []string)) {
 	visit(node, path)
-	for _, action := range node.Actions {
-		if action.Kind != "subparsers" {
-			continue
-		}
-		for _, named := range action.Parsers {
-			walkTree(named.Parser, append(append([]string{}, path...), named.Name), visit)
-		}
+	for _, command := range node.Commands {
+		walkTree(command.Parser, append(append([]string{}, path...), command.Name), visit)
 	}
 }
 

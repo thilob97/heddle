@@ -1,7 +1,6 @@
 // Schreibzugriffe auf Tickets: dieselben Anweisungen wie store._write_ticket
-// und store.next_id in der Python-CLI. Die Kostenaufstellung und die
-// Lesemodelle bleiben beim Aufrufer, weil sie von fablib.costs und
-// fablib.index abhängen; hier steht nur die reine Ablage.
+// und store.next_id. Die Kostenaufstellung und die Lesemodelle bleiben beim
+// Aufrufer; hier steht nur die reine Ablage.
 package store
 
 import (
@@ -327,7 +326,7 @@ func writeTicketAttachments(tx *Tx, tid string, ticket *pyjson.Object) error {
 }
 
 // attachmentStore sind die vorhandenen Anhänge nach Name, mit einem Platz
-// für eine Zeile ohne Namen (Pythons Schlüssel None).
+// für eine Zeile ohne Namen.
 type attachmentStore struct {
 	byName  map[string]attachmentBlob
 	null    attachmentBlob
@@ -456,7 +455,7 @@ func (db *DB) InsertAttachment(tx *Tx, tid string, position int64, name, path st
 	return err
 }
 
-// ticketBind bildet einen Python-Wert auf einen SQLite-Parameter ab. Objekte
+// ticketBind bildet einen JSON-Wert auf einen SQLite-Parameter ab. Objekte
 // und Listen kann sqlite3 nicht binden; sie sind ein Datenfehler.
 func ticketBind(value any) (any, error) {
 	switch typed := value.(type) {
@@ -485,7 +484,7 @@ func ticketBind(value any) (any, error) {
 	return nil, fmt.Errorf("Ticket-Feld hat einen unbrauchbaren JSON-Wert (%T)", value)
 }
 
-// ticketInt entspricht Pythons int(): Zahlen werden geschnitten, Text wird
+// ticketInt liest eine ganze Zahl: Zahlen werden geschnitten, Text wird
 // gelesen; alles andere ist ein Datenfehler.
 func ticketInt(value any) (int64, error) {
 	switch typed := value.(type) {
@@ -531,7 +530,7 @@ func ticketStr(value any) string {
 	return ""
 }
 
-// ticketTruthy entspricht Pythons Wahrheitswert.
+// ticketTruthy bewertet einen JSON-Wert als wahr oder falsch.
 func ticketTruthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:

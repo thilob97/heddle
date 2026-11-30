@@ -1,6 +1,6 @@
 //go:build !unix && !windows
 
-package argparse
+package cliparse
 
 import "os"
 

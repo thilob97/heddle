@@ -11,7 +11,7 @@ import (
 
 // canonicalPath bringt einen vorhandenen Pfad auf die Langform der
 // Windows-API: 8.3-Kurznamen (RUNNER~1) werden zu RUNNERADMIN. Git gibt
-// `rev-parse --show-toplevel` bereits in Langform aus; Python-realpath ebenso.
+// `rev-parse --show-toplevel` bereits in Langform aus.
 func canonicalPath(path string) string {
 	pointer, err := windows.UTF16PtrFromString(path)
 	if err != nil {

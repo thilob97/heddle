@@ -56,7 +56,7 @@ func Attach(db *store.DB, rawID, source, actor string, noEdit bool) (string, err
 			if err != nil {
 				return err
 			}
-			body = pyRStrip(body)
+			body = trimRightText(body)
 			if !strings.Contains(body, reference) {
 				if body != "" {
 					body = body + "\n\n" + reference + "\n"

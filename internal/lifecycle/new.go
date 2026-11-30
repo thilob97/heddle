@@ -1,6 +1,6 @@
-// `new`: Ticket aus einem Satz anlegen. Nur der Entwurfspfad ohne Wecken
-// (`--no-wake`, ohne `--issue`) läuft hier; alles andere – GitHub-Issue und
-// der @orchestrator-Kommentar samt Weckung – übernimmt die Python-CLI.
+// `new`: Ticket aus einem Satz anlegen. Der Entwurfspfad ohne Wecken
+// (`--no-wake`, ohne `--issue`) läuft hier; GitHub-Issue und der
+// @orchestrator-Kommentar samt Weckung laufen über denselben Aufruf.
 package lifecycle
 
 import (
@@ -50,7 +50,7 @@ func New(db *store.DB, in NewInput) (string, error) {
 // Weckung: `after` läuft in derselben Transaktion nach dem created-Ereignis
 // und vor dem zweiten Speichern. Ohne `after` ist es der Entwurfspfad.
 func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) error) (string, error) {
-	sentence := pySplit(in.Sentence)
+	sentence := squeezeSpaces(in.Sentence)
 	template := ""
 	if in.Template != nil {
 		template = strings.TrimSpace(*in.Template)
@@ -92,7 +92,7 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 				return err
 			}
 			foundState, _ := found.Get("state")
-			state := pyStrip(valueText(foundState))
+			state := trimText(valueText(foundState))
 			if strings.ToUpper(state) != "OPEN" {
 				shown := state
 				if shown == "" {
@@ -103,7 +103,7 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 			}
 			issueNumber := *in.Issue
 			if value, ok := found.Get("number"); ok {
-				if parsed, ok := pythonIntValue(value); ok {
+				if parsed, ok := integerValue(value); ok {
 					issueNumber = parsed
 				}
 			}
@@ -112,13 +112,13 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 			foundBody, _ := found.Get("body")
 			url := valueText(foundURL)
 			issueTitle := valueText(foundTitle)
-			issueBody := pyStrip(valueText(foundBody))
+			issueBody := trimText(valueText(foundBody))
 			parts := []string{}
 			if issueBody != "" {
 				parts = append(parts, issueBody)
 			}
-			if pyStrip(url) != "" {
-				parts = append(parts, "Issue: "+pyStrip(url))
+			if trimText(url) != "" {
+				parts = append(parts, "Issue: "+trimText(url))
 			}
 			body = strings.Join(parts, "\n\n")
 			title = issueTitle
@@ -372,7 +372,7 @@ func mainToplevel(path string) string {
 }
 
 // gitRun führt einen lesenden Git-Aufruf aus und liefert Ausgabe und
-// Exit-Code wie fablib.git.
+// Exit-Code.
 func gitRun(args []string, cwd string) (string, int) {
 	command := proc.Command("git", args...)
 	command.Dir = cwd
@@ -392,7 +392,7 @@ func gitRun(args []string, cwd string) (string, int) {
 	return translateNewlines(stdout.String()), code
 }
 
-// translateNewlines entspricht Pythons Textmodus.
+// translateNewlines vereinheitlicht Zeilenenden auf \n.
 func translateNewlines(text string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	return strings.ReplaceAll(text, "\r", "\n")

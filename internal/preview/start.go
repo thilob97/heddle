@@ -371,7 +371,7 @@ func seedWindow(state State, page string) error {
 // seedConfig entspricht preview._seed_config: Konfiguration aus der DB des
 // Aufrufers in die Vorschau-DB legen.
 func seedConfig(db *store.DB, state State) error {
-	data, err := db.ConfigExport()
+	data, err := db.ExportConfig()
 	if err != nil {
 		return err
 	}
@@ -385,7 +385,7 @@ func seedConfig(db *store.DB, state State) error {
 	}
 	defer previewDB.Close()
 	return previewDB.Locked(func(tx *store.Tx) error {
-		return previewDB.ConfigImport(tx, data)
+		return previewDB.ImportConfig(tx, data)
 	})
 }
 

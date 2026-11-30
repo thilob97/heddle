@@ -1,6 +1,6 @@
-// Exklusive Sperre auf `<HEDDLE_HOME>/lock` wie store.locked/_flock der
-// Python-CLI: Beide Fassungen schließen sich damit gegenseitig aus. Die
-// Sperre hält nur kurze Zustandsänderungen; gelesen wird ohne sie.
+// Exklusive Sperre auf `<HEDDLE_HOME>/lock`: Beide Prozesse schließen sich
+// damit gegenseitig aus. Die Sperre hält nur kurze Zustandsänderungen;
+// gelesen wird ohne sie.
 package store
 
 import (
@@ -42,9 +42,8 @@ func lockTimeout() time.Duration {
 }
 
 // Tx ist die laufende Schreibtransaktion unter der Sperre. Geschrieben und
-// gelesen wird über dieselbe Verbindung: Python führt die ganze Transaktion
-// auf einer Verbindung aus, und die Lesemodelle müssen die noch nicht
-// festgeschriebenen Zeilen sehen.
+// gelesen wird über dieselbe Verbindung, damit die Lesemodelle die noch
+// nicht festgeschriebenen Zeilen sehen.
 type Tx struct {
 	db  *DB
 	ctx context.Context
@@ -72,8 +71,7 @@ func (t *Tx) Query(query string, args ...any) (*sql.Rows, error) {
 //
 // Die Verbindung wird für die Dauer der Sperre auf eine einzige begrenzt:
 // Nur so sieht ein Lesemodell, das `fn` baut, die eigenen, noch nicht
-// festgeschriebenen Zeilen – wie in der Python-CLI, die eine Verbindung für
-// alles benutzt.
+// festgeschriebenen Zeilen.
 func (db *DB) Locked(fn func(*Tx) error) error {
 	return db.lockWith(-1, fn)
 }
@@ -204,7 +202,7 @@ func clearHolder(home string) {
 }
 
 // readHolder liest die Halterinformation; unlesbare oder unvollständige
-// Dateien zählen wie in Python als „unbekannt“.
+// Dateien zählen als „unbekannt“.
 func readHolder(home string) (lockHolder, bool) {
 	raw, err := os.ReadFile(holderPath(home))
 	if err != nil {

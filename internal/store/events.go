@@ -1,4 +1,4 @@
-// Ereignislog: nur anhängen, wie fablib/events.py samt store.event_append.
+// Ereignislog: nur anhängen.
 package store
 
 import (
@@ -11,8 +11,7 @@ import (
 // schreibt.
 const EventKindConfig = "config"
 
-// EventKinds sind die Ereignisarten aus events.KINDS. Unbekannte Arten lehnt
-// die Python-CLI mit ValueError ab; heddle schreibt sie gar nicht erst.
+// EventKinds sind die Ereignisarten. Unbekannte Arten schreibt heddle nicht.
 var EventKinds = map[string]bool{
 	"created": true, "edited": true, "status": true, "assigned": true,
 	"comment": true, "wake": true, "dispatch": true, "verify": true,

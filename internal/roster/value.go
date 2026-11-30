@@ -1,5 +1,5 @@
-// Package roster liest den Roster aus heddle.db/config.roster und bildet die
-// Normalisierung der Python-CLI nach (fablib/teams.py, fablib/agents.py).
+// Package roster liest den Roster aus heddle.db/config.roster und
+// normalisiert ihn (Fabrics, Blaupausen, Teams, Agenten).
 //
 // Die geordneten JSON-Werte (Einfügereihenfolge, rohe Zahlenform) leben in
 // internal/pyjson; hier bleiben die Namen, mit denen der Roster arbeitet.

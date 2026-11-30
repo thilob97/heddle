@@ -1,10 +1,9 @@
 // Workflow-Definitionen: Datei lesen, prüfen, speichern, ersetzen und
 // entfernen. Die Prüfung liefert eine normalisierte Kopie und bricht mit
-// `Error` ab, wie fablib/flows.py.
+// `Error` ab.
 package flows
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,7 +34,7 @@ func readFile(path string) (*pyjson.Object, error) {
 	expanded := expandUser(path)
 	data, err := os.ReadFile(expanded)
 	if err != nil {
-		return nil, failf("Workflow-Datei %s nicht lesbar: %s", path, osErrorMessage(expanded, err))
+		return nil, failf("Workflow-Datei %s nicht lesbar: %v", path, err)
 	}
 	parsed, err := pyjson.Parse(data)
 	if err != nil {
@@ -45,17 +44,6 @@ func readFile(path string) (*pyjson.Object, error) {
 		return object, nil
 	}
 	return nil, failf("Workflow-Definition ist kein JSON-Objekt")
-}
-
-// osErrorMessage entspricht dem Text einer OSError in Python.
-func osErrorMessage(path string, err error) string {
-	if errors.Is(err, os.ErrNotExist) {
-		return "[Errno 2] No such file or directory: " + pyjson.Repr(path)
-	}
-	if errors.Is(err, os.ErrPermission) {
-		return "[Errno 13] Permission denied: " + pyjson.Repr(path)
-	}
-	return err.Error()
 }
 
 func expandUser(path string) string {

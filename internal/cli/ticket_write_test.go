@@ -271,11 +271,11 @@ func TestEditAendertFelder(t *testing.T) {
 		t.Fatalf("leer = %v", err)
 	}
 	if _, _, err := runWrite(t, cmdEdit, tid, "--max-cost", "abc", "--from", "zap"); err == nil ||
-		!strings.Contains(err.Error(), "Ungültiges Kostenlimit: 'abc'") {
+		!strings.Contains(err.Error(), `Ungültiges Kostenlimit: "abc"`) {
 		t.Fatalf("Kostenlimit = %v", err)
 	}
 	if _, _, err := runWrite(t, cmdEdit, tid, "--max-cost", "-1", "--from", "zap"); err == nil ||
-		!strings.Contains(err.Error(), "Kostenlimit muss eine Zahl ab 0 sein: '-1'") {
+		!strings.Contains(err.Error(), `Kostenlimit muss eine Zahl ab 0 sein: "-1"`) {
 		t.Fatalf("negatives Kostenlimit = %v", err)
 	}
 }

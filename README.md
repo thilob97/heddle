@@ -9,6 +9,43 @@ Der Name kommt vom Webstuhl: Die Litze (*heddle*) hebt gezielt einzelne Fäden
 an, damit der Schuss hindurchgeht – so wie der Orchestrator Arbeit an Agenten
 verteilt.
 
+## Screenshots
+
+Aufgenommen mit [VHS](https://github.com/charmbracelet/vhs) im Container,
+Dracula-Theme, rund 100×30 Zeichen. Die Demo-Ablage entsteht aus
+`docs/tapes/*.tape` mit `make demo` in einem eigenen Docker-Volume; die echte
+Ablage unter `~/.local/share/heddle` bleibt unberührt.
+
+| Tickets | Ticket mit Prüflauf |
+| --- | --- |
+| <img src="docs/screenshots/list.png" width="540" alt="heddle list: Tickets nach Status"> | <img src="docs/screenshots/show.png" width="540" alt="heddle show T-3: Prüflauf und Abnahmekriterien"> |
+| `heddle list` | `heddle show T-3` |
+| **Inbox** | **Report** |
+| <img src="docs/screenshots/inbox.png" width="540" alt="heddle inbox: Prüfung und offene Frage"> | <img src="docs/screenshots/report.png" width="540" alt="heddle report: Durchsatz, Prüfungen, Läufe"> |
+| `heddle inbox` | `heddle report` |
+
+<img src="docs/screenshots/help.png" width="720" alt="heddle --help: der Befehlskatalog">
+
+## Videos
+
+Drei Abläufe aus derselben Demo, je 10–30 Sekunden. Das GIF läuft direkt in
+der README; der Link daneben öffnet das MP4.
+
+**Neues Ticket → Liste → Ticket** (11 s):
+[<img src="docs/videos/new-ticket.gif" width="640" alt="heddle new, list und show">](docs/videos/new-ticket.mp4)
+– [MP4](docs/videos/new-ticket.mp4)
+
+**Kommentar mit @mensch → Ereignisse → Verlauf** (12 s):
+[<img src="docs/videos/comment.gif" width="640" alt="heddle comment mit @mensch und events">](docs/videos/comment.mp4)
+– [MP4](docs/videos/comment.mp4)
+
+**Prüffall: Diff → verify → accept** (12 s):
+[<img src="docs/videos/review.gif" width="640" alt="heddle diff, verify und accept">](docs/videos/review.mp4)
+– [MP4](docs/videos/review.mp4)
+
+Neu aufnehmen: `make demo` (alles), `./scripts/demo.sh screenshots` oder
+`./scripts/demo.sh videos`.
+
 ## Oberfläche in Herdr
 
 Die Herdr-Mods für heddle – Fabric-Fenster, Seitenleiste, Toast und die
@@ -297,6 +334,7 @@ make acceptance     # Abnahmesuite tests/acceptance gegen bin/heddle
 make install        # sauberen, getaggten Stand nach ~/.local/bin/heddle
 make dist           # tar.gz/zip, deb, rpm und checksums.txt nach dist/
 make contract       # docs/contract/ aus heddle selbst erzeugen
+make demo           # Screenshots und Videos aus docs/tapes neu aufnehmen
 ```
 
 **Echte Daten:** Ohne `HEDDLE_HOME` liest heddle die echte Ablage unter

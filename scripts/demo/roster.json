@@ -1,0 +1,8 @@
+{
+  "fabrics": [{"name": "standard", "note": "Demo-Fabric"}],
+  "agents": [],
+  "blueprints": [],
+  "teams": [],
+  "max_sessions": 4,
+  "max_sessions_total": 8
+}

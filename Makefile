@@ -1,4 +1,4 @@
-.PHONY: build test acceptance contract install dist
+.PHONY: build test acceptance contract install dist demo
 
 PREFIX ?= $(HOME)/.local
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo unbekannt)
@@ -9,6 +9,11 @@ LDFLAGS := -X $(PACKAGE).buildVersion=$(VERSION) -X $(PACKAGE).buildDate=$(DATE)
 
 build:
 	go build -o bin/heddle ./cmd/heddle
+
+# Screenshots und Videos aus docs/tapes/ mit VHS im Docker-Container.
+# Legt die Demo-Ablage temporär unter .demo/ an; die echten Daten bleiben unberührt.
+demo:
+	./scripts/demo.sh
 
 # Installiert heddle als reguläre Datei (temp + rename) unter
 # $(PREFIX)/bin/heddle. Ein `-dirty`-Stand wird nur mit FORCE=1 installiert.

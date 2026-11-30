@@ -149,6 +149,42 @@
       }
     },
     {
+      "name": "events",
+      "help": "Ereignisse als Verlauf zeigen (neueste zuletzt)",
+      "parser": {
+        "program": "heddle events",
+        "description": "Ereignisse als Verlauf zeigen (neueste zuletzt)",
+        "options": [
+          {
+            "name": "limit",
+            "flags": [
+              "--limit"
+            ],
+            "label": "N",
+            "arity": "one",
+            "type": "int",
+            "help": "höchstens die neuesten N (Standard 300; 0 = alle)"
+          },
+          {
+            "name": "json",
+            "flags": [
+              "--json"
+            ],
+            "arity": "none",
+            "help": "maschinenlesbare Ausgabe"
+          }
+        ],
+        "arguments": [
+          {
+            "name": "id",
+            "label": "ID",
+            "arity": "optional",
+            "help": "nur Ereignisse dieses Tickets"
+          }
+        ]
+      }
+    },
+    {
       "name": "stats",
       "help": "Kosten je Team und Ticket zeigen",
       "parser": {

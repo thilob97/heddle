@@ -498,8 +498,13 @@ func eventObjects(rows []store.Event) jsonv.Array {
 	if len(rows) > maxEvents {
 		start = len(rows) - maxEvents
 	}
-	out := make(jsonv.Array, 0, len(rows)-start)
-	for _, row := range rows[start:] {
+	return EventObjects(rows[start:])
+}
+
+// EventObjects übersetzt Ereigniszeilen in die Form des Lesemodells.
+func EventObjects(rows []store.Event) jsonv.Array {
+	out := make(jsonv.Array, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, jsonv.New().
 			Set("at", nullableInt(row.At)).
 			Set("kind", nullableString(row.Kind)).

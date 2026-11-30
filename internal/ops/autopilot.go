@@ -16,7 +16,7 @@ import (
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/config"
 	"github.com/thilob97/heddle/internal/hc"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
@@ -30,35 +30,35 @@ const (
 	autopilotLogMax   = 2000
 )
 
-// ReadState entspricht autopilot.read_state: fehlt der Status oder ist er
-// kaputt, kommt ein leeres Objekt.
-func ReadState(db *store.DB) *pyjson.Object {
+// ReadState liest `meta.autopilot`; ein fehlender oder kaputter Status ergibt
+// ein leeres Objekt.
+func ReadState(db *store.DB) *jsonv.Object {
 	raw, ok, err := db.MetaValue(autopilotKey)
 	if err != nil || !ok || raw == "" {
-		return pyjson.New()
+		return jsonv.New()
 	}
-	parsed, err := pyjson.Parse([]byte(raw))
+	parsed, err := jsonv.Parse([]byte(raw))
 	if err != nil {
-		return pyjson.New()
+		return jsonv.New()
 	}
-	object, _ := parsed.(*pyjson.Object)
+	object, _ := parsed.(*jsonv.Object)
 	if object == nil {
-		return pyjson.New()
+		return jsonv.New()
 	}
 	return object
 }
 
-// Paused entspricht autopilot.paused: Pausemarke der Abnahme.
+// Paused meldet, ob die Abnahme pausiert ist.
 func Paused(db *store.DB) bool {
 	disabled, err := hasMeta(db, autopilotPauseKey)
 	return err == nil && disabled
 }
 
-// ClearPause entspricht autopilot._clear_pause.
+// ClearPause entfernt die Pausemarke.
 func ClearPause(db *store.DB) error { return metaDelete(db, autopilotPauseKey) }
 
-// parseUntil entspricht autopilot.parse_until: `HH:MM` als nächste lokale
-// Zeit, `""`/`done` als nil.
+// parseUntil liest `HH:MM` als nächste lokale Zeit; `""` und `done` ergeben
+// nil.
 func parseUntil(value string) (*time.Time, error) {
 	text := strings.ToLower(strings.TrimSpace(value))
 	if text == "" || text == "done" {
@@ -66,12 +66,12 @@ func parseUntil(value string) (*time.Time, error) {
 	}
 	match := untilRE.FindStringSubmatch(text)
 	if match == nil {
-		return nil, fmt.Errorf("Ungültige Endzeit: %s (erwartet HH:MM oder done)", pyjson.Repr(value))
+		return nil, fmt.Errorf("Ungültige Endzeit: %s (erwartet HH:MM oder done)", jsonv.Quote(value))
 	}
 	hour, _ := strconv.Atoi(match[1])
 	minute, _ := strconv.Atoi(match[2])
 	if hour > 23 || minute > 59 {
-		return nil, fmt.Errorf("Ungültige Endzeit: %s (erwartet HH:MM oder done)", pyjson.Repr(value))
+		return nil, fmt.Errorf("Ungültige Endzeit: %s (erwartet HH:MM oder done)", jsonv.Quote(value))
 	}
 	now, err := clock.NowMS()
 	if err != nil {
@@ -87,7 +87,7 @@ func parseUntil(value string) (*time.Time, error) {
 
 var untilRE = regexp.MustCompile(`^(\d{1,2}):(\d{2})$`)
 
-// endText entspricht autopilot._end_text_for.
+// endText formatiert das Pausenende für den gespeicherten Zustand.
 func endText(end *time.Time) string {
 	if end == nil {
 		return ""
@@ -95,8 +95,8 @@ func endText(end *time.Time) string {
 	return end.Format("2006-01-02T15:04")
 }
 
-// LogLine entspricht autopilot.log: Zeile ins Autopilotlog schreiben und
-// ihren gekürzten Text für `last_action` zurückgeben.
+// LogLine schreibt eine Zeile ins Autopilotlog und liefert ihren gekürzten
+// Text für `last_action`.
 func LogLine(db *store.DB, msg string) (string, error) {
 	now, err := clock.NowMS()
 	if err != nil {
@@ -123,22 +123,22 @@ func LogLine(db *store.DB, msg string) (string, error) {
 	return truncateRunes(line, 200), nil
 }
 
-// ParseUntil entspricht autopilot.parse_until.
+// ParseUntil liest `HH:MM` als nächste lokale Zeit.
 func ParseUntil(value string) (*time.Time, error) { return parseUntil(value) }
 
-// EndText entspricht autopilot._end_text_for.
+// EndText formatiert das Pausenende für den gespeicherten Zustand.
 func EndText(end *time.Time) string { return endText(end) }
 
-// SetPause entspricht autopilot._pause.
+// SetPause schreibt die Pausemarke mit Grund.
 func SetPause(db *store.DB, reason string) error { return metaSet(db, autopilotPauseKey, reason) }
 
-// WriteState entspricht autopilot.write_state; lastAction nil lässt den
+// WriteState schreibt den Autopilotzustand; lastAction nil lässt den
 // bisherigen `last_action` stehen.
 func WriteState(db *store.DB, state, reason, end string, lastAction *string) error {
 	return writeState(db, state, reason, end, lastAction)
 }
 
-// writeState entspricht autopilot.write_state.
+// writeState schreibt den Autopilotzustand.
 func writeState(db *store.DB, state, reason, end string, lastAction *string) error {
 	previous := ReadState(db)
 	now, err := clock.NowMS()
@@ -147,9 +147,9 @@ func writeState(db *store.DB, state, reason, end string, lastAction *string) err
 	}
 	pausedSince := ""
 	if state == "paused" {
-		if previousState, _ := previous.Get("state"); pyText(previousState) == "paused" {
-			if since, ok := previous.Get("paused_since"); ok && truthyAny(since) {
-				pausedSince = pyText(since)
+		if previousState, _ := previous.Get("state"); textValue(previousState) == "paused" {
+			if since, ok := previous.Get("paused_since"); ok && isTruthyAny(since) {
+				pausedSince = textValue(since)
 			}
 		}
 		if pausedSince == "" {
@@ -160,7 +160,7 @@ func writeState(db *store.DB, state, reason, end string, lastAction *string) err
 	if lastAction != nil {
 		action = *lastAction
 	}
-	data := pyjson.New().
+	data := jsonv.New().
 		Set("state", state).
 		Set("reason", reason).
 		Set("end", end).
@@ -169,19 +169,20 @@ func writeState(db *store.DB, state, reason, end string, lastAction *string) err
 		Set("last_action", action).
 		Set("log", "db").
 		Set("pid", os.Getpid())
-	encoded, err := pyjson.MarshalCompact(data)
+	encoded, err := jsonv.MarshalCompact(data)
 	if err != nil {
 		return err
 	}
 	return metaSet(db, autopilotKey, string(encoded))
 }
 
-// StartResult ist das Ergebnis von autopilot.start.
+// StartResult ist das Ergebnis von Start.
 type StartResult struct {
 	Repo string
 }
 
-// Start entspricht autopilot.start.
+// Start startet den Autopiloten im Repo des Arbeitsverzeichnisses und liefert
+// das Repo.
 func Start(db *store.DB, until string, cwd string) (StartResult, error) {
 	value := until
 	if value == "" {
@@ -230,7 +231,7 @@ func Start(db *store.DB, until string, cwd string) (StartResult, error) {
 	return StartResult{Repo: repo}, nil
 }
 
-// Stop entspricht autopilot.stop.
+// Stop beendet den Autopiloten und räumt die Pausemarke.
 func Stop(db *store.DB) error {
 	hc.Kill(AutopilotTerminal)
 	if err := ClearPause(db); err != nil {
@@ -243,12 +244,12 @@ func Stop(db *store.DB) error {
 	}
 	end := ""
 	if value, ok := previous.Get("end"); ok {
-		end = pyText(value)
+		end = textValue(value)
 	}
 	return writeState(db, "stopped", "gestoppt", end, &line)
 }
 
-// Resume entspricht autopilot.resume. Rückgabe: `resumed`, `not-paused` oder
+// Resume setzt den Autopiloten fort. Rückgabe: `resumed`, `not-paused` oder
 // `no-state`.
 func Resume(db *store.DB) (string, error) {
 	if err := ClearPause(db); err != nil {
@@ -258,7 +259,7 @@ func Resume(db *store.DB) (string, error) {
 	if previous.Len() == 0 {
 		return "no-state", nil
 	}
-	if state, _ := previous.Get("state"); pyText(state) != "paused" {
+	if state, _ := previous.Get("state"); textValue(state) != "paused" {
 		return "not-paused", nil
 	}
 	line, err := LogLine(db, "Autopilot fortgesetzt")
@@ -267,7 +268,7 @@ func Resume(db *store.DB) (string, error) {
 	}
 	end := ""
 	if value, ok := previous.Get("end"); ok {
-		end = pyText(value)
+		end = textValue(value)
 	}
 	if err := writeState(db, "running", "", end, &line); err != nil {
 		return "", err
@@ -275,8 +276,8 @@ func Resume(db *store.DB) (string, error) {
 	return "resumed", nil
 }
 
-// truthyAny bildet Pythons Wahrheitswert für die hier vorkommenden Typen ab.
-func truthyAny(value any) bool {
+// isTruthyAny bildet den Wahrheitswert für die hier vorkommenden Typen ab.
+func isTruthyAny(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return false
@@ -294,8 +295,8 @@ func truthyAny(value any) bool {
 	return true
 }
 
-// pyText entspricht `str(value or "")`: nil und falsche Werte ergeben "".
-func pyText(value any) string {
+// textValue liefert den Text eines Werts; nil und falsche Werte ergeben "".
+func textValue(value any) string {
 	switch typed := value.(type) {
 	case nil:
 		return ""
@@ -311,7 +312,7 @@ func pyText(value any) string {
 	case int64:
 		return strconv.FormatInt(typed, 10)
 	case float64:
-		return pyjson.Float(typed)
+		return jsonv.FormatFloat(typed)
 	}
 	return ""
 }

@@ -12,14 +12,14 @@ import (
 	"github.com/thilob97/heddle/internal/repowrite"
 )
 
-// Lehren und Entscheidungen wie fablib/repos.py.
+// Dateinamen für Lehren und Entscheidungen in .fabric.
 const (
 	lessonsFile   = "lessons.md"
 	decisionsFile = "decisions.md"
 )
 
-// readText entspricht repos._read: fehlende Datei ergibt "", jeder andere
-// Lesefehler einen FabError.
+// readText liest eine Datei; fehlende Datei ergibt "", jeder andere
+// Lesefehler einen Fehler.
 func readText(path string) (string, bool, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -31,13 +31,12 @@ func readText(path string) (string, bool, error) {
 	return string(data), true, nil
 }
 
-// errText entspricht der Python-Form eines OS-Fehlers (`[Errno 13] …`). Für
-// die hier erreichbaren Fälle genügt der Systemtext.
+// errText liefert den Systemtext des Fehlers.
 func errText(err error) string {
 	return err.Error()
 }
 
-// insideRoot entspricht `os.path.commonpath([root, ziel]) == root`.
+// insideRoot prüft, ob target innerhalb von root liegt.
 func insideRoot(root, target string) bool {
 	rel, err := filepath.Rel(root, target)
 	if err != nil {
@@ -46,7 +45,8 @@ func insideRoot(root, target string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
-// fabricTarget entspricht dem Sicherheitscheck aus append_lesson/append_decision.
+// fabricTarget liefert Wurzel und Zielpfad und stellt sicher, dass die
+// Datei im Repo bleibt.
 func fabricTarget(raw, name string) (string, string, error) {
 	top, err := repowrite.Root(raw)
 	if err != nil {
@@ -64,7 +64,7 @@ func fabricTarget(raw, name string) (string, string, error) {
 	return top, target, nil
 }
 
-// AppendLesson entspricht repos.append_lesson.
+// AppendLesson hängt eine bestätigte Lehre an und committet sie.
 func AppendLesson(raw, sentence, reason string) (string, error) {
 	top, target, err := fabricTarget(raw, lessonsFile)
 	if err != nil {
@@ -89,7 +89,7 @@ func AppendLesson(raw, sentence, reason string) (string, error) {
 	return target, nil
 }
 
-// AppendDecision entspricht repos.append_decision.
+// AppendDecision hängt eine Entscheidung an und committet sie.
 func AppendDecision(raw, ticketID, sentence, reason string, day *string) (string, error) {
 	sentence = strings.TrimSpace(sentence)
 	if sentence == "" {

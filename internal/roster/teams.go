@@ -87,8 +87,8 @@ func (d *Data) entries(key string) []Value {
 	return value.Items
 }
 
-// EnsureFabrics entspricht teams.ensure_fabrics: `standard` steht vorn und
-// existiert immer; jedes Team bekommt ein bekanntes Fabric.
+// EnsureFabrics stellt sicher, dass `standard` vorn steht und jedes Team ein
+// bekanntes Fabric hat.
 func (d *Data) EnsureFabrics() error {
 	entries := []Value{}
 	names := map[string]bool{}
@@ -145,7 +145,7 @@ type Orchestrator struct {
 	Prompt string
 }
 
-// Expansion entspricht teams.expansion: die abgeleiteten Roster-Felder.
+// Expansion sind die abgeleiteten Roster-Felder.
 type Expansion struct {
 	MaxSessions      int
 	MaxSessionsTotal int
@@ -203,8 +203,8 @@ func (d *Data) Expansion() (*Expansion, error) {
 	}, nil
 }
 
-// allAgents entspricht teams.all_agents: Mitglieder aller Teams, je Name
-// einmal; die erste Expansion gewinnt.
+// allAgents liefert die Mitglieder aller Teams, je Name einmal; die erste
+// Expansion gewinnt.
 func (d *Data) allAgents() ([]Value, error) {
 	rows := []Value{}
 	index := map[string]int{}
@@ -226,8 +226,8 @@ func (d *Data) allAgents() ([]Value, error) {
 		for _, row := range expanded {
 			rawName := row.Obj.GetOr("name")
 			name := ""
-			if rawName.Truthy() {
-				name, err = rawName.PyStr()
+			if rawName.IsTruthy() {
+				name, err = rawName.ScalarText()
 				if err != nil {
 					return nil, err
 				}
@@ -256,7 +256,7 @@ func (d *Data) allAgents() ([]Value, error) {
 	return rows, nil
 }
 
-// expandTeam entspricht teams.expand_team.
+// expandTeam löst die Mitglieder eines Teams gegen ihre Blaupausen auf.
 func (d *Data) expandTeam(teamEntry Value) ([]Value, error) {
 	expanded := []Value{}
 	for _, member := range teamEntry.Obj.GetOr("members").ItemsOrNil() {
@@ -264,14 +264,14 @@ func (d *Data) expandTeam(teamEntry Value) ([]Value, error) {
 			continue
 		}
 		blueprintName := member.Obj.GetOr("blueprint")
-		if !blueprintName.Truthy() {
+		if !blueprintName.IsTruthy() {
 			continue
 		}
 		base, err := d.blueprint(blueprintName)
 		if err != nil {
 			return nil, err
 		}
-		name, err := base.GetOr("name").PyStr()
+		name, err := base.GetOr("name").ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -309,7 +309,7 @@ func (d *Data) expandTeam(teamEntry Value) ([]Value, error) {
 	return expanded, nil
 }
 
-// blueprint entspricht teams.blueprint.
+// blueprint sucht eine Blaupause nach Namen.
 func (d *Data) blueprint(name Value) (*Object, error) {
 	entries := d.entries("blueprints")
 	for _, entry := range entries {
@@ -327,10 +327,10 @@ func (d *Data) blueprint(name Value) (*Object, error) {
 			continue
 		}
 		candidate := entry.Obj.GetOr("name")
-		if !candidate.Truthy() {
+		if !candidate.IsTruthy() {
 			continue
 		}
-		text, err := candidate.PyStr()
+		text, err := candidate.ScalarText()
 		if err != nil {
 			return nil, failf("Roster: Name ist kein Text: %s", err.Error())
 		}
@@ -339,7 +339,7 @@ func (d *Data) blueprint(name Value) (*Object, error) {
 	if len(known) == 0 {
 		known = []string{"leer"}
 	}
-	shown, err := name.PyStr()
+	shown, err := name.ScalarText()
 	if err != nil {
 		return nil, failf("Unbekannte Blaupause: %s (vorhanden: %s)", string(Dump(name)), strings.Join(known, ", "))
 	}
@@ -388,15 +388,15 @@ func numericText(value Value) (string, bool) {
 	return "", false
 }
 
-// BlueprintRows entspricht teams.blueprint_rows.
+// BlueprintRows liefert die Blaupausen als Zeilen.
 func (d *Data) BlueprintRows() ([]Value, error) {
 	teams := d.entries("teams")
 	rows := []Value{}
 	for _, entry := range d.entries("blueprints") {
-		if !entry.IsObject() || !entry.Obj.GetOr("name").Truthy() {
+		if !entry.IsObject() || !entry.Obj.GetOr("name").IsTruthy() {
 			continue
 		}
-		name, err := entry.Obj.GetOr("name").PyStr()
+		name, err := entry.Obj.GetOr("name").ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -444,11 +444,11 @@ func (d *Data) BlueprintRows() ([]Value, error) {
 	return rows, nil
 }
 
-// TeamRows entspricht teams.team_rows.
+// TeamRows liefert die Teams als Zeilen.
 func (d *Data) TeamRows() ([]Value, error) {
 	entries := []Value{}
 	for _, entry := range d.entries("teams") {
-		if entry.IsObject() && entry.Obj.GetOr("name").Truthy() {
+		if entry.IsObject() && entry.Obj.GetOr("name").IsTruthy() {
 			entries = append(entries, entry)
 		}
 	}
@@ -462,7 +462,7 @@ func (d *Data) TeamRows() ([]Value, error) {
 	rows := []Value{}
 	for index, entry := range entries {
 		prompt := prompts[index]
-		name, err := entry.Obj.GetOr("name").PyStr()
+		name, err := entry.Obj.GetOr("name").ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -477,7 +477,7 @@ func (d *Data) TeamRows() ([]Value, error) {
 			if prompts[otherIndex] != prompt {
 				continue
 			}
-			otherName, err := other.Obj.GetOr("name").PyStr()
+			otherName, err := other.Obj.GetOr("name").ScalarText()
 			if err != nil {
 				return nil, err
 			}
@@ -522,11 +522,11 @@ func (d *Data) TeamRows() ([]Value, error) {
 	return rows, nil
 }
 
-// FabricRows entspricht teams.fabric_rows; mit counts kommt `open_tickets` dazu.
+// FabricRows liefert die Fabrics; mit counts kommt `open_tickets` dazu.
 func (d *Data) FabricRows(counts map[string]int, withCounts bool) ([]Value, error) {
 	rows := []Value{}
 	for _, entry := range d.entries("fabrics") {
-		name, err := entry.Obj.GetOr("name").PyStr()
+		name, err := entry.Obj.GetOr("name").ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -536,8 +536,8 @@ func (d *Data) FabricRows(counts map[string]int, withCounts bool) ([]Value, erro
 			if !teamEntry.IsObject() || fabricOfTeam(teamEntry) != name {
 				continue
 			}
-			if teamEntry.Obj.GetOr("name").Truthy() {
-				teamName, err := teamEntry.Obj.GetOr("name").PyStr()
+			if teamEntry.Obj.GetOr("name").IsTruthy() {
+				teamName, err := teamEntry.Obj.GetOr("name").ScalarText()
 				if err != nil {
 					return nil, err
 				}
@@ -571,7 +571,7 @@ func (d *Data) FabricRows(counts map[string]int, withCounts bool) ([]Value, erro
 	return rows, nil
 }
 
-// fabricOfTeam entspricht teams.fabric_of_team.
+// fabricOfTeam liefert das Fabric eines Teams.
 func fabricOfTeam(entry Value) string {
 	if !entry.IsObject() {
 		return ""
@@ -587,7 +587,7 @@ func fabricOfTeam(entry Value) string {
 	return fabric
 }
 
-// firstTeam entspricht teams.first_team.
+// firstTeam liefert das erste Team-Objekt.
 func (d *Data) firstTeam() (Value, bool) {
 	for _, entry := range d.entries("teams") {
 		if entry.IsObject() {
@@ -610,7 +610,7 @@ func (d *Data) firstTeamName() string {
 	return name
 }
 
-// orchestratorConfig entspricht teams.orchestrator_config.
+// orchestratorConfig liest den Orchestrator eines Teams.
 func orchestratorConfig(entry Value) Orchestrator {
 	raw := Value{Kind: NullKind}
 	if entry.IsObject() {
@@ -619,7 +619,7 @@ func orchestratorConfig(entry Value) Orchestrator {
 	return normalizeOrchestrator(raw)
 }
 
-// normalizeOrchestrator entspricht teams._orchestrator.
+// normalizeOrchestrator füllt fehlende Orchestrator-Felder auf.
 func normalizeOrchestrator(raw Value) Orchestrator {
 	fields := NewObject()
 	if raw.IsObject() {
@@ -642,7 +642,7 @@ func orchestratorValue(entry Value) Value {
 	return Fields("argv", StringList(config.Argv), "prompt", String(config.Prompt))
 }
 
-// teamLimit entspricht teams._team_limit.
+// teamLimit liefert das Session-Limit eines Teams.
 func teamLimit(entry Value) (int, error) {
 	if !entry.IsObject() {
 		return DefaultMaxSessions, nil
@@ -654,7 +654,7 @@ func teamLimit(entry Value) (int, error) {
 	return checkSessions(limit, "max_sessions")
 }
 
-// teamTotal entspricht teams._team_total.
+// teamTotal summiert die Team-Limits.
 func (d *Data) teamTotal() int {
 	total := 0
 	for _, entry := range d.entries("teams") {
@@ -674,7 +674,7 @@ func (d *Data) teamTotal() int {
 	return total
 }
 
-// total entspricht teams._total.
+// total liefert das globale Session-Limit, sonst `fallback`.
 func (d *Data) total(fallback int) int {
 	if raw, ok := d.root.Get(GlobalKey); ok && raw.Kind != NullKind {
 		if value, err := checkTotalSessions(raw); err == nil {
@@ -687,7 +687,7 @@ func (d *Data) total(fallback int) int {
 	return fallback
 }
 
-// verifyLimit entspricht teams._verify_limit.
+// verifyLimit liefert das globale Verify-Limit.
 func (d *Data) verifyLimit() (int, error) {
 	value, err := checkVerify(d.root.GetOr("max_verify"), "max_verify")
 	if err != nil {
@@ -696,7 +696,7 @@ func (d *Data) verifyLimit() (int, error) {
 	return value, nil
 }
 
-// contextLimit entspricht teams._context_limit.
+// contextLimit liefert das globale Kontext-Limit.
 func (d *Data) contextLimit() (int, error) {
 	raw := d.root.GetOr("context_limit")
 	if raw.Kind == NullKind {
@@ -709,7 +709,7 @@ func (d *Data) contextLimit() (int, error) {
 	return value, nil
 }
 
-// checkSessions entspricht teams.check_sessions.
+// checkSessions prüft ein Session-Limit auf ganze Zahl und Wertebereich.
 func checkSessions(raw Value, what string) (int, error) {
 	value, ok, err := intText(raw)
 	if err != nil {
@@ -724,7 +724,7 @@ func checkSessions(raw Value, what string) (int, error) {
 	return value, nil
 }
 
-// checkVerify entspricht teams.check_verify.
+// checkVerify prüft ein Verify-Limit auf ganze Zahl und Wertebereich.
 func checkVerify(raw Value, what string) (int, error) {
 	value, ok, err := intText(raw)
 	if err != nil {
@@ -739,7 +739,7 @@ func checkVerify(raw Value, what string) (int, error) {
 	return value, nil
 }
 
-// checkTotalSessions entspricht teams.check_total_sessions.
+// checkTotalSessions prüft das globale Session-Limit.
 func checkTotalSessions(raw Value) (int, error) {
 	value, ok, err := intText(raw)
 	if err != nil {
@@ -754,7 +754,7 @@ func checkTotalSessions(raw Value) (int, error) {
 	return value, nil
 }
 
-// checkContextLimit entspricht teams.check_context_limit.
+// checkContextLimit prüft ein Kontext-Limit.
 func checkContextLimit(raw Value) (int, error) {
 	value, ok, err := intText(raw)
 	if err != nil {
@@ -772,7 +772,7 @@ func checkContextLimit(raw Value) (int, error) {
 // intText liest eine ganze Zahl aus einem Textwert; ok ist falsch, wenn der
 // Text keine Zahl ist.
 func intText(raw Value) (value int, ok bool, err error) {
-	text, err := raw.PyStr()
+	text, err := raw.ScalarText()
 	if err != nil {
 		return 0, false, err
 	}
@@ -783,24 +783,24 @@ func intText(raw Value) (value int, ok bool, err error) {
 	return value, true, nil
 }
 
-// expandArgv entspricht teams.expand_argv samt _replace_flag.
+// expandArgv baut argv auf und setzt Modell- und Kosten-Flags.
 func expandArgv(argv, model, maxCost Value) ([]string, error) {
 	parts, err := stringsOf(argv)
 	if err != nil {
 		return nil, err
 	}
-	if argv.Kind != ArrayKind && argv.Kind != NullKind && argv.Truthy() {
+	if argv.Kind != ArrayKind && argv.Kind != NullKind && argv.IsTruthy() {
 		return nil, failf("argv muss eine JSON-Liste sein")
 	}
-	if model.Truthy() {
-		text, err := model.PyStr()
+	if model.IsTruthy() {
+		text, err := model.ScalarText()
 		if err != nil {
 			return nil, err
 		}
 		parts = replaceFlag(parts, "--model", text)
 	}
 	if maxCost.Kind != NullKind && !(maxCost.Kind == StringKind && maxCost.Text == "") {
-		text, err := maxCost.PyStr()
+		text, err := maxCost.ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -809,7 +809,7 @@ func expandArgv(argv, model, maxCost Value) ([]string, error) {
 	return parts, nil
 }
 
-// replaceFlag entspricht teams._replace_flag.
+// replaceFlag ersetzt den Wert eines `--flag=wert`-Eintrags oder fügt ihn an.
 func replaceFlag(parts []string, flag, value string) []string {
 	prefix := flag + "="
 	for index, part := range parts {
@@ -831,35 +831,35 @@ func replaceFlag(parts []string, flag, value string) []string {
 	return append(parts, prefix+value)
 }
 
-// promptOf entspricht teams._prompt.
+// promptOf liefert den Prompt-Pfad aus dem Eintrag oder den Standardpfad.
 func promptOf(entry Value, name string) (string, error) {
 	return orDefault(entry.Obj.GetOr("prompt"), "prompts/"+name+".md")
 }
 
-// orEmpty entspricht `str(x or "")`.
+// orEmpty liefert den Wert als Text, leere Werte als "".
 func orEmpty(value Value) (string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }
 
-// orDefault entspricht `str(x or fallback)`.
+// orDefault liefert den Wert als Text, leere Werte als `fallback`.
 func orDefault(value Value, fallback string) (string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return fallback, nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }
 
-// stringsOf entspricht teams._strings: str() je Element, sonst leer.
+// stringsOf liest eine Liste als Zeichenketten; andere Werte ergeben leer.
 func stringsOf(value Value) ([]string, error) {
 	if value.Kind != ArrayKind {
 		return nil, nil
 	}
 	out := make([]string, len(value.Items))
 	for index, item := range value.Items {
-		text, err := item.PyStr()
+		text, err := item.ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -868,7 +868,7 @@ func stringsOf(value Value) ([]string, error) {
 	return out, nil
 }
 
-// normPath entspricht os.path.normpath.
+// normPath normalisiert einen Dateipfad.
 func normPath(path string) string {
 	if path == "" {
 		return "."
@@ -901,8 +901,8 @@ func normPath(path string) string {
 	return result
 }
 
-// normalizeRepo entspricht teams.normalize_repo: expanduser, normpath,
-// abspath, realpath.
+// normalizeRepo normalisiert einen Repo-Pfad: Tilde, Pfadregeln, absolut und
+// aufgelöste Symlinks.
 func normalizeRepo(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
@@ -930,8 +930,7 @@ func expandUser(path string) string {
 	return path
 }
 
-// evalSymlinks löst vorhandene Pfadteile auf und lässt fehlende stehen; so
-// verhält sich os.path.realpath.
+// evalSymlinks löst vorhandene Pfadteile auf und lässt fehlende stehen.
 func evalSymlinks(path string) string {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		return canonicalPath(resolved)
@@ -960,5 +959,5 @@ func contains(items []string, wanted string) bool {
 	return false
 }
 
-// FirstTeam entspricht teams.first_team: das erste Team-Objekt.
+// FirstTeam liefert das erste Team-Objekt.
 func (d *Data) FirstTeam() (Value, bool) { return d.firstTeam() }

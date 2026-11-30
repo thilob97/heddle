@@ -17,10 +17,10 @@ import (
 
 	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/hc"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -42,7 +42,8 @@ var (
 	sleepFn           = time.Sleep
 )
 
-// runCommand entspricht autopilot._run: Exit, stdout und stderr getrennt.
+// runCommand startet den Befehl und liefert Exit-Code, stdout und stderr
+// getrennt; nach Zeitüberschreitung 124 samt Hinweis auf stderr.
 func runCommand(args []string, cwd string, timeout time.Duration) (int, string, string) {
 	if cwd == "" {
 		cwd, _ = os.Getwd()
@@ -82,30 +83,32 @@ func runCommand(args []string, cwd string, timeout time.Duration) (int, string, 
 	return code, stdout.String(), stderr.String()
 }
 
-// sh entspricht autopilot._sh: Exit und die zusammengeführte, getrimmte Ausgabe.
+// sh startet den Befehl und liefert Exit-Code und die zusammengeführte,
+// getrimmte Ausgabe.
 func sh(timeout time.Duration, args ...string) (int, string) {
 	code, stdout, stderr := runCommand(args, "", timeout)
 	return code, strings.TrimSpace(stdout + stderr)
 }
 
-// defaultTimeout entspricht dem Standard von _run/_sh.
+// defaultTimeout ist das Zeitlimit für runCommand und sh.
 const defaultTimeout = 900 * time.Second
 
-// heddleJSON entspricht autopilot.heddle_json.
-func heddleJSON(args ...string) *pyjson.Object {
+// heddleJSON ruft das laufende heddle mit --json auf und liefert das
+// Ergebnisobjekt oder nil.
+func heddleJSON(args ...string) *jsonv.Object {
 	code, out := sh(defaultTimeout, append(append([]string{selfpath.Executable()}, args...), "--json")...)
 	if code != 0 || out == "" {
 		return nil
 	}
-	parsed, err := pyjson.Parse([]byte(out))
+	parsed, err := jsonv.Parse([]byte(out))
 	if err != nil {
 		return nil
 	}
-	object, _ := parsed.(*pyjson.Object)
+	object, _ := parsed.(*jsonv.Object)
 	return object
 }
 
-// ticketIDs entspricht autopilot.ticket_ids.
+// ticketIDs liefert die Ticket-IDs aus `heddle list`.
 func ticketIDs() []string {
 	code, out := sh(defaultTimeout, selfpath.Executable(), "list")
 	if code != 0 {
@@ -123,18 +126,18 @@ func ticketIDs() []string {
 	return ids
 }
 
-// liveSessions entspricht autopilot.live_sessions.
-func liveSessions() []*pyjson.Object {
+// liveSessions liefert die laufenden heddle-Terminals aus `hc ls`.
+func liveSessions() []*jsonv.Object {
 	rows, err := hc.Ls(false)
 	if err != nil {
 		return nil
 	}
-	var live []*pyjson.Object
+	var live []*jsonv.Object
 	for _, row := range rows {
 		if !row.IsObject() {
 			continue
 		}
-		name, err := row.Obj.GetOr("name").PyStr()
+		name, err := row.Obj.GetOr("name").ScalarText()
 		if err != nil || !strings.HasPrefix(name, "heddle-") {
 			continue
 		}
@@ -147,22 +150,22 @@ func liveSessions() []*pyjson.Object {
 }
 
 // rowObject wandelt eine hc-Zeile in ein gewöhnliches JSON-Objekt.
-func rowObject(row pyjson.Value) *pyjson.Object {
-	parsed, err := pyjson.Parse(pyjson.Dump(row))
+func rowObject(row jsonv.Value) *jsonv.Object {
+	parsed, err := jsonv.Parse(jsonv.Dump(row))
 	if err != nil {
-		return pyjson.New()
+		return jsonv.New()
 	}
-	object, _ := parsed.(*pyjson.Object)
+	object, _ := parsed.(*jsonv.Object)
 	if object == nil {
-		return pyjson.New()
+		return jsonv.New()
 	}
 	return object
 }
 
-// sessionsFor entspricht autopilot.sessions_for.
-func sessionsFor(tid string, live []*pyjson.Object) []*pyjson.Object {
+// sessionsFor filtert die laufenden Sessions eines Tickets heraus.
+func sessionsFor(tid string, live []*jsonv.Object) []*jsonv.Object {
 	suffix := "-" + strings.ToLower(tid)
-	var result []*pyjson.Object
+	var result []*jsonv.Object
 	for _, row := range live {
 		name := textOf(valueOf(row, "name"))
 		if strings.HasSuffix(name, suffix) {
@@ -172,8 +175,9 @@ func sessionsFor(tid string, live []*pyjson.Object) []*pyjson.Object {
 	return result
 }
 
-// TryAccept entspricht autopilot.try_accept.
-func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
+// TryAccept prüft, ob ein Review-Ticket abgenommen werden darf, und führt die
+// Abnahme aus; ein rotes main pausiert den Autopiloten.
+func TryAccept(db *store.DB, ticket *jsonv.Object) (bool, error) {
 	tid := textOf(valueOf(ticket, "id"))
 	checks := objectOf(valueOf(ticket, "checks"))
 	verdict := objectOf(valueOf(ticket, "verdict"))
@@ -190,7 +194,7 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	current := headFn(textOf(valueOf(ticket, "worktree")))
 	noChange := false
 	if !resuming {
-		noChange = truthy(valueOf(ticket, "no_change"))
+		noChange = isTruthy(valueOf(ticket, "no_change"))
 		base := textOf(valueOf(ticket, "base"))
 		branch := textOf(valueOf(ticket, "branch"))
 		if noChange && base != "" && branch != "" {
@@ -306,8 +310,9 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	return false, nil
 }
 
-// ForwardQuestion entspricht autopilot.forward_question.
-func ForwardQuestion(db *store.DB, ticket *pyjson.Object) (bool, error) {
+// ForwardQuestion leitet eine offene Mensch-Frage einmal an den Orchestrator
+// weiter.
+func ForwardQuestion(db *store.DB, ticket *jsonv.Object) (bool, error) {
 	tid := textOf(valueOf(ticket, "id"))
 	waiting := arrayOf(valueOf(ticket, "waiting"))
 	waitsMensch := false
@@ -328,7 +333,7 @@ func ForwardQuestion(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	return false, nil
 }
 
-// lastEventAgeMin entspricht autopilot.last_event_age_min.
+// lastEventAgeMin liefert das Alter des letzten Ticket-Ereignisses in Minuten.
 func lastEventAgeMin(db *store.DB, tid string) float64 {
 	rows, err := db.EventRowsForTicket(tid, nil)
 	if err != nil {
@@ -344,8 +349,9 @@ func lastEventAgeMin(db *store.DB, tid string) float64 {
 	return (epoch()*1000 - float64(last)) / 60000
 }
 
-// Nudge entspricht autopilot.nudge.
-func Nudge(db *store.DB, ticket *pyjson.Object, live []*pyjson.Object) (bool, error) {
+// Nudge weckt den Bearbeiter nach Stillstand, ab dem dritten Versuch den
+// Orchestrator.
+func Nudge(db *store.DB, ticket *jsonv.Object, live []*jsonv.Object) (bool, error) {
 	tid := textOf(valueOf(ticket, "id"))
 	if textOf(valueOf(ticket, "status")) != "doing" {
 		return false, nil
@@ -386,8 +392,9 @@ func Nudge(db *store.DB, ticket *pyjson.Object, live []*pyjson.Object) (bool, er
 	return true, nil
 }
 
-// NudgeDispatch entspricht autopilot.nudge_dispatch.
-func NudgeDispatch(db *store.DB, tickets []*pyjson.Object, live []*pyjson.Object) (bool, error) {
+// NudgeDispatch stößt das Verteilen an, wenn der Orchestrator untätig ist und
+// geplante Tickets ohne offene Blocker warten.
+func NudgeDispatch(db *store.DB, tickets []*jsonv.Object, live []*jsonv.Object) (bool, error) {
 	if epoch()-lastDispatchNudge < dispatchMin {
 		return false, nil
 	}
@@ -408,7 +415,7 @@ func NudgeDispatch(db *store.DB, tickets []*pyjson.Object, live []*pyjson.Object
 			openIDs[textOf(valueOf(ticket, "id"))] = true
 		}
 	}
-	var ready []*pyjson.Object
+	var ready []*jsonv.Object
 	for _, ticket := range tickets {
 		if textOf(valueOf(ticket, "status")) != "todo" {
 			continue
@@ -438,22 +445,22 @@ func NudgeDispatch(db *store.DB, tickets []*pyjson.Object, live []*pyjson.Object
 	return true, nil
 }
 
-// finished entspricht autopilot._finished.
-func finished(tickets []*pyjson.Object) bool {
+// finished meldet, ob nur noch unzugewiesene Entwürfe übrig sind.
+func finished(tickets []*jsonv.Object) bool {
 	nonDrafts := 0
 	assignedDrafts := 0
 	for _, ticket := range tickets {
 		status := textOf(valueOf(ticket, "status"))
 		if status != "draft" {
 			nonDrafts++
-		} else if truthy(valueOf(ticket, "assignee")) {
+		} else if isTruthy(valueOf(ticket, "assignee")) {
 			assignedDrafts++
 		}
 	}
 	return nonDrafts == 0 && assignedDrafts == 0
 }
 
-// beat entspricht autopilot._beat.
+// beat schreibt den aktuellen Zustand (laufend oder pausiert) fort.
 func beat(db *store.DB) error {
 	state := "running"
 	reason := ""
@@ -464,7 +471,7 @@ func beat(db *store.DB) error {
 	return WriteState(db, state, reason, endText, &lastAction)
 }
 
-// Once entspricht autopilot.once; false heißt: nichts mehr offen.
+// Once führt eine Runde aus; false heißt, es ist nichts mehr offen.
 func Once(db *store.DB) (bool, error) {
 	if _, err := RefreshSkip(db); err != nil {
 		return false, err
@@ -480,7 +487,7 @@ func Once(db *store.DB) (bool, error) {
 
 func onceInner(db *store.DB) (bool, error) {
 	live := liveSessions()
-	var tickets []*pyjson.Object
+	var tickets []*jsonv.Object
 	for _, tid := range ticketIDs() {
 		ticket := heddleJSON("show", tid)
 		if ticket == nil {
@@ -518,8 +525,8 @@ func onceInner(db *store.DB) (bool, error) {
 	return true, nil
 }
 
-// Run entspricht autopilot.run: die Hauptschleife bis zur Endzeit oder bis
-// nichts mehr offen ist. Rückgabe ist der Exit-Code (immer 0).
+// Run ist die Hauptschleife bis zur Endzeit oder bis nichts mehr offen ist;
+// die Rückgabe ist der Exit-Code.
 func Run(db *store.DB, until string) (int, error) {
 	Reset()
 	parsedEnd, err := ParseUntil(until)
@@ -560,8 +567,8 @@ func Run(db *store.DB, until string) (int, error) {
 	return 0, nil
 }
 
-// CheckMain entspricht autopilot.check_main: main prüfen und bei zweimal Rot
-// höchstens einmal zurücknehmen.
+// CheckMain prüft main und nimmt bei zweimal Rot höchstens einmal den Merge
+// zurück; ein Abbruch löst keinen Revert aus.
 func CheckMain(db *store.DB, repo string) (bool, string, string, int64, string, error) {
 	if repo == "" {
 		repo = repoRoot("")
@@ -604,7 +611,8 @@ func CheckMain(db *store.DB, repo string) (bool, string, string, int64, string, 
 	return false, result.Stdout, result.Stderr, result.RunID, note, nil
 }
 
-// revertMain entspricht autopilot._revert_main.
+// revertMain nimmt den letzten eigenen Merge auf main zurück und pusht ihn;
+// fremde lokale Commits lässt es unangetastet.
 func revertMain(db *store.DB, repo string) (string, error) {
 	base := "main"
 	if err := gitflow.Fetch(repo, "origin"); err != nil {
@@ -657,13 +665,14 @@ func revertMain(db *store.DB, repo string) (string, error) {
 	return "", nil
 }
 
-// resetKeep entspricht git.reset_keep samt Fehlertext.
+// resetKeep setzt den Branch weich auf den Commit zurück und liefert den
+// Git-Fehler unverändert weiter.
 func resetKeep(repo, commit string) error {
 	_, err := gitflow.ResetKeep(repo, commit)
 	return err
 }
 
-// shortHead entspricht `head[:7]`.
+// shortHead liefert die ersten sieben Zeichen eines Commit-Hashes.
 func shortHead(value string) string {
 	if len(value) <= 7 {
 		return value
@@ -671,7 +680,7 @@ func shortHead(value string) string {
 	return value[:7]
 }
 
-// attachOutput entspricht autopilot._attach_output.
+// attachOutput hängt stdout und stderr als Logdateien an das Ticket.
 func attachOutput(db *store.DB, tid, stdout, stderr string) []string {
 	stamp := now().Format("20060102-150405")
 	folder, err := os.MkdirTemp("", "heddle-verify-")
@@ -700,7 +709,8 @@ func attachOutput(db *store.DB, tid, stdout, stderr string) []string {
 	return paths
 }
 
-// errorQuote entspricht autopilot._error_quote.
+// errorQuote stellt die erkannten Fehlerzeilen für einen Ticket-Kommentar
+// zusammen.
 func errorQuote(stdout, stderr string) string {
 	var sections []string
 	for _, part := range []struct{ label, text string }{
@@ -723,7 +733,8 @@ func errorQuote(stdout, stderr string) string {
 	return "Ende der Ausgabe (keine Fehlerzeile erkannt):\n" + lastChars(combined, tailChars)
 }
 
-// firstErrors entspricht autopilot._first_errors.
+// firstErrors sammelt die Fehlerblöcke und kürzt sie auf das Zeilen- und
+// Zeichenmaß.
 func firstErrors(text string) string {
 	lines := splitLines(text)
 	spec := false
@@ -795,7 +806,7 @@ func firstErrors(text string) string {
 	return body + suffix
 }
 
-// blockEnd entspricht autopilot._block_end.
+// blockEnd liefert das Ende des Fehlerblocks ab start.
 func blockEnd(lines []string, start int) int {
 	yaml := false
 	for index := start + 1; index < len(lines); index++ {
@@ -817,7 +828,7 @@ func blockEnd(lines []string, start int) int {
 	return len(lines)
 }
 
-// isStackLine entspricht autopilot._is_stack_line.
+// isStackLine erkennt Stack-Trace-Zeilen.
 func isStackLine(line string) bool {
 	stripped := strings.TrimSpace(line)
 	if !strings.HasPrefix(stripped, "at ") {
@@ -830,7 +841,8 @@ func isStackLine(line string) bool {
 	return indent >= 4
 }
 
-// specSection entspricht autopilot._spec_section.
+// specSection liefert einen Testabschnitt ohne Stack-Zeilen bis zur nächsten
+// Sektion.
 func specSection(lines []string, start int) ([]string, int) {
 	end := start + 1
 	for end < len(lines) && !specSectionRE.MatchString(strings.TrimSpace(lines[end])) {

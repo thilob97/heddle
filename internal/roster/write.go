@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -37,8 +37,8 @@ func NewData(root *Object) *Data { return &Data{root: root} }
 // Root liefert das JSON-Objekt des Rosters.
 func (d *Data) Root() *Object { return d.root }
 
-// Lookup entspricht teams.blueprint/teams.team: das Objekt zum Namen, sonst
-// ein Fehler mit den vorhandenen Namen.
+// Lookup sucht ein Objekt nach Namen; sonst ein Fehler mit den vorhandenen
+// Namen.
 func (d *Data) Lookup(key, label string, name Value) (*Object, error) {
 	entries := d.entries(key)
 	for _, entry := range entries {
@@ -56,10 +56,10 @@ func (d *Data) Lookup(key, label string, name Value) (*Object, error) {
 			continue
 		}
 		candidate := entry.Obj.GetOr("name")
-		if !candidate.Truthy() {
+		if !candidate.IsTruthy() {
 			continue
 		}
-		text, err := candidate.PyStr()
+		text, err := candidate.ScalarText()
 		if err != nil {
 			known = append(known, string(Dump(candidate)))
 			continue
@@ -69,24 +69,24 @@ func (d *Data) Lookup(key, label string, name Value) (*Object, error) {
 	if len(known) == 0 {
 		known = []string{"leer"}
 	}
-	shown, err := name.PyStr()
+	shown, err := name.ScalarText()
 	if err != nil {
 		shown = string(Dump(name))
 	}
 	return nil, failf("%s: %s (vorhanden: %s)", label, shown, strings.Join(known, ", "))
 }
 
-// BlueprintObject entspricht teams.blueprint.
+// BlueprintObject liefert eine Blaupause nach Namen.
 func (d *Data) BlueprintObject(name Value) (*Object, error) {
 	return d.Lookup("blueprints", "Unbekannte Blaupause", name)
 }
 
-// TeamObject entspricht teams.team.
+// TeamObject liefert ein Team nach Namen.
 func (d *Data) TeamObject(name Value) (*Object, error) {
 	return d.Lookup("teams", "Unbekanntes Team", name)
 }
 
-// FabricObject entspricht teams.fabric; Fabrics werden dabei normalisiert.
+// FabricObject liefert ein Fabric nach Namen; Fabrics werden dabei normalisiert.
 func (d *Data) FabricObject(name string) (*Object, error) {
 	if err := d.EnsureFabrics(); err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (d *Data) FabricObject(name string) (*Object, error) {
 	return nil, failf("Unbekanntes Fabric: %s (vorhanden: %s)", name, strings.Join(d.fabricNamesOr(), ", "))
 }
 
-// FabricNames entspricht teams.fabric_names.
+// FabricNames liefert die Fabric-Namen.
 func (d *Data) FabricNames() []string {
 	if err := d.EnsureFabrics(); err != nil {
 		return nil
@@ -119,11 +119,11 @@ func (d *Data) fabricNamesOr() []string {
 	return names
 }
 
-// FabricOfTeam entspricht teams.fabric_of_team.
+// FabricOfTeam liefert das Fabric eines Teams.
 func FabricOfTeam(entry Value) string { return fabricOfTeam(entry) }
 
-// TeamOrchestrator entspricht teams._team_orchestrator: das
-// Orchestrator-Objekt, notfalls neu angelegt.
+// TeamOrchestrator liefert das Orchestrator-Objekt eines Teams, notfalls neu
+// angelegt.
 func TeamOrchestrator(entry *Object) *Object {
 	raw := entry.GetOr("orchestrator")
 	if raw.IsObject() {
@@ -136,10 +136,10 @@ func TeamOrchestrator(entry *Object) *Object {
 
 // ---- Prüfungen -----------------------------------------------------------
 
-// namePattern entspricht teams.NAME_RE.
+// namePattern ist das Muster für Agentennamen.
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,15}$`)
 
-// CheckName entspricht teams.check_name.
+// CheckName prüft und normalisiert einen Agentennamen.
 func CheckName(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
@@ -160,7 +160,7 @@ func CheckName(raw string) (string, error) {
 	return value, nil
 }
 
-// CheckFabricName entspricht teams.check_fabric_name.
+// CheckFabricName prüft und normalisiert einen Fabric-Namen.
 func CheckFabricName(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
@@ -175,7 +175,7 @@ func CheckFabricName(raw string) (string, error) {
 	return value, nil
 }
 
-// CheckColor entspricht teams.check_color.
+// CheckColor prüft eine Farbe gegen die erlaubten Werte.
 func CheckColor(raw string) (string, error) {
 	if !contains(Colors, raw) {
 		return "", failf("Farbe „%s“ gibt es nicht; erlaubt sind %s", raw, strings.Join(Colors, ", "))
@@ -183,7 +183,7 @@ func CheckColor(raw string) (string, error) {
 	return raw, nil
 }
 
-// CheckRole entspricht teams.check_role.
+// CheckRole prüft und normalisiert eine Rolle.
 func CheckRole(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
@@ -192,31 +192,29 @@ func CheckRole(raw string) (string, error) {
 	return value, nil
 }
 
-// CheckSessionsText entspricht teams.check_sessions für einen Textwert.
+// CheckSessionsText prüft ein Session-Limit aus Text.
 func CheckSessionsText(raw, what string) (int, error) {
 	return checkSessions(String(raw), what)
 }
 
-// CheckVerifyText entspricht teams.check_verify für einen Textwert.
+// CheckVerifyText prüft ein Verify-Limit aus Text.
 func CheckVerifyText(raw, what string) (int, error) {
 	return checkVerify(String(raw), what)
 }
 
-// CheckTotalSessionsText entspricht teams.check_total_sessions für einen
-// Textwert.
+// CheckTotalSessionsText prüft das globale Session-Limit aus Text.
 func CheckTotalSessionsText(raw string) (int, error) {
 	return checkTotalSessions(String(raw))
 }
 
-// CheckContextLimitText entspricht teams.check_context_limit für einen
-// Textwert.
+// CheckContextLimitText prüft ein Kontext-Limit aus Text.
 func CheckContextLimitText(raw string) (int, error) {
 	return checkContextLimit(String(raw))
 }
 
 // ParseArgv liest eine nicht-leere JSON-Liste aus nicht-leeren Strings.
 func ParseArgv(raw, what string) ([]string, error) {
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil {
 		return nil, failf("%s ist kein gültiges JSON: %v", what, err)
 	}
@@ -238,7 +236,7 @@ func ParseArgv(raw, what string) ([]string, error) {
 
 // ParseMembers liest eine JSON-Liste von Mitgliedern.
 func ParseMembers(raw, what string) ([]Value, error) {
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil {
 		return nil, failf("%s ist kein gültiges JSON: %v", what, err)
 	}
@@ -284,7 +282,7 @@ func ParseMembers(raw, what string) ([]Value, error) {
 	return members, nil
 }
 
-// checkCost entspricht teams._check_cost.
+// checkCost prüft die Kostenangabe eines Mitglieds.
 func checkCost(raw Value, what string) (int, error) {
 	invalid := failf("%s: „max_cost“ muss eine ganze Zahl ≥ 0 sein", what)
 	if raw.Kind == BoolKind {
@@ -309,7 +307,7 @@ func checkCost(raw Value, what string) (int, error) {
 	return value, nil
 }
 
-// ValidateTeam entspricht teams.validate_team.
+// ValidateTeam prüft Name, Repos, Mitglieder und Limits eines Teams.
 func ValidateTeam(d *Data, name string, repos []string, members []Value, reviewer string, maxSessions int, ignore string) error {
 	if _, err := CheckName(name); err != nil {
 		return err
@@ -337,7 +335,7 @@ func ValidateTeam(d *Data, name string, repos []string, members []Value, reviewe
 	}
 	names := []string{}
 	for _, entry := range members {
-		if !entry.IsObject() || !entry.Obj.GetOr("blueprint").Truthy() {
+		if !entry.IsObject() || !entry.Obj.GetOr("blueprint").IsTruthy() {
 			return failf("Mitglied ohne Blaupause: %s", string(Dump(entry)))
 		}
 		found, err := d.BlueprintObject(entry.Obj.GetOr("blueprint"))
@@ -356,7 +354,7 @@ func ValidateTeam(d *Data, name string, repos []string, members []Value, reviewe
 	return nil
 }
 
-// repoOwner entspricht teams.repo_owner.
+// repoOwner liefert das Team, dem ein Repo gehört.
 func (d *Data) repoOwner(repo, ignore string) (Value, error) {
 	target, err := normalizeRepo(repo)
 	if err != nil {
@@ -390,14 +388,14 @@ func (d *Data) repoOwner(repo, ignore string) (Value, error) {
 	return Nil(), nil
 }
 
-// NormalizeRepo entspricht teams.normalize_repo.
+// NormalizeRepo normalisiert einen Repo-Pfad.
 func NormalizeRepo(raw string) (string, error) { return normalizeRepo(raw) }
 
 // PathEqual vergleicht zwei normalisierte Repo-Pfade; unter Windows ohne
 // Rücksicht auf Groß-/Kleinschreibung und Kurznamen.
 func PathEqual(a, b string) bool { return sameRepoPath(a, b) }
 
-// TeamRepos entspricht config._team_repos.
+// TeamRepos liest die Repo-Pfade eines Teams.
 func TeamRepos(entry Value) ([]string, error) {
 	raw := Value{}
 	if entry.IsObject() {
@@ -418,7 +416,7 @@ func TeamRepos(entry Value) ([]string, error) {
 	return repos, nil
 }
 
-// MemberNames entspricht config._member_names.
+// MemberNames liefert die Namen der Teammitglieder.
 func MemberNames(members []Value) ([]string, error) {
 	names := []string{}
 	for _, member := range members {
@@ -426,10 +424,10 @@ func MemberNames(members []Value) ([]string, error) {
 			continue
 		}
 		name := member.Obj.GetOr("blueprint")
-		if !name.Truthy() {
+		if !name.IsTruthy() {
 			continue
 		}
-		text, err := name.PyStr()
+		text, err := name.ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -438,23 +436,23 @@ func MemberNames(members []Value) ([]string, error) {
 	return names, nil
 }
 
-// MemberDescriptions entspricht config._member_descriptions.
+// MemberDescriptions liefert die Beschreibungen der Teammitglieder.
 func MemberDescriptions(members []Value) ([]string, error) {
 	rows := []string{}
 	for _, member := range members {
-		if !member.IsObject() || !member.Obj.GetOr("blueprint").Truthy() {
+		if !member.IsObject() || !member.Obj.GetOr("blueprint").IsTruthy() {
 			continue
 		}
 		extras := []string{}
-		if model := member.Obj.GetOr("model"); model.Truthy() {
-			text, err := model.PyStr()
+		if model := member.Obj.GetOr("model"); model.IsTruthy() {
+			text, err := model.ScalarText()
 			if err != nil {
 				return nil, err
 			}
 			extras = append(extras, "modell "+text)
 		}
 		if cost := member.Obj.GetOr("max_cost"); cost.Kind != NullKind {
-			text, err := cost.PyStr()
+			text, err := cost.ScalarText()
 			if err != nil {
 				return nil, err
 			}
@@ -464,7 +462,7 @@ func MemberDescriptions(members []Value) ([]string, error) {
 		if len(extras) > 0 {
 			suffix = " (" + strings.Join(extras, ", ") + ")"
 		}
-		row, err := member.Obj.GetOr("blueprint").PyStr()
+		row, err := member.Obj.GetOr("blueprint").ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -473,7 +471,7 @@ func MemberDescriptions(members []Value) ([]string, error) {
 	return rows, nil
 }
 
-// NextColor entspricht config._next_color.
+// NextColor wählt die nächste freie Farbe.
 func NextColor(entries []Value) (string, error) {
 	used := map[string]bool{}
 	for _, entry := range entries {
@@ -481,11 +479,11 @@ func NextColor(entries []Value) (string, error) {
 			continue
 		}
 		value := entry.Obj.GetOr("color")
-		if !value.Truthy() {
+		if !value.IsTruthy() {
 			used[""] = true
 			continue
 		}
-		text, err := value.PyStr()
+		text, err := value.ScalarText()
 		if err != nil {
 			return "", err
 		}
@@ -499,7 +497,7 @@ func NextColor(entries []Value) (string, error) {
 	return "", failf("Alle Farben %s sind belegt; gib eine Farbe mit --color an", strings.Join(Colors, ", "))
 }
 
-// UnknownPlaceholders entspricht prompts.unknown_placeholders.
+// UnknownPlaceholders liefert die Platzhalter, die nicht bekannt sind.
 func UnknownPlaceholders(text string) []string {
 	unknown := []string{}
 	for _, name := range Placeholders(text) {
@@ -510,12 +508,12 @@ func UnknownPlaceholders(text string) []string {
 	return unknown
 }
 
-// ResolvePrompt entspricht prompts._resolve.
+// ResolvePrompt löst einen Prompt-Namen in seinen Pfad auf.
 func (d *Data) ResolvePrompt(expansion *Expansion, name, team string) (string, error) {
 	return d.resolvePrompt(expansion, name, team)
 }
 
-// ValidateTemplateName entspricht templates.validate_name.
+// ValidateTemplateName prüft und normalisiert einen Vorlagenamen.
 func ValidateTemplateName(name string) (string, error) {
 	value := strings.TrimSpace(name)
 	if !templateNamePattern.MatchString(value) {
@@ -526,8 +524,8 @@ func ValidateTemplateName(name string) (string, error) {
 
 // ---- Laufendes -----------------------------------------------------------
 
-// TeamLive entspricht agents.team_live: die Live-Terminals eines Teams samt
-// früherer Namen; ein Fehler von `hc` ergibt eine leere Menge.
+// TeamLive liefert die Live-Terminals eines Teams samt früherer Namen; ein
+// Fehler von `hc` ergibt eine leere Menge.
 func TeamLive(db *store.DB, d *Data, teamName string) (map[string]Value, error) {
 	live, err := Live()
 	if err != nil {
@@ -566,8 +564,7 @@ func TeamLive(db *store.DB, d *Data, teamName string) (map[string]Value, error) 
 	return rows, nil
 }
 
-// sessionTeams entspricht agents._session_teams: Terminalname → Team für
-// Sessions, die in Tickets vermerkt sind.
+// sessionTeams ordnet Terminalnamen ihr Team zu, soweit Tickets sie vermerken.
 func (d *Data) sessionTeams(db *store.DB) (map[string]string, error) {
 	owners := map[string]string{}
 	rows, err := db.SQL.Query(
@@ -614,7 +611,7 @@ func (d *Data) sessionTeams(db *store.DB) (map[string]string, error) {
 	return owners, rows.Err()
 }
 
-// prefixOwners entspricht agents._prefix_owners.
+// prefixOwners liefert die Alias-Präfixe aller Teams.
 func (d *Data) prefixOwners() [][2]string {
 	pairs := [][2]string{}
 	for _, entry := range d.entries("teams") {
@@ -632,8 +629,8 @@ func (d *Data) prefixOwners() [][2]string {
 	return pairs
 }
 
-// prefixOwner entspricht agents._prefix_owner: Team mit dem längsten
-// passenden `heddle-<alias>-`-Präfix, sonst "".
+// prefixOwner liefert das Team mit dem längsten passenden
+// `heddle-<alias>-`-Präfix, sonst "".
 func prefixOwner(terminal string, pairs [][2]string) string {
 	bestAlias := -1
 	bestOwner := ""

@@ -1,7 +1,6 @@
 // `handover`: an den Menschen übergeben. Nativ laufen die Pfade ohne Wecken
 // und ohne Merge-Stand-Prüfung (keine Commits über der Basis, oder kein
-// Repo/Basis/Branch am Ticket); alles, was den Merge-Stand prüft, den
-// Zuständigen oder Prüfer weckt, bleibt bei der Python-CLI.
+// Repo/Basis/Branch am Ticket).
 package cli
 
 import (
@@ -14,10 +13,10 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/index"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
@@ -27,7 +26,7 @@ func init() {
 	register("handover", cmdHandover)
 }
 
-// cmdHandover entspricht cli.cmd_handover ohne weckende Pfade.
+// cmdHandover übergibt ein Ticket an den Menschen, ohne Weckpfade.
 func cmdHandover(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 {
@@ -94,7 +93,7 @@ func cmdHandover(args []string, env Env) error {
 	}
 	if !noChange {
 		checks, _ := shell.ticket.Get("checks")
-		checkObj, _ := checks.(*pyjson.Object)
+		checkObj, _ := checks.(*jsonv.Object)
 		if checkObj == nil {
 			reasons = append(reasons, "keine Checks: heddle verify fehlt")
 		} else {
@@ -109,7 +108,7 @@ func cmdHandover(args []string, env Env) error {
 			}
 		}
 		verdict, _ := shell.ticket.Get("verdict")
-		verdictObj, _ := verdict.(*pyjson.Object)
+		verdictObj, _ := verdict.(*jsonv.Object)
 		if verdictObj == nil {
 			reasons = append(reasons, "kein Urteil: heddle verdict fehlt")
 		} else {
@@ -131,7 +130,7 @@ func cmdHandover(args []string, env Env) error {
 	if len(children) > 0 {
 		reasons = append(reasons, childrenReason(children))
 	}
-	var mergeObj *pyjson.Object
+	var mergeObj *jsonv.Object
 	var conflictFiles []string
 	mergeRed := false
 	mergeRef := ""
@@ -287,8 +286,8 @@ func cmdHandover(args []string, env Env) error {
 	return nil
 }
 
-// commitHandover entspricht dem erfolgreichen Ende von cmd_handover.
-func commitHandover(db *store.DB, shell *ticketShell, actor, summary string, noChange bool, rev string, known map[string]bool, mergeObj *pyjson.Object) error {
+// commitHandover speichert das erfolgreiche Ende von cmdHandover.
+func commitHandover(db *store.DB, shell *ticketShell, actor, summary string, noChange bool, rev string, known map[string]bool, mergeObj *jsonv.Object) error {
 	err := db.Locked(func(tx *store.Tx) error {
 		fresh, err := lifecycle.LoadTicket(db, shell.id)
 		if err != nil {
@@ -359,8 +358,8 @@ func handoverKnownNames(db *store.DB) (map[string]bool, error) {
 	return known, nil
 }
 
-// computeNoChange entspricht cli._no_change samt Fehlern von base_ref und
-// commit_count.
+// computeNoChange prüft, ob der Branch keine Commits über der Basis hat; Fehler
+// aus Basis-Auflösung und Commit-Zählung bleiben erhalten.
 func computeNoChange(repo, base, branch string) (bool, error) {
 	if !gitBranchExists(repo, branch) {
 		return false, nil
@@ -407,7 +406,7 @@ func gitCommitCount(repo, base, branch string) (int, error) {
 	value, err := strconv.Atoi(strings.TrimSpace(out))
 	if err != nil {
 		return 0, fmt.Errorf("git rev-list --count %s..%s lieferte keine Zahl: %s",
-			base, branch, pyjson.Repr(strings.TrimSpace(out)))
+			base, branch, jsonv.Quote(strings.TrimSpace(out)))
 	}
 	return value, nil
 }
@@ -426,7 +425,7 @@ func gitRun(cwd string, args ...string) int {
 	return code
 }
 
-// gitText entspricht git.git: Ausgabe und Exit-Code, kein Fehler bei Exit 1.
+// gitText liefert Ausgabe und Exit-Code von git, ohne Fehler bei Exit 1.
 func gitText(cwd string, args ...string) (string, int) {
 	cmd := proc.Command("git", args...)
 	cmd.Dir = cwd
@@ -448,7 +447,7 @@ func gitText(cwd string, args ...string) (string, int) {
 	return stdout.String(), 0
 }
 
-// checkUnchanged entspricht cli._check_unchanged.
+// checkUnchanged liefert bei abweichender Revision einen Konfliktfehler.
 func checkUnchanged(db *store.DB, id, rev string) error {
 	return db.Locked(func(tx *store.Tx) error {
 		fresh, err := lifecycle.LoadTicket(db, id)
@@ -466,8 +465,8 @@ func checkUnchanged(db *store.DB, id, rev string) error {
 	})
 }
 
-// conflictError entspricht cli._conflict.
-func conflictError(id string, fresh *pyjson.Object) error {
+// conflictError baut den Konfliktfehler mit Revisionsstempel.
+func conflictError(id string, fresh *jsonv.Object) error {
 	stamp := ""
 	if value, ok := fresh.Get("updated_at"); ok {
 		if text, err := ticketScalarText(value); err == nil && text != "" {
@@ -478,11 +477,11 @@ func conflictError(id string, fresh *pyjson.Object) error {
 		"%s: Ticket wurde während der Arbeit geändert%s; nichts eingetragen", id, stamp)}
 }
 
-// ticketRevision entspricht store.revision: SHA-256 über den maßgeblichen
-// Ticketinhalt ohne Kommentare, updated_at, cost und waits, mit sortierten
-// Schlüsseln und kompakten Trennzeichen.
-func ticketRevision(ticket *pyjson.Object) (string, error) {
-	material := pyjson.New()
+// ticketRevision bildet SHA-256 über den maßgeblichen Ticketinhalt ohne
+// Kommentare, updated_at, cost und waits, mit sortierten Schlüsseln und
+// kompakten Trennzeichen.
+func ticketRevision(ticket *jsonv.Object) (string, error) {
+	material := jsonv.New()
 	for _, key := range ticket.Keys() {
 		switch key {
 		case "comments", "updated_at", "cost", "waits":
@@ -501,7 +500,7 @@ func ticketRevision(ticket *pyjson.Object) (string, error) {
 
 func canonicalJSON(value any) (string, error) {
 	switch typed := value.(type) {
-	case *pyjson.Object:
+	case *jsonv.Object:
 		if typed == nil {
 			return "null", nil
 		}
@@ -514,14 +513,14 @@ func canonicalJSON(value any) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			keyText, err := pyjson.MarshalCompact(key)
+			keyText, err := jsonv.MarshalCompact(key)
 			if err != nil {
 				return "", err
 			}
 			parts = append(parts, string(keyText)+":"+encoded)
 		}
 		return "{" + strings.Join(parts, ",") + "}", nil
-	case pyjson.Array:
+	case jsonv.Array:
 		parts := make([]string, 0, len(typed))
 		for _, item := range typed {
 			encoded, err := canonicalJSON(item)
@@ -542,7 +541,7 @@ func canonicalJSON(value any) (string, error) {
 		}
 		return "[" + strings.Join(parts, ",") + "]", nil
 	default:
-		data, err := pyjson.MarshalCompact(value)
+		data, err := jsonv.MarshalCompact(value)
 		if err != nil {
 			return "", err
 		}
@@ -550,7 +549,7 @@ func canonicalJSON(value any) (string, error) {
 	}
 }
 
-func objectText(object *pyjson.Object, key string) string {
+func objectText(object *jsonv.Object, key string) string {
 	if object == nil {
 		return ""
 	}
@@ -568,7 +567,7 @@ func ticketScalarText(value any) (string, error) {
 	case int64:
 		return strconv.FormatInt(typed, 10), nil
 	case float64:
-		return pyjson.Float(typed), nil
+		return jsonv.FormatFloat(typed), nil
 	case bool:
 		return "True", nil
 	}
@@ -576,11 +575,11 @@ func ticketScalarText(value any) (string, error) {
 }
 
 // withoutKey entspricht `ticket.pop(key, None)`.
-func withoutKey(ticket *pyjson.Object, key string) *pyjson.Object {
+func withoutKey(ticket *jsonv.Object, key string) *jsonv.Object {
 	if ticket == nil {
 		return nil
 	}
-	fresh := pyjson.New()
+	fresh := jsonv.New()
 	for _, existing := range ticket.Keys() {
 		if existing == key {
 			continue
@@ -591,9 +590,9 @@ func withoutKey(ticket *pyjson.Object, key string) *pyjson.Object {
 	return fresh
 }
 
-func ticketStringArray(ticket *pyjson.Object, key string) []string {
+func ticketStringArray(ticket *jsonv.Object, key string) []string {
 	value, _ := ticket.Get(key)
-	items, _ := value.(pyjson.Array)
+	items, _ := value.(jsonv.Array)
 	out := make([]string, 0, len(items))
 	for _, item := range items {
 		if text, ok := item.(string); ok {
@@ -603,8 +602,8 @@ func ticketStringArray(ticket *pyjson.Object, key string) []string {
 	return out
 }
 
-func ticketStringList(items []string) pyjson.Array {
-	out := make(pyjson.Array, 0, len(items))
+func ticketStringList(items []string) jsonv.Array {
+	out := make(jsonv.Array, 0, len(items))
 	for _, item := range items {
 		out = append(out, item)
 	}
@@ -620,13 +619,13 @@ func containsEqual(items []string, wanted string) bool {
 	return false
 }
 
-// openChildrenShell entspricht cli._open_children.
-func openChildrenShell(db *store.DB, parentID string) ([]*pyjson.Object, error) {
+// openChildrenShell lädt die Kindtickets eines Tickets.
+func openChildrenShell(db *store.DB, parentID string) ([]*jsonv.Object, error) {
 	rows, err := db.AllTicketData()
 	if err != nil {
 		return nil, err
 	}
-	all := make([]*pyjson.Object, 0, len(rows))
+	all := make([]*jsonv.Object, 0, len(rows))
 	for _, row := range rows {
 		ticket, err := index.Ticket(row)
 		if err != nil {
@@ -634,7 +633,7 @@ func openChildrenShell(db *store.DB, parentID string) ([]*pyjson.Object, error) 
 		}
 		all = append(all, ticket)
 	}
-	var open []*pyjson.Object
+	var open []*jsonv.Object
 	for _, child := range index.ChildrenOf(all, parentID) {
 		status := textField(child, "status")
 		if status != "done" && status != "dropped" {
@@ -644,8 +643,8 @@ func openChildrenShell(db *store.DB, parentID string) ([]*pyjson.Object, error) 
 	return open, nil
 }
 
-// childrenReason entspricht cli._children_reason.
-func childrenReason(children []*pyjson.Object) string {
+// childrenReason formatiert die offenen Kinder als Begründung.
+func childrenReason(children []*jsonv.Object) string {
 	parts := make([]string, 0, len(children))
 	for _, child := range children {
 		parts = append(parts, fmt.Sprintf("%s (%s)",

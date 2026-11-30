@@ -11,7 +11,8 @@ import (
 
 func init() { register("settings", cmdSettings) }
 
-// cmdSettings entspricht cli.cmd_settings.
+// cmdSettings setzt einen Einstellungswert und schreibt bei geändertem
+// Cache-Pfad die Lesemodelle neu.
 func cmdSettings(args []string, env Env) error {
 	if len(args) == 0 || args[0] != "set" {
 		return errUsage

@@ -29,7 +29,7 @@ func rosterUserError(err error) error {
 	return err
 }
 
-// padRune füllt rechts auf; die Python-CLI zählt Zeichen, nicht Bytes.
+// padRune füllt rechts auf; gezählt werden Zeichen, nicht Bytes.
 func padRune(text string, width int) string {
 	count := utf8.RuneCountInString(text)
 	if count >= width {
@@ -47,36 +47,36 @@ func number(value roster.Value) int {
 	return parsed
 }
 
-// textValue entspricht str(wert) für die Textausgabe.
+// textValue liefert den Text eines Roster-Werts für die Ausgabe.
 func textValue(value roster.Value) string {
-	text, err := value.PyStr()
+	text, err := value.ScalarText()
 	if err != nil {
 		return ""
 	}
 	return text
 }
 
-// strictText entspricht str(wert) für Textfelder. Objekte und Listen würde
-// Python in eigener Syntax ausgeben; solche Werte gehen an die Python-CLI.
+// strictText liefert den Textwert eines Feldes; Objekte und Listen sind
+// ungültig und werden zum Bedienfehler.
 func strictText(value roster.Value) (string, error) {
 	if value.Kind == roster.ObjectKind || value.Kind == roster.ArrayKind {
 		return "", errUsage
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }
 
 // rawStatusText entspricht `status or 'ohne Status'` bei den rohen
 // Statuswerten aus `hc ls`.
 func rawStatusText(value roster.Value) (string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "ohne Status", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }
 
 // statusWord entspricht `statuswort or 'ohne Status'`.
 func statusWord(value roster.Value) string {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "ohne Status"
 	}
 	return value.Text
@@ -194,10 +194,10 @@ func (s agentSession) value() roster.Value {
 // sessionKey entspricht `session.get("name") or session.get("terminal")`.
 func sessionKey(data roster.Value) (string, bool, error) {
 	key := data.Obj.GetOr("name")
-	if !key.Truthy() {
+	if !key.IsTruthy() {
 		key = data.Obj.GetOr("terminal")
 	}
-	if !key.Truthy() {
+	if !key.IsTruthy() {
 		return "", false, nil
 	}
 	if key.Kind != roster.StringKind {
@@ -209,7 +209,7 @@ func sessionKey(data roster.Value) (string, bool, error) {
 // startedAt entspricht `session.get("started_at") or 0`.
 func startedAt(data roster.Value) (float64, error) {
 	value := data.Obj.GetOr("started_at")
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return 0, nil
 	}
 	if value.Kind != roster.NumberKind {
@@ -304,7 +304,7 @@ func cmdAgents(args []string, env Env) error {
 	}
 	live, err := roster.Live()
 	if err != nil {
-		return err // HcError: dieselbe Meldung wie die Python-CLI
+		return err // Roster-Fehler behalten ihre Meldung
 	}
 	sessions, err := roster.Sessions(db)
 	if err != nil {
@@ -338,12 +338,12 @@ func cmdAgents(args []string, env Env) error {
 		agent := roster.Nil()
 		if row.IsObject() {
 			if labels := row.Obj.GetOr("labels"); labels.IsObject() {
-				if label := labels.Obj.GetOr("heddle.agent"); label.Truthy() {
+				if label := labels.Obj.GetOr("heddle.agent"); label.IsTruthy() {
 					agent = label
 				}
 			}
 		}
-		if !agent.Truthy() {
+		if !agent.IsTruthy() {
 			for _, item := range expansion.Agents {
 				candidate := textValue(item.Obj.GetOr("name"))
 				if strings.HasPrefix(name, "heddle-"+candidate+"-") || strings.Contains(name, "-"+candidate+"-") {

@@ -21,7 +21,7 @@ type parsed struct {
 
 // parse liest `--schalter`, `--option WERT` und `--option=WERT`. Alles, was
 // es nicht genau kennt (Abkürzungen, `-h`, unbekannte Optionen), führt zu
-// errUsage: Fehlermeldungen und Hilfe bleiben dann die der Python-CLI.
+// errUsage.
 func parse(args []string, s spec) (parsed, error) {
 	out := parsed{switches: map[string]bool{}, values: map[string]string{}}
 	isSwitch := func(name string) bool { return slices.Contains(s.switches, name) }
@@ -30,7 +30,7 @@ func parse(args []string, s spec) (parsed, error) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
-			// Ein abschließendes `--` verschluckt argparse im Positional.
+			// Ein `--` beendet die Optionsliste; der Rest ist positional.
 			out.rest = append(out.rest, args[i+1:]...)
 			break
 		}
@@ -45,7 +45,7 @@ func parse(args []string, s spec) (parsed, error) {
 		case isValue(name) && hasValue:
 			out.values[name] = value
 		case isValue(name) && i+1 < len(args):
-			// argparse hat den Aufruf bereits geprüft: Ein Wert darf mit `-`
+			// Der Parser hat den Aufruf bereits geprüft: Ein Wert darf mit `-`
 			// beginnen (etwa ein negativer Text); ein echter Optionsrest wäre
 			// vorher als Fehler beendet worden.
 			out.values[name] = args[i+1]

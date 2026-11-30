@@ -1,4 +1,4 @@
-// Neustartregeln des Team-Orchestrators – wie fablib/orchestrator.py.
+// Neustartregeln des Team-Orchestrators.
 package wake
 
 import (
@@ -8,7 +8,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/config"
 	"github.com/thilob97/heddle/internal/hc"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -24,16 +24,18 @@ const (
 var startedTexts = []string{"gestartet", "neu gestartet"}
 var failedDispatchTexts = []string{"Start fehlgeschlagen", "automatisch nicht gestartet"}
 
-// policy entspricht orchestrator.policy: (dispatches, idle_minutes).
+// policy liefert die Neustart-Schwellen eines Teams: Dispatches und
+// Leerlaufminuten.
 func policy(team Team) (int, int, error) {
 	return team.Dispatches, team.IdleMinutes, nil
 }
 
-// numberOr entspricht orchestrator._number.
-func numberOr(value pyjson.Value, fallback, maximum int) int {
+// numberOr liest eine Zahl aus dem Wert, begrenzt auf `maximum`, sonst
+// `fallback`.
+func numberOr(value jsonv.Value, fallback, maximum int) int {
 	var text string
 	switch value.Kind {
-	case pyjson.NumberKind, pyjson.StringKind:
+	case jsonv.NumberKind, jsonv.StringKind:
 		text = strings.TrimSpace(value.Text)
 	default:
 		return fallback
@@ -54,12 +56,12 @@ func numberOr(value pyjson.Value, fallback, maximum int) int {
 func startKey(team string) string     { return "orchestrator_start:" + team }
 func idleResetKey(team string) string { return "orchestrator_idle_reset:" + team }
 
-// metaGet entspricht store.meta_get.
+// metaGet liest einen Meta-Wert.
 func metaGet(db *store.DB, key string) (string, bool, error) {
 	return db.MetaValue(key)
 }
 
-// metaSet entspricht store.meta_set innerhalb der laufenden Transaktion.
+// metaSet schreibt einen Meta-Wert innerhalb der laufenden Transaktion.
 func metaSet(tx *store.Tx, key, value string) error {
 	_, err := tx.Exec(
 		"INSERT INTO meta(key,value) VALUES (?,?) "+
@@ -67,42 +69,42 @@ func metaSet(tx *store.Tx, key, value string) error {
 	return err
 }
 
-// StartState entspricht orchestrator.start_state.
-func StartState(db *store.DB, team Team) (pyjson.Value, error) {
+// StartState liefert den gespeicherten Startzustand eines Teams.
+func StartState(db *store.DB, team Team) (jsonv.Value, error) {
 	return startState(db, team)
 }
 
-// startState entspricht orchestrator.start_state.
-func startState(db *store.DB, team Team) (pyjson.Value, error) {
+// startState liest den Startzustand; nur `pending` und `failed` gelten.
+func startState(db *store.DB, team Team) (jsonv.Value, error) {
 	raw, found, err := metaGet(db, startKey(team.Name))
 	if err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	if !found || raw == "" {
-		return pyjson.Nil(), nil
+		return jsonv.Nil(), nil
 	}
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil || !value.IsObject() {
-		return pyjson.Nil(), nil
+		return jsonv.Nil(), nil
 	}
-	if !value.Obj.GetOr("at").Truthy() {
-		return pyjson.Nil(), nil
+	if !value.Obj.GetOr("at").IsTruthy() {
+		return jsonv.Nil(), nil
 	}
 	state := value.Obj.GetOr("state")
-	if state.Kind != pyjson.StringKind ||
+	if state.Kind != jsonv.StringKind ||
 		(state.Text != "pending" && state.Text != "failed") {
-		return pyjson.Nil(), nil
+		return jsonv.Nil(), nil
 	}
 	return value, nil
 }
 
 // stateNumber liest eine Zahl aus dem Startzustand.
-func stateNumber(state pyjson.Value, key string, fallback int64) (int64, error) {
+func stateNumber(state jsonv.Value, key string, fallback int64) (int64, error) {
 	if !state.IsObject() {
 		return fallback, nil
 	}
 	value := state.Obj.GetOr(key)
-	if value.Kind != pyjson.NumberKind {
+	if value.Kind != jsonv.NumberKind {
 		return fallback, nil
 	}
 	number, err := strconv.ParseInt(value.Text, 10, 64)
@@ -113,43 +115,43 @@ func stateNumber(state pyjson.Value, key string, fallback int64) (int64, error) 
 }
 
 // stateText liest ein Textfeld des Startzustands.
-func stateText(state pyjson.Value, key string) (string, error) {
+func stateText(state jsonv.Value, key string) (string, error) {
 	if !state.IsObject() {
 		return "", nil
 	}
 	return strOr(state.Obj.GetOr(key))
 }
 
-// markStart entspricht orchestrator.mark_start.
-func markStart(db *store.DB, tx *store.Tx, team Team, reason string, attempt int, terminal string) (pyjson.Value, error) {
+// markStart schreibt den Startzustand eines Teams als `pending`.
+func markStart(db *store.DB, tx *store.Tx, team Team, reason string, attempt int, terminal string) (jsonv.Value, error) {
 	at, err := nowMS()
 	if err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
-	state := pyjson.Fields(
-		"at", pyjson.Integer(int(at)),
-		"attempt", pyjson.Integer(attempt),
-		"state", pyjson.String("pending"),
-		"reason", pyjson.String(reason),
-		"terminal", pyjson.String(terminal),
+	state := jsonv.Fields(
+		"at", jsonv.Integer(int(at)),
+		"attempt", jsonv.Integer(attempt),
+		"state", jsonv.String("pending"),
+		"reason", jsonv.String(reason),
+		"terminal", jsonv.String(terminal),
 	)
 	if err := writeState(tx, team, state); err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	return state, nil
 }
 
 // writeState schreibt den Startzustand als kompaktes JSON.
-func writeState(tx *store.Tx, team Team, state pyjson.Value) error {
-	encoded, err := pyjson.MarshalCompact(state)
+func writeState(tx *store.Tx, team Team, state jsonv.Value) error {
+	encoded, err := jsonv.MarshalCompact(state)
 	if err != nil {
 		return err
 	}
 	return metaSet(tx, startKey(team.Name), string(encoded))
 }
 
-// RenewStart entspricht orchestrator.renew_start.
-func RenewStart(db *store.DB, tx *store.Tx, team Team, now *int64) (pyjson.Value, error) {
+// RenewStart setzt den Zeitpunkt eines laufenden Starts auf jetzt.
+func RenewStart(db *store.DB, tx *store.Tx, team Team, now *int64) (jsonv.Value, error) {
 	state, err := startState(db, team)
 	if err != nil || !state.IsObject() || state.Obj.GetOr("state").Text != "pending" {
 		return state, err
@@ -160,63 +162,63 @@ func RenewStart(db *store.DB, tx *store.Tx, team Team, now *int64) (pyjson.Value
 	} else {
 		at, err = nowMS()
 		if err != nil {
-			return pyjson.Nil(), err
+			return jsonv.Nil(), err
 		}
 	}
-	state.Obj.Set("at", pyjson.Integer(int(at)))
+	state.Obj.Set("at", jsonv.Integer(int(at)))
 	if err := writeState(tx, team, state); err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	return state, nil
 }
 
-// MarkStartFailed entspricht orchestrator.mark_start_failed.
-func MarkStartFailed(db *store.DB, tx *store.Tx, team Team) (pyjson.Value, error) {
+// MarkStartFailed schreibt den Startzustand als `failed`.
+func MarkStartFailed(db *store.DB, tx *store.Tx, team Team) (jsonv.Value, error) {
 	state, err := startState(db, team)
 	if err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	now, err := nowMS()
 	if err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	at, err := stateNumber(state, "at", now)
 	if err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	if at == 0 {
 		at = now
 	}
 	attempt, err := stateNumber(state, "attempt", 1)
 	if err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	if attempt == 0 {
 		attempt = 1
 	}
 	reason, err := stateText(state, "reason")
 	if err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	terminal, err := stateText(state, "terminal")
 	if err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
-	data := pyjson.Fields(
-		"at", pyjson.Integer(int(at)),
-		"attempt", pyjson.Integer(int(attempt)),
-		"state", pyjson.String("failed"),
-		"reason", pyjson.String(reason),
-		"terminal", pyjson.String(terminal),
-		"failed_at", pyjson.Integer(int(now)),
+	data := jsonv.Fields(
+		"at", jsonv.Integer(int(at)),
+		"attempt", jsonv.Integer(int(attempt)),
+		"state", jsonv.String("failed"),
+		"reason", jsonv.String(reason),
+		"terminal", jsonv.String(terminal),
+		"failed_at", jsonv.Integer(int(now)),
 	)
 	if err := writeState(tx, team, data); err != nil {
-		return pyjson.Nil(), err
+		return jsonv.Nil(), err
 	}
 	return data, nil
 }
 
-// ClearStart entspricht orchestrator.clear_start (leerer Zustand).
+// ClearStart löscht den Startzustand eines Teams.
 func ClearStart(db *store.DB, tx *store.Tx, team Team) error {
 	return metaSet(tx, startKey(team.Name), "")
 }
@@ -226,12 +228,13 @@ func clearStart(db *store.DB, tx *store.Tx, team Team) error {
 	return ClearStart(db, tx, team)
 }
 
-// startDone entspricht orchestrator._start_done.
-func startDone(db *store.DB, row pyjson.Value, terminal string) (bool, error) {
+// startDone meldet, ob der Start abgeschlossen ist: Status `done` oder keine
+// laufende Session.
+func startDone(db *store.DB, row jsonv.Value, terminal string) (bool, error) {
 	if terminal == "" {
 		return false, nil
 	}
-	if row.IsObject() && row.Obj.GetOr("address").Kind == pyjson.StringKind &&
+	if row.IsObject() && row.Obj.GetOr("address").Kind == jsonv.StringKind &&
 		row.Obj.GetOr("address").Text == terminal {
 		word, ok, err := Status(row)
 		return ok && word == "done", err
@@ -244,8 +247,8 @@ func startDone(db *store.DB, row pyjson.Value, terminal string) (bool, error) {
 	return ok && word == "done", err
 }
 
-// StartAction entspricht orchestrator.start_action.
-func StartAction(db *store.DB, data *roster.Data, team Team, row pyjson.Value, state pyjson.Value, now *int64) (string, error) {
+// StartAction bewertet einen Start: answered, failed, wait, retry oder fail.
+func StartAction(db *store.DB, data *roster.Data, team Team, row jsonv.Value, state jsonv.Value, now *int64) (string, error) {
 	if !state.IsObject() {
 		return "answered", nil
 	}
@@ -307,7 +310,7 @@ func StartAction(db *store.DB, data *roster.Data, team Team, row pyjson.Value, s
 	return "fail", nil
 }
 
-// ticketTeams entspricht orchestrator._ticket_teams.
+// ticketTeams ordnet Ticket-IDs ihrem Team zu.
 func ticketTeams(db *store.DB, data *roster.Data) (map[string]string, error) {
 	teamsByTicket := map[string]string{}
 	rows, err := tickets(db)
@@ -332,7 +335,7 @@ func ticketTeams(db *store.DB, data *roster.Data) (map[string]string, error) {
 	return teamsByTicket, nil
 }
 
-// startMarker entspricht orchestrator._start_marker.
+// startMarker liefert Position und Zeitpunkt des letzten Orchestratorstarts.
 func startMarker(rows []store.Event, teamName string) (int, int64) {
 	marker := -1
 	at := int64(0)
@@ -360,7 +363,7 @@ func startMarker(rows []store.Event, teamName string) (int, int64) {
 	return marker, at
 }
 
-// isTeamEvent entspricht orchestrator._is_team_event.
+// isTeamEvent meldet, ob ein Ereignis zum Team gehört.
 func isTeamEvent(row store.Event, teamName string, owners map[string]string) bool {
 	ticket := eventText(row.Ticket)
 	if ticket != "" {
@@ -373,7 +376,8 @@ func isTeamEvent(row store.Event, teamName string, owners map[string]string) boo
 	return false
 }
 
-// DispatchesSinceStart entspricht orchestrator.dispatches_since_start.
+// DispatchesSinceStart zählt die Dispatches des Orchestrators seit dem letzten
+// Start.
 func DispatchesSinceStart(db *store.DB, data *roster.Data, team Team, rows []store.Event) (int, error) {
 	if rows == nil {
 		var err error
@@ -414,7 +418,8 @@ func DispatchesSinceStart(db *store.DB, data *roster.Data, team Team, rows []sto
 	return total, nil
 }
 
-// restartDue entspricht orchestrator.restart_due.
+// restartDue meldet, ob der Dispatch-Zähler einen Neustart verlangt, samt
+// Begründung.
 func restartDue(db *store.DB, data *roster.Data, team Team) (bool, string) {
 	dispatches, _, _ := policy(team)
 	if dispatches <= 0 {
@@ -430,7 +435,7 @@ func restartDue(db *store.DB, data *roster.Data, team Team) (bool, string) {
 	return true, "Zähler: " + strconv.Itoa(count) + " Dispatches seit dem letzten Start"
 }
 
-// activityMS entspricht orchestrator._activity_ms.
+// activityMS liefert den Zeitpunkt der letzten Orchestrator-Aktivität im Team.
 func activityMS(db *store.DB, data *roster.Data, teamName string, rows []store.Event) (int64, error) {
 	if rows == nil {
 		var err error
@@ -458,13 +463,13 @@ func activityMS(db *store.DB, data *roster.Data, teamName string, rows []store.E
 	return last, nil
 }
 
-// terminalActivity entspricht orchestrator._terminal_activity.
-func terminalActivity(row pyjson.Value) int64 {
+// terminalActivity liefert den jüngsten Zeitstempel eines Terminals.
+func terminalActivity(row jsonv.Value) int64 {
 	if !row.IsObject() {
 		return 0
 	}
 	address := row.Obj.GetOr("address")
-	if !address.Truthy() || address.Kind != pyjson.StringKind {
+	if !address.IsTruthy() || address.Kind != jsonv.StringKind {
 		return 0
 	}
 	data, err := hc.Get(address.Text)
@@ -476,7 +481,7 @@ func terminalActivity(row pyjson.Value) int64 {
 			return 0
 		}
 		value := data.Obj.GetOr(key)
-		if value.Kind != pyjson.NumberKind {
+		if value.Kind != jsonv.NumberKind {
 			continue
 		}
 		number, err := strconv.ParseInt(value.Text, 10, 64)
@@ -488,7 +493,7 @@ func terminalActivity(row pyjson.Value) int64 {
 	return 0
 }
 
-// SleepGap entspricht orchestrator.sleep_gap.
+// SleepGap meldet, ob seit dem letzten Tick eine lange Pause lag.
 func SleepGap(db *store.DB, now *int64) (bool, error) {
 	raw, found, err := db.MetaValue("last_tick")
 	if err != nil {
@@ -513,7 +518,7 @@ func SleepGap(db *store.DB, now *int64) (bool, error) {
 	return moment-last >= sleepGapMinutes*minute, nil
 }
 
-// idleResetMS entspricht orchestrator._idle_reset_ms.
+// idleResetMS liefert den Zeitpunkt der letzten Leerlauf-Rücksetzung.
 func idleResetMS(db *store.DB, teamName string) int64 {
 	raw, found, err := db.MetaValue(idleResetKey(teamName))
 	if err != nil || !found {
@@ -526,7 +531,7 @@ func idleResetMS(db *store.DB, teamName string) int64 {
 	return number
 }
 
-// ResetIdle entspricht orchestrator.reset_idle.
+// ResetIdle merkt sich den Zeitpunkt der Leerlauf-Rücksetzung.
 func ResetIdle(db *store.DB, tx *store.Tx, team Team, now *int64) (int64, error) {
 	moment := int64(0)
 	var err error
@@ -544,10 +549,11 @@ func ResetIdle(db *store.DB, tx *store.Tx, team Team, now *int64) (int64, error)
 	return moment, nil
 }
 
-// IdleDue entspricht orchestrator.idle_due.
-func IdleDue(db *store.DB, data *roster.Data, team Team, row pyjson.Value, now *int64) (bool, string, error) {
+// IdleDue meldet, ob ein Orchestrator ohne Ausgabe oder Aufruf zu lange
+// leerläuft.
+func IdleDue(db *store.DB, data *roster.Data, team Team, row jsonv.Value, now *int64) (bool, string, error) {
 	_, idle, _ := policy(team)
-	if idle <= 0 || !row.Truthy() || Busy(row) {
+	if idle <= 0 || !row.IsTruthy() || Busy(row) {
 		return false, "", nil
 	}
 	moment := int64(0)
@@ -587,8 +593,8 @@ func IdleDue(db *store.DB, data *roster.Data, team Team, row pyjson.Value, now *
 	return true, "Leerlauf: " + strconv.Itoa(idle) + " Min. ohne Ausgabe oder heddle-Aufruf", nil
 }
 
-// mentionsOrchestrator entspricht orchestrator._mentions_orchestrator.
-func mentionsOrchestrator(comment *pyjson.Object) bool {
+// mentionsOrchestrator meldet, ob ein Kommentar den Orchestrator erwähnt.
+func mentionsOrchestrator(comment *jsonv.Object) bool {
 	raw, _ := comment.Get("mentions")
 	for _, item := range arrayOf(raw) {
 		if text, ok := item.(string); ok && strings.ToLower(text) == "orchestrator" {
@@ -621,8 +627,9 @@ func mentionsOrchestrator(comment *pyjson.Object) bool {
 	return false
 }
 
-// WaitsOnOrchestrator entspricht orchestrator.waits_on_orchestrator.
-func WaitsOnOrchestrator(db *store.DB, ticket *pyjson.Object, rows []store.Event) (bool, error) {
+// WaitsOnOrchestrator meldet, ob ein Ticket auf eine Antwort des Orchestrators
+// wartet.
+func WaitsOnOrchestrator(db *store.DB, ticket *jsonv.Object, rows []store.Event) (bool, error) {
 	raw, _ := ticket.Get("waiting")
 	for _, item := range arrayOf(raw) {
 		if text, ok := item.(string); ok && strings.ToLower(text) == "orchestrator" {
@@ -680,7 +687,8 @@ func WaitsOnOrchestrator(db *store.DB, ticket *pyjson.Object, rows []store.Event
 	return true, nil
 }
 
-// WaitingTickets entspricht orchestrator.waiting_tickets.
+// WaitingTickets liefert die Tickets eines Teams, die auf den Orchestrator
+// warten.
 func WaitingTickets(db *store.DB, data *roster.Data, teamName string, rows []store.Event) ([]string, error) {
 	if rows == nil {
 		var err error
@@ -722,7 +730,7 @@ func WaitingTickets(db *store.DB, data *roster.Data, teamName string, rows []sto
 	return waiting, nil
 }
 
-// Restart entspricht orchestrator.restart: beenden und frisch starten.
+// Restart beendet den Orchestrator und startet ihn frisch.
 func Restart(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reason, actor string, attempt int) (OrchestratorStart, error) {
 	started, err := restartCore(db, tx, data, team, reason, actor, attempt)
 	if err != nil {
@@ -734,9 +742,9 @@ func Restart(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reason, a
 	return started, nil
 }
 
-// RestartDeferred entspricht orchestrator.restart ohne das Lesemodell. Der
-// Aufrufer (der Tick) schreibt Index und `meta.rev` wie die Python-CLI erst
-// einmal am Ende der Transaktion.
+// RestartDeferred startet den Orchestrator neu, ohne das Lesemodell zu
+// schreiben. Der Aufrufer (der Tick) schreibt Index und `meta.rev` erst am Ende
+// der Transaktion.
 func RestartDeferred(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reason, actor string, attempt int) (OrchestratorStart, error) {
 	return restartCore(db, tx, data, team, reason, actor, attempt)
 }
@@ -748,7 +756,7 @@ func restartCore(db *store.DB, tx *store.Tx, data *roster.Data, team Team, reaso
 	}
 	live, err := hc.Live()
 	if err != nil {
-		live = map[string]pyjson.Value{}
+		live = map[string]jsonv.Value{}
 	}
 	for _, target := range data.OrchestratorTargets(team.Name) {
 		if _, ok := live[target]; ok && !hc.Kill(target) {

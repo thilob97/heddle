@@ -1,5 +1,5 @@
-// Startprompts und Projektkontext wie fablib/agents.start_prompt,
-// fablib/agents.orchestrator_prompt und fablib/repos.
+// Startprompts und Projektkontext: Preamble, Rollenprompt, Lehren und
+// Ticket-Steckbrief.
 package wake
 
 import (
@@ -10,22 +10,22 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// emptyLessons entspricht repos.EMPTY_LESSONS.
+// emptyLessons ist der Text, wenn noch keine Lehren bestätigt sind.
 const emptyLessons = "- noch keine bestätigten Lehren"
 
-// lessonLimit entspricht repos.LESSON_LIMIT.
+// lessonLimit ist die Höchstzahl der Lehren in einem Prompt.
 const lessonLimit = 8
 
 var placeholderRE = regexp.MustCompile(`\{([a-z_]+)\}`)
 var lessonMarkerRE = regexp.MustCompile(`^(?:[-*+]|\d+\.)\s+`)
 
-// promptText entspricht prompts.text: Prompt aus der DB; fehlt er, ein Fehler.
+// promptText lädt einen Prompt aus der DB; fehlt er, ist das ein Fehler.
 func promptText(db *store.DB, rel string) (string, error) {
 	text, found, err := db.PromptGet(rel)
 	if err != nil {
@@ -37,7 +37,7 @@ func promptText(db *store.DB, rel string) (string, error) {
 	return text, nil
 }
 
-// fill entspricht agents._fill.
+// fill ersetzt `{name}`-Platzhalter durch die übergebenen Werte.
 func fill(text string, values map[string]string) string {
 	return placeholderRE.ReplaceAllStringFunc(text, func(match string) string {
 		name := match[1 : len(match)-1]
@@ -48,15 +48,15 @@ func fill(text string, values map[string]string) string {
 	})
 }
 
-// lessonLines entspricht repos._lesson_lines.
+// lessonLines liest die bestätigten Lehren als einzelne Zeilen.
 func lessonLines(text string) []string {
 	lines := []string{}
 	for _, raw := range splitLines(text) {
-		line := pyStrip(raw)
+		line := trimText(raw)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		line = pyStrip(lessonMarkerRE.ReplaceAllString(line, ""))
+		line = trimText(lessonMarkerRE.ReplaceAllString(line, ""))
 		if line != "" {
 			lines = append(lines, line)
 		}
@@ -64,7 +64,7 @@ func lessonLines(text string) []string {
 	return lines
 }
 
-// lessons entspricht repos.lessons: die letzten `limit` Lehren eines Repos.
+// lessons liefert die letzten Lehren eines Repos.
 func lessons(raw string) []string {
 	_, target, ok := reports.RepoFile(raw, "lessons.md")
 	if !ok {
@@ -81,7 +81,7 @@ func lessons(raw string) []string {
 	return lines
 }
 
-// lessonsText entspricht repos.lessons_text.
+// lessonsText formatiert die Lehren eines Repos als Aufzählung.
 func lessonsText(raw string) string {
 	lines := lessons(raw)
 	if len(lines) == 0 {
@@ -94,7 +94,7 @@ func lessonsText(raw string) string {
 	return strings.Join(parts, "\n")
 }
 
-// lessonsMany entspricht repos.lessons_many.
+// lessonsMany sammelt die Lehren mehrerer Repos, bei Bedarf mit Repo-Namen.
 func lessonsMany(paths []string) []string {
 	type group struct {
 		name  string
@@ -130,7 +130,7 @@ func lessonsMany(paths []string) []string {
 	return flat
 }
 
-// contextForEntry entspricht context.for_entry ohne `paths`.
+// contextForEntry baut den Projektkontext eines Teams ohne Zusatzpfade.
 func contextForEntry(data *roster.Data, team Team) (string, error) {
 	result, err := reports.BuildContext(reports.ContextOptions{
 		Roster: data,
@@ -143,9 +143,9 @@ func contextForEntry(data *roster.Data, team Team) (string, error) {
 	return result.Text, nil
 }
 
-// contextForTicket entspricht context.for_ticket: Steckbrief des Ticket-Repos
-// und Team-Brief.
-func contextForTicket(data *roster.Data, ticket *pyjson.Object) (string, error) {
+// contextForTicket baut den Projektkontext aus Steckbrief des Ticket-Repos und
+// Team-Brief.
+func contextForTicket(data *roster.Data, ticket *jsonv.Object) (string, error) {
 	repo, err := ticketOptional(ticket, "repo")
 	if err != nil {
 		return "", err
@@ -156,7 +156,7 @@ func contextForTicket(data *roster.Data, ticket *pyjson.Object) (string, error) 
 		if err != nil {
 			return "", err
 		}
-		if entry.Truthy() {
+		if entry.IsTruthy() {
 			name, err := strOr(entry.Obj.GetOr("name"))
 			if err != nil {
 				return "", err
@@ -183,17 +183,17 @@ func contextForTicket(data *roster.Data, ticket *pyjson.Object) (string, error) 
 	return result.Text, nil
 }
 
-// ticketText entspricht render.ticket_text ohne Zusatzdaten.
-func ticketText(ticket *pyjson.Object) string {
-	var cost *pyjson.Object
+// ticketText liefert den Ticket-Text ohne Zusatzdaten.
+func ticketText(ticket *jsonv.Object) string {
+	var cost *jsonv.Object
 	if raw, ok := ticket.Get("cost"); ok {
 		cost = objectOf(raw)
 	}
 	return index.TicketText(ticket, nil, cost, nil, nil)
 }
 
-// startPrompt entspricht agents.start_prompt.
-func startPrompt(db *store.DB, data *roster.Data, ticket *pyjson.Object, entry Agent, reviewer *string) (string, error) {
+// startPrompt baut den Startprompt für einen Agenten an einem Ticket.
+func startPrompt(db *store.DB, data *roster.Data, ticket *jsonv.Object, entry Agent, reviewer *string) (string, error) {
 	id, err := ticketTextValue(ticket, "id")
 	if err != nil {
 		return "", err
@@ -257,7 +257,7 @@ func startPrompt(db *store.DB, data *roster.Data, ticket *pyjson.Object, entry A
 		rstripText(ticketText(ticket)) + "\n", nil
 }
 
-// orchestratorPrompt entspricht agents.orchestrator_prompt.
+// orchestratorPrompt baut den Startprompt für einen Team-Orchestrator.
 func orchestratorPrompt(db *store.DB, data *roster.Data, team Team) (string, error) {
 	lines := lessonsMany(team.Repos)
 	text := emptyLessons
@@ -283,7 +283,7 @@ func orchestratorPrompt(db *store.DB, data *roster.Data, team Team) (string, err
 	return fill(prompt, map[string]string{"lessons": text, "context": contextText}), nil
 }
 
-// orchestratorDir entspricht agents.orchestrator_dir.
+// orchestratorDir liefert das Arbeitsverzeichnis eines Team-Orchestrators.
 func orchestratorDir(team string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -296,9 +296,9 @@ func orchestratorDir(team string) (string, error) {
 	return filepath.Join(base, team), nil
 }
 
-// intText entspricht `int(str(value).strip())` mit Vorgabe.
+// intText liest eine Zahl aus Text, begrenzt auf `maximum`, sonst `fallback`.
 func intText(value roster.Value, fallback, maximum int) int {
-	if value.Kind != pyjson.NumberKind && value.Kind != pyjson.StringKind {
+	if value.Kind != jsonv.NumberKind && value.Kind != jsonv.StringKind {
 		return fallback
 	}
 	number, err := strconv.Atoi(strings.TrimSpace(value.Text))

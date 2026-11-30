@@ -11,7 +11,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/contract"
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -92,11 +92,11 @@ func flowList(args []string, env Env) error {
 		return err
 	}
 	if p.switches["--json"] {
-		array := pyjson.Array{}
+		array := jsonv.Array{}
 		for _, row := range rows {
 			array = append(array, row)
 		}
-		text, err := pyjson.MarshalString(array)
+		text, err := jsonv.MarshalString(array)
 		if err != nil {
 			return err
 		}
@@ -135,8 +135,8 @@ func scalarText(value any) (string, error) {
 	return "", errUsage
 }
 
-// textOf entspricht str(row[schlüssel]) für Textfelder.
-func textOf(row *pyjson.Object, key string) string {
+// textOf liefert den Text eines Zeilenfelds.
+func textOf(row *jsonv.Object, key string) string {
 	value, _ := row.Get(key)
 	text, err := scalarText(value)
 	if err != nil {
@@ -147,7 +147,7 @@ func textOf(row *pyjson.Object, key string) string {
 
 // lengthOrEmpty entspricht `len(wert or [])`.
 func lengthOrEmpty(value any) int {
-	if array, ok := value.(pyjson.Array); ok {
+	if array, ok := value.(jsonv.Array); ok {
 		return len(array)
 	}
 	return 0
@@ -172,11 +172,11 @@ func flowRuns(args []string, env Env) error {
 		return err
 	}
 	if p.switches["--json"] {
-		array := pyjson.Array{}
+		array := jsonv.Array{}
 		for _, run := range runs {
 			array = append(array, flowRunValue(run))
 		}
-		text, err := pyjson.MarshalString(array)
+		text, err := jsonv.MarshalString(array)
 		if err != nil {
 			return err
 		}
@@ -203,15 +203,15 @@ func flowRuns(args []string, env Env) error {
 	return nil
 }
 
-// flowRunValue entspricht flows.runs für einen Lauf.
-func flowRunValue(run store.FlowRun) *pyjson.Object {
+// flowRunValue formatiert einen Lauf als JSON-Objekt.
+func flowRunValue(run store.FlowRun) *jsonv.Object {
 	outputs, ok := run.Data.Get("outputs")
 	if !ok || !isSet(outputs) {
-		outputs = pyjson.New()
+		outputs = jsonv.New()
 	}
-	steps := pyjson.Array{}
+	steps := jsonv.Array{}
 	for _, step := range run.Steps {
-		steps = append(steps, pyjson.New().
+		steps = append(steps, jsonv.New().
 			Set("run", step.Run).
 			Set("position", step.Position).
 			Set("node", step.Node).
@@ -220,7 +220,7 @@ func flowRunValue(run store.FlowRun) *pyjson.Object {
 			Set("data", step.Data).
 			Set("at", step.At))
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("id", run.ID).
 		Set("workflow", run.Workflow).
 		Set("status", run.Status).
@@ -233,7 +233,7 @@ func flowRunValue(run store.FlowRun) *pyjson.Object {
 }
 
 // orEmptyText entspricht `data.get(key) or ""` für Textfelder.
-func flowFieldText(data *pyjson.Object, key string) string {
+func flowFieldText(data *jsonv.Object, key string) string {
 	value, ok := data.Get(key)
 	if !ok || !isSet(value) {
 		return ""
@@ -260,9 +260,9 @@ func isSet(value any) bool {
 		return typed != 0
 	case float64:
 		return typed != 0
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed) > 0
-	case *pyjson.Object:
+	case *jsonv.Object:
 		return typed.Len() > 0
 	}
 	return true

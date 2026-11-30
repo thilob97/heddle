@@ -1,13 +1,13 @@
 package cli
 
-// `context`: Prompt-Kontext aus Steckbrief und Team-Brief wie cmd_context.
+// `context`: Prompt-Kontext aus Steckbrief und Team-Brief.
 
 import (
 	"fmt"
 	"unicode/utf8"
 
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/roster"
 )
@@ -64,8 +64,8 @@ func cmdContext(args []string, env Env) error {
 		}
 		if entry.IsObject() {
 			briefValue := entry.Obj.GetOr("brief")
-			if briefValue.Truthy() {
-				brief, err := briefValue.PyStr()
+			if briefValue.IsTruthy() {
+				brief, err := briefValue.ScalarText()
 				if err != nil {
 					return errUsage
 				}
@@ -104,7 +104,7 @@ func cmdContext(args []string, env Env) error {
 		if hasTeam {
 			scope = "team"
 		}
-		payload := pyjson.New().
+		payload := jsonv.New().
 			Set("text", report.Text).
 			Set("chars", utf8.RuneCountInString(report.Text)).
 			Set("limit", limit).
@@ -112,7 +112,7 @@ func cmdContext(args []string, env Env) error {
 			Set("scope", scope).
 			Set("id", idValue).
 			Set("team", teamValue)
-		text, err := pyjson.MarshalString(payload)
+		text, err := jsonv.MarshalString(payload)
 		if err != nil {
 			return err
 		}
@@ -129,17 +129,17 @@ func cmdContext(args []string, env Env) error {
 func teamPaths(entry roster.Value) ([]string, string, error) {
 	repos := []string{}
 	for _, item := range entry.Obj.GetOr("repos").ItemsOrNil() {
-		text, err := item.PyStr()
+		text, err := item.ScalarText()
 		if err != nil {
 			return nil, "", errUsage
 		}
 		repos = append(repos, text)
 	}
 	briefValue := entry.Obj.GetOr("brief")
-	if !briefValue.Truthy() {
+	if !briefValue.IsTruthy() {
 		return repos, "", nil
 	}
-	brief, err := briefValue.PyStr()
+	brief, err := briefValue.ScalarText()
 	if err != nil {
 		return nil, "", errUsage
 	}

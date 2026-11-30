@@ -1,21 +1,21 @@
-// Team-Einträge aus dem Roster, roh wie agents.load sie liefert: für Repos,
-// Statistik und Kontext zählen Name, Fabric, Repos und Brief.
+// Team-Einträge aus dem Roster für Repos, Statistik und Kontext:
+// Name, Fabric, Repos und Brief.
 package reports
 
 import (
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// DefaultFabric entspricht teams.DEFAULT_FABRIC.
+// DefaultFabric ist der Standard-Fabric-Name.
 const DefaultFabric = "standard"
 
 // TeamSpec ist ein Team-Eintrag aus dem Roster.
 type TeamSpec struct {
-	Raw    *pyjson.Object
+	Raw    *jsonv.Object
 	Name   string
 	Fabric string
 	Repos  []string
@@ -23,7 +23,7 @@ type TeamSpec struct {
 }
 
 // teamField liest ein Feld eines Team-Eintrags; fehlt es, ist es nil.
-func teamField(entry *pyjson.Object, key string) any {
+func teamField(entry *jsonv.Object, key string) any {
 	value, _ := entry.Get(key)
 	return value
 }
@@ -42,22 +42,22 @@ func LoadTeams(db *store.DB) ([]TeamSpec, error) {
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := pyjson.Parse(roster.Dump(roster.ObjectValue(data.Root())))
+	parsed, err := jsonv.Parse(roster.Dump(roster.ObjectValue(data.Root())))
 	if err != nil {
 		return nil, err
 	}
-	rosterObject, ok := parsed.(*pyjson.Object)
+	rosterObject, ok := parsed.(*jsonv.Object)
 	if !ok {
 		return nil, failf("Roster ist kein JSON-Objekt")
 	}
 	teamsValue, _ := rosterObject.Get("teams")
-	entries, ok := teamsValue.(pyjson.Array)
+	entries, ok := teamsValue.(jsonv.Array)
 	if !ok {
 		return nil, nil
 	}
 	var out []TeamSpec
 	for _, value := range entries {
-		entry, ok := value.(*pyjson.Object)
+		entry, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -69,7 +69,7 @@ func LoadTeams(db *store.DB) ([]TeamSpec, error) {
 		}
 		spec.Fabric = fabric
 		spec.Brief = fieldText(teamField(entry, "brief"))
-		if repos, ok := teamField(entry, "repos").(pyjson.Array); ok {
+		if repos, ok := teamField(entry, "repos").(jsonv.Array); ok {
 			for _, item := range repos {
 				spec.Repos = append(spec.Repos, fieldText(item))
 			}
@@ -92,8 +92,8 @@ func TeamRepos(db *store.DB) ([]string, error) {
 	return repos, nil
 }
 
-// FabricNames entspricht teams.fabric_names: `standard` steht vorn und
-// existiert immer.
+// FabricNames liefert die Fabric-Namen; standard steht vorn und existiert
+// immer.
 func FabricNames(db *store.DB) ([]string, error) {
 	_, found, err := db.ConfigGet(store.RosterKey)
 	if err != nil {
@@ -105,19 +105,19 @@ func FabricNames(db *store.DB) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		parsed, err := pyjson.Parse(roster.Dump(roster.ObjectValue(data.Root())))
+		parsed, err := jsonv.Parse(roster.Dump(roster.ObjectValue(data.Root())))
 		if err != nil {
 			return nil, err
 		}
-		rosterObject, ok := parsed.(*pyjson.Object)
+		rosterObject, ok := parsed.(*jsonv.Object)
 		if !ok {
 			return nil, failf("Roster ist kein JSON-Objekt")
 		}
 		entries, _ := rosterObject.Get("fabrics")
-		if list, ok := entries.(pyjson.Array); ok {
+		if list, ok := entries.(jsonv.Array); ok {
 			seen := map[string]bool{}
 			for _, value := range list {
-				entry, ok := value.(*pyjson.Object)
+				entry, ok := value.(*jsonv.Object)
 				if !ok {
 					continue
 				}
@@ -145,7 +145,7 @@ func FabricNames(db *store.DB) ([]string, error) {
 	return append([]string{DefaultFabric}, names...), nil
 }
 
-// TrimRepo entspricht analytics._trim: nur abschließende Schrägstriche weg.
+// TrimRepo entfernt abschließende Schrägstriche.
 func TrimRepo(path string) string {
 	return strings.TrimRight(path, "/")
 }

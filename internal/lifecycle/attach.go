@@ -9,7 +9,8 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Attach entspricht cli.cmd_attach samt _attach_image.
+// Attach hängt ein Bild als Anhang an ein Ticket: Bytes in die Datenbank,
+// Cache-Datei unter `$HEDDLE_HOME`, optional den Body verlinken.
 func Attach(db *store.DB, rawID, source, actor string, noEdit bool) (string, error) {
 	if foreignTilde(source) {
 		return "", failf("Pfad mit ~Name lässt sich nicht auflösen: %s", source)

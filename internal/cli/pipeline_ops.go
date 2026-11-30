@@ -7,14 +7,14 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// repoTest entspricht repos.test.
+// repoTest prüft ein Repo und liefert das Ergebnis als Text oder JSON.
 func repoTest(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) != 1 {
@@ -30,7 +30,7 @@ func repoTest(args []string, env Env) error {
 		return UserError{fmt.Sprintf(
 			"Prüfskript fehlt: %s; lege es im UI unter Repos an oder mit "+
 				"heddle repo set %s verify --text \"…\" --from mensch",
-			script, pyjson.Repr(top))}
+			script, jsonv.Quote(top))}
 	}
 	db, err := openDB()
 	if err != nil {
@@ -47,11 +47,11 @@ func repoTest(args []string, env Env) error {
 		return asUserError(err)
 	}
 	if p.switches["--json"] {
-		payload := pyjson.New().
+		payload := jsonv.New().
 			Set("exit", result.Code).
 			Set("tail", result.Tail).
 			Set("run_id", result.RunID)
-		text, err := pyjson.MarshalString(payload)
+		text, err := jsonv.MarshalString(payload)
 		if err != nil {
 			return err
 		}
@@ -68,7 +68,7 @@ func repoTest(args []string, env Env) error {
 	return nil
 }
 
-// repoTestRoot entspricht repos._root samt Fehlertexten.
+// repoTestRoot löst den Repo-Pfad auf und verlangt eine Git-Wurzel.
 func repoTestRoot(raw string) (string, error) {
 	path := raw
 	if path == "" {
@@ -87,7 +87,7 @@ func repoTestRoot(raw string) (string, error) {
 	return top, nil
 }
 
-// expandUserPath entspricht os.path.expanduser plus os.path.abspath.
+// expandUserPath löst `~` auf und macht den Pfad absolut.
 func expandUserPath(path string) string {
 	if path == "~" || (len(path) > 1 && path[0] == '~' && path[1] == '/') {
 		if home, err := os.UserHomeDir(); err == nil {

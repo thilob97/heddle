@@ -7,7 +7,7 @@ import (
 	"github.com/thilob97/heddle/internal/config"
 )
 
-// promptSet entspricht dem Set-Zweig von cli.cmd_prompt.
+// promptSet speichert den Prompt-Text und warnt bei unbekannten Platzhaltern.
 func promptSet(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--text", "--team", "--from"}})
 	if err != nil {
@@ -21,7 +21,7 @@ func promptSet(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	// Python lädt den Roster vor der Prüfung des Akteurs; eine fällige
+	// Der Roster wird vor der Prüfung des Akteurs geladen; eine fällige
 	// Migration wird dabei schon geschrieben.
 	session, err := config.LoadForPrompt(db)
 	if err != nil {
@@ -45,7 +45,7 @@ func promptSet(args []string, env Env) error {
 	return nil
 }
 
-// templateSet entspricht dem Set-Zweig von cli.cmd_template.
+// templateSet speichert den Vorlagentext.
 func templateSet(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--text", "--from"}})
 	if err != nil {

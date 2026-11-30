@@ -17,8 +17,8 @@ func configFileTicketID(c *acceptance.Case) string {
 }
 
 // configFileTOMLPath kodiert einen Pfad als TOML-Basic-String. Windows-Pfade
-// brauchen verdoppelte Backslashes; JSON liefert genau diese Maskierung (wie
-// json.dumps im Python-Orakel), aber keine TOML-fremden \x-Escapes.
+// brauchen verdoppelte Backslashes; JSON liefert genau diese Maskierung,
+// aber keine TOML-fremden \x-Escapes.
 func configFileTOMLPath(c *acceptance.Case, path string) string {
 	c.T.Helper()
 	encoded, err := json.Marshal(path)

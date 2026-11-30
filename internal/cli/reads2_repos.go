@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 )
 
@@ -46,9 +46,9 @@ func cmdRepos(args []string, env Env) error {
 		return err
 	}
 	if p.switches["--json"] {
-		array := pyjson.Array{}
+		array := jsonv.Array{}
 		for _, row := range rows {
-			array = append(array, pyjson.New().
+			array = append(array, jsonv.New().
 				Set("path", row.Path).
 				Set("branch", row.Branch).
 				Set("open_tickets", row.OpenTickets).
@@ -56,7 +56,7 @@ func cmdRepos(args []string, env Env) error {
 				Set("lessons_exists", row.LessonsExists).
 				Set("project_exists", row.ProjectExists))
 		}
-		text, err := pyjson.MarshalString(array)
+		text, err := jsonv.MarshalString(array)
 		if err != nil {
 			return err
 		}
@@ -92,7 +92,7 @@ func cmdRepos(args []string, env Env) error {
 	return nil
 }
 
-// splitAdd liest `--add PFAD …` (argparse nargs="+") aus den Argumenten; die
+// splitAdd liest `--add PFAD …` (mehrere Werte) aus den Argumenten; die
 // übrigen Optionen prüft parse.
 func splitAdd(args []string) ([]string, []string, error) {
 	var extra, rest []string
@@ -106,7 +106,7 @@ func splitAdd(args []string) ([]string, []string, error) {
 				index++
 			}
 			if len(extra) == 0 {
-				return nil, nil, errUsage // argparse: mindestens ein Pfad
+				return nil, nil, errUsage // mindestens ein Pfad
 			}
 			index--
 			continue
@@ -147,7 +147,7 @@ func cmdRepo(args []string, env Env) error {
 		return reportsUserError(err)
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.MarshalString(data)
+		text, err := jsonv.MarshalString(data)
 		if err != nil {
 			return err
 		}
@@ -167,7 +167,7 @@ func cmdRepo(args []string, env Env) error {
 		{"project", "Steckbrief"},
 	} {
 		object, _ := data.Get(item[0])
-		entry, _ := object.(*pyjson.Object)
+		entry, _ := object.(*jsonv.Object)
 		exists, _ := entry.Get("exists")
 		state := "fehlt"
 		if flag, ok := exists.(bool); ok && flag {
@@ -176,7 +176,7 @@ func cmdRepo(args []string, env Env) error {
 		fmt.Fprintf(env.Stdout, "%s: %s\n", item[1], state)
 	}
 	project, _ := data.Get("project")
-	projectEntry, _ := project.(*pyjson.Object)
+	projectEntry, _ := project.(*jsonv.Object)
 	exists, _ := projectEntry.Get("exists")
 	if flag, ok := exists.(bool); ok && !flag {
 		fmt.Fprintln(env.Stdout, "Vorlage für den Steckbrief:")

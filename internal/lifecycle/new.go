@@ -18,16 +18,17 @@ import (
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/index"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// templateNameRE entspricht templates.NAME_RE.
+// templateNameRE prüft Vorlagennamen: Buchstabe, dann Buchstaben, Ziffern,
+// _ und -.
 var templateNameRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
-// maxChildren entspricht store.MAX_CHILDREN.
+// maxChildren begrenzt die Unter-Tickets eines Tickets.
 const maxChildren = 3
 
 // NewInput sind die Optionen von `new`.
@@ -41,15 +42,15 @@ type NewInput struct {
 	Issue *int64
 }
 
-// New entspricht dem Pfad von cli.cmd_new ohne Wecken.
+// New legt ein Ticket ohne Wecken an.
 func New(db *store.DB, in NewInput) (string, error) {
 	return NewWith(db, in, nil)
 }
 
-// NewWith entspricht cli.cmd_new samt dem `@orchestrator`-Kommentar und der
-// Weckung: `after` läuft in derselben Transaktion nach dem created-Ereignis
-// und vor dem zweiten Speichern. Ohne `after` ist es der Entwurfspfad.
-func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) error) (string, error) {
+// NewWith legt ein Ticket samt `@orchestrator`-Kommentar und Weckung an:
+// `after` läuft in derselben Transaktion nach dem created-Ereignis und vor
+// dem zweiten Speichern. Ohne `after` ist es der Entwurfspfad.
+func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *jsonv.Object) error) (string, error) {
 	sentence := squeezeSpaces(in.Sentence)
 	template := ""
 	if in.Template != nil {
@@ -81,7 +82,7 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 		title := truncateRunes(sentence, 80)
 		body := "## Auftrag\n" + sentence
 		createdText := sentence
-		var issueObject *pyjson.Object
+		var issueObject *jsonv.Object
 		if in.Issue != nil {
 			if err := gitflow.RequireGithubIssues(repo); err != nil {
 				return err
@@ -122,7 +123,7 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 			}
 			body = strings.Join(parts, "\n\n")
 			title = issueTitle
-			issueObject = pyjson.New().
+			issueObject = jsonv.New().
 				Set("number", issueNumber).
 				Set("url", url).
 				Set("title", issueTitle)
@@ -153,8 +154,7 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 			parentID, _ := parent.Get("id")
 			ticket.Set("parent", parentID)
 		}
-		// Zweimal speichern wie cmd_new: der zweite Aufruf frischt
-		// `updated_at` auf.
+		// Zweimal speichern: der zweite Aufruf frischt `updated_at` auf.
 		if err := save(db, tx, ticket, true); err != nil {
 			return err
 		}
@@ -180,8 +180,8 @@ func NewWith(db *store.DB, in NewInput, after func(*store.Tx, *pyjson.Object) er
 	return tid, nil
 }
 
-// newTarget entspricht dem Repo-/Eltern-Teil von cmd_new.
-func newTarget(db *store.DB, in NewInput) (*pyjson.Object, string, error) {
+// newTarget löst Eltern-Ticket und Repo aus den Optionen auf.
+func newTarget(db *store.DB, in NewInput) (*jsonv.Object, string, error) {
 	if in.Parent != nil && *in.Parent != "" {
 		parent, err := loadTicket(db, *in.Parent)
 		if err != nil {
@@ -191,11 +191,11 @@ func newTarget(db *store.DB, in NewInput) (*pyjson.Object, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		if truthy(field(parent, "parent")) {
+		if isTruthy(field(parent, "parent")) {
 			return nil, "", failf("%s ist selbst ein Unter-Ticket; Unter-Tickets gehen nur eine Ebene tief", parentID)
 		}
 		parentRepo := field(parent, "repo")
-		if !truthy(parentRepo) {
+		if !isTruthy(parentRepo) {
 			return nil, "", failf("%s hat kein Repo; Unter-Tickets erben das Repo des Eltern-Tickets", parentID)
 		}
 		repo, err := absRepo(ticketTextOf(parentRepo))
@@ -250,13 +250,13 @@ func newTarget(db *store.DB, in NewInput) (*pyjson.Object, string, error) {
 	return nil, repo, nil
 }
 
-// openChildren entspricht cli._open_children: offene Unter-Tickets.
-func openChildren(db *store.DB, parentID string) ([]*pyjson.Object, error) {
+// openChildren liefert die offenen Unter-Tickets eines Tickets.
+func openChildren(db *store.DB, parentID string) ([]*jsonv.Object, error) {
 	rows, err := db.AllTicketData()
 	if err != nil {
 		return nil, err
 	}
-	var out []*pyjson.Object
+	var out []*jsonv.Object
 	for _, row := range rows {
 		ticket, err := ticketFromRow(row)
 		if err != nil {
@@ -275,13 +275,13 @@ func openChildren(db *store.DB, parentID string) ([]*pyjson.Object, error) {
 	return out, nil
 }
 
-// blankTicket entspricht store.blank_ticket samt Feldreihenfolge.
-func blankTicket(tid, title, body, repo, createdBy string) (*pyjson.Object, error) {
+// blankTicket baut ein leeres Ticket in fester Feldreihenfolge.
+func blankTicket(tid, title, body, repo, createdBy string) (*jsonv.Object, error) {
 	at, err := clock.NowMS()
 	if err != nil {
 		return nil, err
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("id", tid).
 		Set("title", title).
 		Set("status", "draft").
@@ -292,20 +292,20 @@ func blankTicket(tid, title, body, repo, createdBy string) (*pyjson.Object, erro
 		Set("branch", nil).
 		Set("worktree", nil).
 		Set("assignee", nil).
-		Set("blocked_by", pyjson.Array{}).
-		Set("waiting", pyjson.Array{}).
+		Set("blocked_by", jsonv.Array{}).
+		Set("waiting", jsonv.Array{}).
 		Set("created_at", at).
 		Set("updated_at", at).
 		Set("created_by", createdBy).
-		Set("comments", pyjson.Array{}).
-		Set("sessions", pyjson.Array{}).
+		Set("comments", jsonv.Array{}).
+		Set("sessions", jsonv.Array{}).
 		Set("checks", nil).
 		Set("verdict", nil).
 		Set("issue", nil).
 		Set("max_cost", nil), nil
 }
 
-// nullableText entspricht `repo or None`.
+// nullableText bildet einen leeren Text als nil ab.
 func nullableText(text string) any {
 	if text == "" {
 		return nil
@@ -313,12 +313,12 @@ func nullableText(text string) any {
 	return text
 }
 
-// ticketFromRow entspricht store._ticket_from_row.
-func ticketFromRow(row *store.TicketData) (*pyjson.Object, error) {
+// ticketFromRow baut das Ticket-Objekt aus einer Ablagezeile.
+func ticketFromRow(row *store.TicketData) (*jsonv.Object, error) {
 	return index.Ticket(row)
 }
 
-// truncateRunes entspricht `text[:limit]` in Zeichen.
+// truncateRunes kürzt Text auf höchstens `limit` Zeichen.
 func truncateRunes(text string, limit int) string {
 	runes := []rune(text)
 	if len(runes) <= limit {
@@ -327,7 +327,7 @@ func truncateRunes(text string, limit int) string {
 	return string(runes[:limit])
 }
 
-// absRepo entspricht cli._abs_repo.
+// absRepo löst einen Repo-Pfad absolut auf und prüft, dass er ein Ordner ist.
 func absRepo(path string) (string, error) {
 	if foreignTilde(path) {
 		return "", failf("Pfad mit ~Name lässt sich nicht auflösen: %s", path)
@@ -346,8 +346,8 @@ func absRepo(path string) (string, error) {
 	return folder, nil
 }
 
-// mainToplevel entspricht git.main_toplevel: der Haupt-Checkout eines
-// verlinkten Worktrees, sonst die Git-Wurzel.
+// mainToplevel liefert den Haupt-Checkout eines verlinkten Worktrees, sonst
+// die Git-Wurzel.
 func mainToplevel(path string) string {
 	top := reports.Toplevel(path)
 	if top == "" {
@@ -398,12 +398,12 @@ func translateNewlines(text string) string {
 	return strings.ReplaceAll(text, "\r", "\n")
 }
 
-// ticketText entspricht `str(ticket[key])` für Kennungen.
-func ticketText(ticket *pyjson.Object, key string) (string, error) {
+// ticketText liest eine Kennung als Zeichenkette.
+func ticketText(ticket *jsonv.Object, key string) (string, error) {
 	return stringOf(field(ticket, key))
 }
 
-// ticketTextOf entspricht `str(value or "")`.
+// ticketTextOf liefert den Text eines Werts oder einen leeren Text.
 func ticketTextOf(value any) string {
 	text, err := stringOf(value)
 	if err != nil {
@@ -412,7 +412,8 @@ func ticketTextOf(value any) string {
 	return text
 }
 
-// templateShow entspricht templates.show.
+// templateShow liefert den Text einer Vorlage und nennt bei unbekanntem
+// Namen die vorhandenen.
 func templateShow(db *store.DB, name string) (string, error) {
 	value := strings.TrimSpace(name)
 	if !templateNameRE.MatchString(value) {

@@ -1,5 +1,4 @@
-// Textausgaben für Menschen: Ticket, Inbox-Zeile und Zeitangaben wie in
-// fablib.render.
+// Textausgaben für Menschen: Ticket, Inbox-Zeile und Zeitangaben.
 package index
 
 import (
@@ -8,14 +7,13 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// FmtMS entspricht render.fmt_ms: „—“ für 0/None, sonst lokale Zeit ohne
-// Sekunden.
+// FmtMS liefert „—“ für 0/nil, sonst lokale Zeit ohne Sekunden.
 func FmtMS(value any) string {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return "—"
 	}
 	milliseconds, ok := toInt(value)
@@ -25,7 +23,7 @@ func FmtMS(value any) string {
 	return time.UnixMilli(milliseconds).In(time.Local).Format("2006-01-02 15:04")
 }
 
-// ShortHead entspricht render.short_head: höchstens sieben Zeichen.
+// ShortHead kürzt auf höchstens sieben Zeichen.
 func ShortHead(value any) string {
 	return truncate(orDefault(value, "—"), 7)
 }
@@ -38,17 +36,17 @@ var acceptLabels = map[string]string{
 	"done":      "fertig",
 }
 
-func field(object *pyjson.Object, key string) any {
+func field(object *jsonv.Object, key string) any {
 	value, _ := object.Get(key)
 	return value
 }
 
-func fieldObject(object *pyjson.Object, key string) *pyjson.Object {
+func fieldObject(object *jsonv.Object, key string) *jsonv.Object {
 	return asObject(field(object, key))
 }
 
-// acceptLine entspricht render._accept_line: eine Zeile Fortschritt oder "".
-func acceptLine(ticket *pyjson.Object) string {
+// acceptLine liefert eine Zeile Fortschritt oder einen leeren Text.
+func acceptLine(ticket *jsonv.Object) string {
 	steps := fieldObject(fieldObject(ticket, "accept"), "steps")
 	if steps == nil || steps.Len() == 0 {
 		return ""
@@ -56,7 +54,7 @@ func acceptLine(ticket *pyjson.Object) string {
 	order := []string{"cleaned", "done"}
 	pr := fieldObject(ticket, "pr")
 	switch {
-	case steps.Has("pushed") || steps.Has("pr_merged") || (pr != nil && truthy(field(pr, "url"))):
+	case steps.Has("pushed") || steps.Has("pr_merged") || (pr != nil && isTruthy(field(pr, "url"))):
 		order = []string{"pushed", "pr_merged", "cleaned", "done"}
 	case steps.Has("merged"):
 		order = []string{"merged", "cleaned", "done"}
@@ -72,17 +70,17 @@ func acceptLine(ticket *pyjson.Object) string {
 	return "Abnahme: " + strings.Join(parts, " · ")
 }
 
-// costRows entspricht render._cost_rows: gleicher Name, sonst gleiche
+// costRows paart Kostenzeilen nach gleichem Namen, sonst nach gleicher
 // Position.
-func costRows(ticket, cost *pyjson.Object) [][2]*pyjson.Object {
+func costRows(ticket, cost *jsonv.Object) [][2]*jsonv.Object {
 	rows := asArray(field(cost, "sessions"))
 	used := make([]bool, len(rows))
-	var pairs [][2]*pyjson.Object
+	var pairs [][2]*jsonv.Object
 	for index, sessionValue := range asArray(field(ticket, "sessions")) {
 		session := asObject(sessionValue)
-		var row *pyjson.Object
+		var row *jsonv.Object
 		name := field(session, "name")
-		if truthy(name) {
+		if isTruthy(name) {
 			for position, candidateValue := range rows {
 				candidate := asObject(candidateValue)
 				if used[position] {
@@ -108,12 +106,13 @@ func costRows(ticket, cost *pyjson.Object) [][2]*pyjson.Object {
 				}
 			}
 		}
-		pairs = append(pairs, [2]*pyjson.Object{session, row})
+		pairs = append(pairs, [2]*jsonv.Object{session, row})
 	}
 	return pairs
 }
 
-// FormatCost entspricht costs.format_cost.
+// FormatCost formatiert einen Kostenwert als Dollar-Betrag; Unbekanntes wird
+// zu „—“.
 func FormatCost(value any) string {
 	if value == nil {
 		return "—"
@@ -131,7 +130,8 @@ func FormatCost(value any) string {
 	return "$0.00"
 }
 
-// FormatDuration entspricht costs.format_duration.
+// FormatDuration formatiert Millisekunden als Minuten oder Stunden und
+// Minuten; Unbekanntes wird zu „—“.
 func FormatDuration(value any) string {
 	if value == nil {
 		return "—"
@@ -153,15 +153,15 @@ func FormatDuration(value any) string {
 	return fmt.Sprintf("%d h %02d min", hours, rest/60_000)
 }
 
-func costSection(ticket, cost *pyjson.Object) []string {
+func costSection(ticket, cost *jsonv.Object) []string {
 	lines := []string{"", "## Kosten"}
 	for _, pair := range costRows(ticket, cost) {
 		session, row := pair[0], pair[1]
 		text := "- " + orDefault(field(session, "agent"), "—") + " · " +
 			orDefault(field(session, "name"), "—") + " · " +
 			FormatCost(field(row, "cost"))
-		if source := field(row, "source"); truthy(source) {
-			text += " · " + pyStr(source)
+		if source := field(row, "source"); isTruthy(source) {
+			text += " · " + formatText(source)
 		}
 		lines = append(lines, text)
 	}
@@ -173,18 +173,17 @@ func costSection(ticket, cost *pyjson.Object) []string {
 	return lines
 }
 
-func waitSection(waits *pyjson.Object) []string {
+func waitSection(waits *jsonv.Object) []string {
 	lines := []string{"", "## Liegezeiten"}
 	for _, value := range asArray(field(waits, "stages")) {
 		stage := asObject(value)
-		lines = append(lines, "- "+pyStr(field(stage, "label"))+": "+
+		lines = append(lines, "- "+formatText(field(stage, "label"))+": "+
 			FormatDuration(field(stage, "ms")))
 	}
 	return lines
 }
 
-// splitLines entspricht str.splitlines für die in Protokollen üblichen
-// Trennzeichen.
+// splitLines teilt an den in Protokollen üblichen Zeilentrennzeichen.
 func splitLines(text string) []string {
 	if text == "" {
 		return nil
@@ -194,60 +193,60 @@ func splitLines(text string) []string {
 	return strings.Split(normalized, "\n")
 }
 
-// TicketText entspricht render.ticket_text.
-func TicketText(ticket *pyjson.Object, children []*pyjson.Object, cost, waits *pyjson.Object, events []store.Event) string {
+// TicketText baut die Textausgabe eines Tickets.
+func TicketText(ticket *jsonv.Object, children []*jsonv.Object, cost, waits *jsonv.Object, events []store.Event) string {
 	lines := []string{
-		"# " + pyStr(field(ticket, "id")) + " " + pyStr(field(ticket, "title")),
+		"# " + formatText(field(ticket, "id")) + " " + formatText(field(ticket, "title")),
 		"",
 	}
 	meta := []string{
-		"Status: " + pyStr(field(ticket, "status")),
+		"Status: " + formatText(field(ticket, "status")),
 		"Zuständig: " + orDefault(field(ticket, "assignee"), "—"),
 		"Repo: " + orDefault(field(ticket, "repo"), "—"),
 		"Basis: " + orDefault(field(ticket, "base"), "—"),
 		"Branch: " + orDefault(field(ticket, "branch"), "—"),
 		"Worktree: " + orDefault(field(ticket, "worktree"), "—"),
 	}
-	if truthy(field(ticket, "no_change")) {
+	if isTruthy(field(ticket, "no_change")) {
 		meta = append(meta, "ohne Änderung: keine Commits über der Basis")
 	}
-	if parent := field(ticket, "parent"); truthy(parent) {
-		meta = append(meta, "Eltern-Ticket: "+pyStr(parent))
+	if parent := field(ticket, "parent"); isTruthy(parent) {
+		meta = append(meta, "Eltern-Ticket: "+formatText(parent))
 	}
-	if flow := fieldObject(ticket, "flow"); flow != nil && truthy(field(flow, "workflow")) {
+	if flow := fieldObject(ticket, "flow"); flow != nil && isTruthy(field(flow, "workflow")) {
 		meta = append(meta, fmt.Sprintf(
 			"gehört zu Workflow %s, Lauf %s, Schritt %s",
-			pyStr(field(flow, "workflow")), pyStr(field(flow, "run")), pyStr(field(flow, "step"))))
+			formatText(field(flow, "workflow")), formatText(field(flow, "run")), formatText(field(flow, "step"))))
 	}
 	lines = append(lines, meta...)
 	if accept := acceptLine(ticket); accept != "" {
 		lines = append(lines, accept)
 	}
-	if waiting := field(ticket, "waiting"); truthy(waiting) {
-		lines = append(lines, "Wartet auf: "+joinPy(waiting))
+	if waiting := field(ticket, "waiting"); isTruthy(waiting) {
+		lines = append(lines, "Wartet auf: "+joinText(waiting))
 	}
-	if blocked := field(ticket, "blocked_by"); truthy(blocked) {
-		lines = append(lines, "Blockiert durch: "+joinPy(blocked))
+	if blocked := field(ticket, "blocked_by"); isTruthy(blocked) {
+		lines = append(lines, "Blockiert durch: "+joinText(blocked))
 	}
 	checksValue := field(ticket, "checks")
 	checks := asObject(checksValue)
-	if truthy(checksValue) && checks != nil {
+	if isTruthy(checksValue) && checks != nil {
 		lines = append(lines, fmt.Sprintf(
 			"Checks: %s auf HEAD %s (%s)",
-			pyStr(field(checks, "state")), ShortHead(field(checks, "head")), FmtMS(field(checks, "at"))))
+			formatText(field(checks, "state")), ShortHead(field(checks, "head")), FmtMS(field(checks, "at"))))
 	}
 	verdictValue := field(ticket, "verdict")
 	verdict := asObject(verdictValue)
-	if truthy(verdictValue) && verdict != nil {
+	if isTruthy(verdictValue) && verdict != nil {
 		lines = append(lines, fmt.Sprintf(
 			"Urteil: %s von %s auf HEAD %s (%s)",
-			pyStr(field(verdict, "state")), pyStr(field(verdict, "by")),
+			formatText(field(verdict, "state")), formatText(field(verdict, "by")),
 			ShortHead(field(verdict, "head")), FmtMS(field(verdict, "at"))))
 	}
 	lines = append(lines, "")
 	body := ""
-	if value := field(ticket, "body"); truthy(value) {
-		body = pyStr(value)
+	if value := field(ticket, "body"); isTruthy(value) {
+		body = formatText(value)
 	}
 	lines = append(lines, strings.TrimRightFunc(body, unicode.IsSpace))
 
@@ -256,33 +255,33 @@ func TicketText(ticket *pyjson.Object, children []*pyjson.Object, cost, waits *p
 		for _, value := range attachments {
 			item := asObject(value)
 			lines = append(lines, fmt.Sprintf("- ![%s](%s)",
-				pyStr(field(item, "name")), pyStr(field(item, "path"))))
+				formatText(field(item, "name")), formatText(field(item, "path"))))
 		}
 	}
-	if truthy(checksValue) && checks != nil && truthy(field(checks, "tail")) {
+	if isTruthy(checksValue) && checks != nil && isTruthy(field(checks, "tail")) {
 		lines = append(lines, "", "## Letzter Prüflauf", "", "```",
-			pyStr(field(checks, "tail")), "```")
+			formatText(field(checks, "tail")), "```")
 	}
 	if len(children) > 0 {
 		done := 0
 		for _, child := range children {
-			status := pyStr(field(child, "status"))
+			status := formatText(field(child, "status"))
 			if status == "done" || status == "dropped" {
 				done++
 			}
 		}
 		lines = append(lines, "", fmt.Sprintf("## Unter-Tickets (%d/%d erledigt)", done, len(children)))
 		for _, child := range children {
-			lines = append(lines, "- "+pyStr(field(child, "id"))+" · "+
-				pyStr(field(child, "status"))+" · "+pyStr(field(child, "title")))
+			lines = append(lines, "- "+formatText(field(child, "id"))+" · "+
+				formatText(field(child, "status"))+" · "+formatText(field(child, "title")))
 		}
 	}
 	if sessions := asArray(field(ticket, "sessions")); len(sessions) > 0 {
 		lines = append(lines, "", "## Sessions")
 		for _, value := range sessions {
 			session := asObject(value)
-			lines = append(lines, "- "+pyStr(field(session, "agent"))+" · "+
-				pyStr(field(session, "name"))+" · "+pyStr(field(session, "terminal"))+" · "+
+			lines = append(lines, "- "+formatText(field(session, "agent"))+" · "+
+				formatText(field(session, "name"))+" · "+formatText(field(session, "terminal"))+" · "+
 				FmtMS(field(session, "started_at")))
 		}
 	}
@@ -326,27 +325,27 @@ func TicketText(ticket *pyjson.Object, children []*pyjson.Object, cost, waits *p
 			lines = append(lines, costSection(ticket, snapshot)...)
 		}
 	} else if maxCost, ok := ticket.Get("max_cost"); ok && maxCost != nil {
-		lines = append(lines, costSection(ticket, pyjson.New())...)
+		lines = append(lines, costSection(ticket, jsonv.New())...)
 	}
 	if waits != nil {
 		if spans := asObject(waits); spans != nil && len(asArray(field(spans, "stages"))) > 0 {
 			lines = append(lines, waitSection(spans)...)
 		}
 	}
-	if comments := field(ticket, "comments"); truthy(comments) {
+	if comments := field(ticket, "comments"); isTruthy(comments) {
 		lines = append(lines, "", "## Verlauf")
 		for _, value := range asArray(comments) {
 			comment := asObject(value)
 			lines = append(lines, "- "+FmtMS(field(comment, "at"))+" · "+
-				pyStr(field(comment, "author"))+": "+pyStr(field(comment, "text")))
+				formatText(field(comment, "author"))+": "+formatText(field(comment, "text")))
 		}
 	}
 	return strings.TrimRightFunc(strings.Join(lines, "\n"), unicode.IsSpace) + "\n"
 }
 
-// InboxLine entspricht render.inbox_line.
-func InboxLine(entry *pyjson.Object) string {
-	return "[" + pyStr(field(entry, "kind")) + "] " + pyStr(field(entry, "ticket")) +
-		" · " + pyStr(field(entry, "from")) + " · " + FmtMS(field(entry, "at")) +
-		": " + pyStr(field(entry, "text"))
+// InboxLine baut die Textzeile eines Inbox-Eintrags.
+func InboxLine(entry *jsonv.Object) string {
+	return "[" + formatText(field(entry, "kind")) + "] " + formatText(field(entry, "ticket")) +
+		" · " + formatText(field(entry, "from")) + " · " + FmtMS(field(entry, "at")) +
+		": " + formatText(field(entry, "text"))
 }

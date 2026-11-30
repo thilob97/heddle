@@ -4,13 +4,13 @@ package cli
 // seinem Repo, ohne Repo aus dem ersten Team (wie cli._ticket_team).
 
 import (
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// teamOfTicket entspricht cli._ticket_team; der zweite Wert ist falsch, wenn
-// das Ticket zu keinem Team gehört.
+// teamOfTicket liefert das Team des Tickets; der zweite Wert ist falsch, wenn
+// es zu keinem Team gehört.
 func teamOfTicket(rosterData *roster.Data, repo string) (string, bool, error) {
 	entry, err := rosterData.TicketTeam(roster.Ticket{Repo: repo})
 	if err != nil {
@@ -20,26 +20,25 @@ func teamOfTicket(rosterData *roster.Data, repo string) (string, bool, error) {
 		return "", false, nil
 	}
 	name := entry.Obj.GetOr("name")
-	if !name.Truthy() {
+	if !name.IsTruthy() {
 		return "", false, nil
 	}
-	text, err := name.PyStr()
+	text, err := name.ScalarText()
 	if err != nil {
 		return "", false, errUsage
 	}
 	return text, true, nil
 }
 
-// checkTeam entspricht `teams.team(roster, name)`: unbekannte Teams melden
-// denselben Fehler wie die Python-CLI.
+// checkTeam prüft, ob das Team im Roster existiert; unbekannte Teams melden
+// einen Roster-Fehler.
 func checkTeam(rosterData *roster.Data, team string) error {
 	_, found, err := rosterData.TeamEntry(team)
 	if err != nil {
 		return rosterUserError(err)
 	}
 	if !found {
-		// Der leere Name hat in der Python-CLI eine eigene Meldung; die
-		// gehört ihr.
+		// Ein unbekanntes Team ist ein Bedienfehler.
 		return errUsage
 	}
 	return nil
@@ -67,7 +66,7 @@ func teamNamesByTicket(db *store.DB, rosterData *roster.Data) (map[string]string
 
 // entryTicketID entspricht `item.get("ticket")` eines Inbox-Eintrags; alles,
 // was keine Zeichenkette ist, gehört zu keinem Ticket.
-func entryTicketID(entry *pyjson.Object) (string, bool) {
+func entryTicketID(entry *jsonv.Object) (string, bool) {
 	value, ok := entry.Get("ticket")
 	if !ok {
 		return "", false

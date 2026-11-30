@@ -1,72 +1,53 @@
 # Abnahmesuite
 
-Diese Suite stammt aus der Python-CLI (`~/.config/herdr-app/fabric/tests`) und
-prüft nur noch `heddle`. Jeder Test startet `$HEDDLE_BIN`; die Python-CLI kommt
-im Testpfad nicht mehr vor.
+Die Suite prüft ausschließlich die gebaute `heddle`-Binary als schwarzen
+Kasten. Jeder Test startet die CLI in einem eigenen temporären Home mit
+eigener Datenbank, eigenem Roster und eigenen Stubs.
 
 ```
 tests/acceptance/
-├── README.md
-└── fabric/
-    ├── fablib/          eingefrorenes Orakel: Fixtures seeden, DB nachlesen
-    ├── flows/*.json     Beispiel-Workflows (test_flow_examples)
-    └── tests/
-        ├── support.py   HEDDLE_BIN, hc-/herdr-app-Stubs, FabricCase
-        ├── run_parallel.py
-        └── test_*.py
+├── harness.go              Fixture-API (package acceptance)
+├── harness_test.go         TestMain: baut heddle/heddlew und die Stubs
+├── harness_plist.go        kleiner XML-plist-Leser/schreiber für launchd
+├── harness_signal_*.go     Signalende je Plattform
+├── stub/main.go            EIN Multi-Call-Stub (hc, herdr-app, gh, launchctl, …)
+└── *_test.go               je Bereich eine Testdatei, package acceptance_test
 ```
 
-Aufruf: `make acceptance` oder `./scripts/acceptance.sh [Testdatei …]`.
-Das Skript baut `bin/heddle` und setzt `HEDDLE_BIN`; eine Weitergabe an eine
-Python-CLI gibt es nicht. Jede Testdatei läuft in eigenem `HOME`,
-`HEDDLE_HOME` und `TMPDIR`; `HEDDLE_TEST_GUARD=1` ist scharf. Importe (`fabric.fablib`, `fabric.tests.support`) funktionieren über
-`PYTHONPATH=tests/acceptance`, das `run_parallel.py` setzt.
+## Ausführen
 
-## Einordnung
+```sh
+make acceptance                                  # alles
+go test ./tests/acceptance -count=1 -run Cli     # eine Datei (Testnamen tragen den Präfix)
+go test ./tests/acceptance -count=1 -run 'TestCli_' -v
+```
 
-Von 773 Tests der Python-Suite sind 551 übernommen. Jeder Test wurde eingeteilt:
+`TestMain` baut einmal `heddle`, unter Windows zusätzlich `heddlew`, und den
+Stub in einen Temp-Ordner. Es gibt kein `HEDDLE_BIN`; jeder Test findet die
+Binary über den Harness.
 
-| Klasse | Bedeutung | Tests |
-|---|---|---|
-| a | treibt die CLI, unverändert übernommen | 549 |
-| b | ruft nur `fablib` in-process und prüft damit Python | 224 |
-| c | gemischt: Datei hat CLI- und In-process-Tests; CLI-Teile bleiben | 15 Dateien |
+## Regeln
 
-Von den 224 b-Tests sind 222 gelöscht, 1 umgebaut (`repos`-Dedupe über die
-CLI) und 1 ersetzt (`commands --json` statt Python-Argparse-Katalog).
-Gemischt sind: test_alarm, test_autopilot, test_cli, test_config,
-test_context, test_decisions, test_flow_examples, test_gitflow, test_preview,
-test_sessions, test_sqlite, test_store, test_templates, test_tick,
-test_verify_queue. Fünf Dateien waren vollständig in-process und entfielen:
-test_analytics, test_costs, test_pipeline, test_run_parallel, test_teams.
-
-## Gelöschte Tests (222)
-
-Grund ist jeweils derselbe: Der Test ruft das eingefrorene Python-Orakel auf
-und würde nach dem Löschen der Python-CLI nur noch sich selbst prüfen. Die
-CLI-Seite derselben Funktion decken die verbliebenen Tests ab.
-
-| Datei | weg | Grund / CLI-Ersatz |
-|---|---:|---|
-| test_alarm.py | 10 | Alarm-/Inbox-Modell in-process; `alarm`/`inbox` in den CLI-Tests |
-| test_analytics.py | 8 | `analytics`-Unit; `report` in test_fabrics, `stats` in test_costs_cli |
-| test_autopilot.py | 41 | Autopilot-Engine (start/stop/quote/accept) in-process |
-| test_cli.py | 2 | Python-Argparse-Katalog und -Parser; ersetzt durch `commands --json` |
-| test_config.py | 12 | `config.add_*`/`edit_*` in-process; CLI-Team-Tests bleiben |
-| test_context.py | 16 | Prompt-Kontext-Bausteine in-process |
-| test_costs.py | 7 | Kosten-/Wartezeiten-Unit; `stats` und `show` über die CLI |
-| test_decisions.py | 1 | Prompt-Datenlage in-process |
-| test_flow_examples.py | 4 | Beispiel-JSON/Kommando direkt; `flow add`/`run --dry` bleiben |
-| test_gitflow.py | 1 | Worktree-Aufräumen in-process |
-| test_pipeline.py | 22 | `pipeline.run` in-process; `verify`-CLI in test_verify_*/test_gitflow |
-| test_preview.py | 11 | Prozessverwaltung in-process; Vorschau-CLI bleibt |
-| test_routing.py | 2 | `hc`-Namenshelfer in-process |
-| test_run_parallel.py | 8 | prüft den Testläufer selbst, nicht heddle |
-| test_sessions.py | 3 | Kürzungsformatierung in-process |
-| test_sqlite.py | 5 | Schema-/Store-Interna und Quelltextprüfung |
-| test_store.py | 5 | Store-API (Sperre, Zähler, Uhr) in-process |
-| test_teams.py | 49 | Teams-/Blaupausen-Validierung ohne CLI |
-| test_templates.py | 1 | mitgelieferte Vorlagen im Python-Paket |
-| test_tick.py | 6 | Autostart-Helfer in-process; `tick`-CLI bleibt |
-| test_verify_queue.py | 9 | `fablib.pipeline` im Hilfsprozess; `runs`-CLI bleibt |
-
+1. **Harness nicht ändern.** `harness.go`, `harness_test.go`,
+   `harness_plist.go`, `harness_signal_*.go` und `stub/` gehören dem
+   Harness-Owner. Fehlt eine Fixture oder ein Stub-Verhalten: dort anfragen,
+   nicht lokal nachbauen.
+2. **Eine Datei pro Bereich**, Paket `acceptance_test`, Import
+   `acc "github.com/thilob97/heddle/tests/acceptance"`.
+3. **Jeder Test beginnt mit `t.Parallel()`**, danach `c := acc.NewCase(t)`.
+   `NewCase` legt Temp-Home, DB, Roster, Prompts und Stubs an.
+4. **Testnamen:** `Test<Bereich>_<fall>` (z. B.
+   `TestCli_new_speichert_repo_titel_und_kommentar`). Damit funktioniert
+   `-run 'Cli|…'` und die Zuordnung bleibt eindeutig.
+5. **Kein `t.Setenv`** in parallelen Tests. Umgebung nur über
+   `c.RunEnv(extra, …)` / `c.OKEnv(extra, …)` / `c.StartEnv(extra, …)`.
+   `extra` überschreibt die Basisumgebung; ein leerer Wert (`""`) ist ein
+   ausdrücklich gesetzter leerer Wert.
+6. **Keine eigenen Skript-Stubs.** Verhalten über die Stub-Umgebungsvariablen
+   steuern. `c.WriteShellProgram` ist nur für echte Testdaten gedacht.
+7. **Hilfsfunktionen in der Testdatei präfixen** (`tplFoo`, `issFoo`), damit
+   parallel gepflegte Dateien im selben Paket nicht kollidieren. Diese
+   generischen Helfer existieren bereits und dürfen nicht neu definiert
+   werden: `ids`, `names`, `eventsOfKind`, `argumentAfter`, `realPath`,
+   `contains`, `lines`, `jsonValue`, `now`, `ago`, `itoa`, `darwinOnly`,
+   `linuxOnly`, `windowsOnly`.

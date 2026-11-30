@@ -1,5 +1,5 @@
 // Tests für `repo add/set` und `knowledge …` über die CLI: Dateien, Commits,
-// Ereignisse, Lesemodell und die Weitergabe an die Python-CLI.
+// Ereignisse und Lesemodell.
 package cli
 
 import (
@@ -233,7 +233,7 @@ func TestRepoAddLegtRepoUndTeamEintrag(t *testing.T) {
 	}
 }
 
-func TestRepoSchreibbefehleOhneAkteurGehenAnPython(t *testing.T) {
+func TestRepoSchreibbefehleOhneAkteurSindBedienfehler(t *testing.T) {
 	env := Env{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
 	calls := []struct {
 		name string

@@ -1,27 +1,27 @@
-// Die SQL-Abfragen aus store.py: offene, Prüf-, Frage- und Stillstands-Tickets
-// sowie Aufmerksamkeits-Ereignisse je Ticket.
+// Die SQL-Abfragen für offene, Prüf-, Frage- und Stillstands-Tickets sowie
+// Aufmerksamkeits-Ereignisse je Ticket.
 package store
 
 import (
 	"sort"
 	"testing"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
-func sqlQueryTicket(tid, status string, waiting []string, stall bool) *pyjson.Object {
-	waitingValues := pyjson.Array{}
+func sqlQueryTicket(tid, status string, waiting []string, stall bool) *jsonv.Object {
+	waitingValues := jsonv.Array{}
 	for _, item := range waiting {
 		waitingValues = append(waitingValues, item)
 	}
-	ticket := pyjson.New().
+	ticket := jsonv.New().
 		Set("id", tid).
 		Set("title", tid).
 		Set("status", status).
-		Set("comments", pyjson.Array{}).
+		Set("comments", jsonv.Array{}).
 		Set("waiting", waitingValues)
 	if stall {
-		ticket.Set("stall", pyjson.New().
+		ticket.Set("stall", jsonv.New().
 			Set("rule", "doing").
 			Set("attention", true).
 			Set("since", 1000).

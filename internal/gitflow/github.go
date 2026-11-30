@@ -1,5 +1,5 @@
-// GitHub-Aufrufe der Python-CLI (`gh`): Issues lesen, PRs anlegen, mergen und
-// prüfen. Fehlende oder abgelehnte Aufrufe werden wie dort zu deutschen
+// GitHub-Aufrufe über die GitHub-CLI (`gh`): Issues lesen, PRs anlegen,
+// mergen und prüfen. Fehlende oder abgelehnte Aufrufe werden zu deutschen
 // Fehlern.
 package gitflow
 
@@ -8,18 +8,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
-// timeoutDuration bildet die Sekundengrenzen der Python-Aufrufe ab.
+// timeoutDuration wandelt Sekunden in eine Dauer um.
 func timeoutDuration(seconds int) time.Duration {
 	return time.Duration(seconds) * time.Second
 }
 
-// githubURL entspricht git.GITHUB_URL.
+// githubURL erkennt GitHub-Remote-URLs.
 var githubURL = regexp.MustCompile(`^(?:https?://(?:[^@/]+@)?github\.com/|ssh://(?:[^@/]+@)?github\.com/|(?:[^@/]+@)?github\.com:)`)
 
-// prURLRE entspricht dem URL-Muster in gh_pr_create.
+// prURLRE erkennt die URL eines Pull Requests.
 var prURLRE = regexp.MustCompile(`https://\S+/pull/[0-9]+`)
 
 // GitHubURL meldet, ob url auf github.com zeigt.
@@ -27,8 +27,7 @@ func GitHubURL(url string) bool {
 	return url != "" && githubURL.MatchString(strings.TrimSpace(url))
 }
 
-// GitHubRemote entspricht git.github_remote: die Origin-URL, wenn sie auf
-// github.com zeigt.
+// GitHubRemote liefert die Origin-URL, wenn sie auf github.com zeigt.
 func GitHubRemote(repo string) string {
 	stdout, code, err := gitText([]string{"config", "--get", "remote.origin.url"}, repo)
 	if err != nil || code != 0 {
@@ -44,19 +43,18 @@ func GitHubRemote(repo string) string {
 	return ""
 }
 
-// gh führt `gh args...` aus; ein fehlendes Programm oder Zeitlimit ergibt ok
-// false.
 // Gh führt einen gh-Aufruf aus; das vierte Ergebnis meldet, ob gh überhaupt
 // lief (fehlt es oder läuft es in ein Zeitlimit, ist es false).
 func Gh(repo string, args []string, timeoutSeconds int) (string, string, int, bool) {
 	return gh(repo, args, timeoutSeconds)
 }
 
-// GhJSON entspricht git._gh_json samt Anmelde- und Origin-Prüfung.
+// GhJSON ruft gh mit JSON-Ausgabe auf und prüft Anmeldung und Origin.
 func GhJSON(repo string, args []string, what string) (any, error) {
 	return ghJSON(repo, args, what)
 }
 
+// gh führt einen gh-Aufruf aus und meldet, ob gh lief.
 func gh(repo string, args []string, timeoutSeconds int) (string, string, int, bool) {
 	stdout, stderr, code, err := command("gh", args, repo, timeoutDuration(timeoutSeconds))
 	if err != nil {
@@ -65,13 +63,13 @@ func gh(repo string, args []string, timeoutSeconds int) (string, string, int, bo
 	return stdout, stderr, code, true
 }
 
-// GhAuthenticated entspricht git.gh_authenticated.
+// GhAuthenticated prüft, ob gh angemeldet ist.
 func GhAuthenticated(repo string) bool {
 	_, _, code, ok := gh(repo, []string{"auth", "status"}, 60)
 	return ok && code == 0
 }
 
-// RequireGithubIssues entspricht git.require_github_issues.
+// RequireGithubIssues prüft GitHub-Origin und gh-Anmeldung für Issues.
 func RequireGithubIssues(repo string) error {
 	if GitHubRemote(repo) == "" {
 		return failf("Kein GitHub-Origin in %s; GitHub-Issues brauchen einen "+
@@ -95,7 +93,7 @@ func RequireGithubIssues(repo string) error {
 	return nil
 }
 
-// ghJSON entspricht git._gh_json.
+// ghJSON ruft gh auf und liest die JSON-Ausgabe.
 func ghJSON(repo string, args []string, what string) (any, error) {
 	if err := RequireGithubIssues(repo); err != nil {
 		return nil, err
@@ -111,44 +109,44 @@ func ghJSON(repo string, args []string, what string) (any, error) {
 	if strings.TrimSpace(text) == "" {
 		text = "null"
 	}
-	value, err := pyjson.Parse([]byte(text))
+	value, err := jsonv.Parse([]byte(text))
 	if err != nil {
 		return nil, failf("%s: gh lieferte kein gültiges JSON", what)
 	}
 	return value, nil
 }
 
-// GhIssueView entspricht git.gh_issue_view.
-func GhIssueView(repo string, number string) (*pyjson.Object, error) {
+// GhIssueView liest ein Issue als Objekt.
+func GhIssueView(repo string, number string) (*jsonv.Object, error) {
 	payload, err := ghJSON(repo,
 		[]string{"issue", "view", number, "--json", "number,title,body,url,state"},
 		"Issue #"+number+" nicht lesbar")
 	if err != nil {
 		return nil, err
 	}
-	object, ok := payload.(*pyjson.Object)
+	object, ok := payload.(*jsonv.Object)
 	if !ok {
 		return nil, failf("Issue #%s nicht lesbar: gh lieferte kein Objekt", number)
 	}
 	return object, nil
 }
 
-// GhIssueList entspricht git.gh_issue_list.
-func GhIssueList(repo string) (pyjson.Array, error) {
+// GhIssueList liest die offenen Issues.
+func GhIssueList(repo string) (jsonv.Array, error) {
 	payload, err := ghJSON(repo,
 		[]string{"issue", "list", "--state", "open", "--json", "number,title,url", "--limit", "1000"},
 		"GitHub-Issues nicht lesbar")
 	if err != nil {
 		return nil, err
 	}
-	items, ok := payload.(pyjson.Array)
+	items, ok := payload.(jsonv.Array)
 	if !ok {
 		return nil, failf("GitHub-Issues nicht lesbar: gh lieferte keine Liste")
 	}
 	return items, nil
 }
 
-// GhPRURL entspricht git.gh_pr_url.
+// GhPRURL liefert die URL des Pull Requests zum Branch.
 func GhPRURL(repo, branch string) string {
 	stdout, _, code, ok := gh(repo,
 		[]string{"pr", "view", branch, "--json", "url", "--jq", ".url"}, 60)
@@ -158,7 +156,7 @@ func GhPRURL(repo, branch string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// GhPRState entspricht git.gh_pr_state.
+// GhPRState liefert den Zustand des Pull Requests.
 func GhPRState(repo, url string) string {
 	stdout, _, code, ok := gh(repo,
 		[]string{"pr", "view", url, "--json", "state", "--jq", ".state"}, 60)
@@ -168,14 +166,14 @@ func GhPRState(repo, url string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// PRView entspricht der Rückgabe von git.gh_pr_view.
+// PRView ist das Ergebnis von GhPRView.
 type PRView struct {
 	State  string
 	Number *int64
 	Commit string
 }
 
-// GhPRView entspricht git.gh_pr_view.
+// GhPRView liest Zustand, Nummer und Merge-Commit eines Pull Requests.
 func GhPRView(repo, url string) (PRView, error) {
 	stdout, stderr, code, ok := gh(repo,
 		[]string{"pr", "view", url, "--json", "state,number,mergeCommit"}, 60)
@@ -189,11 +187,11 @@ func GhPRView(repo, url string) (PRView, error) {
 	if strings.TrimSpace(text) == "" {
 		text = "null"
 	}
-	payload, parseErr := pyjson.Parse([]byte(text))
+	payload, parseErr := jsonv.Parse([]byte(text))
 	if parseErr != nil {
 		return PRView{}, failf("PR %s: gh lieferte kein gültiges JSON", url)
 	}
-	object, ok := payload.(*pyjson.Object)
+	object, ok := payload.(*jsonv.Object)
 	if !ok {
 		return PRView{}, failf("PR %s: gh lieferte kein gültiges JSON", url)
 	}
@@ -209,7 +207,7 @@ func GhPRView(repo, url string) (PRView, error) {
 		}
 	}
 	if merge, ok := object.Get("mergeCommit"); ok {
-		if mergeObject, ok := merge.(*pyjson.Object); ok {
+		if mergeObject, ok := merge.(*jsonv.Object); ok {
 			if oid, ok := mergeObject.Get("oid"); ok {
 				if text, ok := oid.(string); ok {
 					view.Commit = text
@@ -220,7 +218,7 @@ func GhPRView(repo, url string) (PRView, error) {
 	return view, nil
 }
 
-// GhPRCreate entspricht git.gh_pr_create.
+// GhPRCreate legt einen Pull Request an und liefert seine URL.
 func GhPRCreate(repo, title, body, base, head string) (string, error) {
 	stdout, stderr, code, ok := gh(repo,
 		[]string{"pr", "create", "--title", title, "--body", body, "--base", base, "--head", head},
@@ -244,7 +242,7 @@ func GhPRCreate(repo, title, body, base, head string) (string, error) {
 	return "", failf("GitHub-PR angelegt, aber URL nicht erkannt: %s", detail(stdout, stderr))
 }
 
-// GhPRMerge entspricht git.gh_pr_merge.
+// GhPRMerge mergt den Pull Request.
 func GhPRMerge(repo, url string) error {
 	stdout, stderr, code, ok := gh(repo, []string{"pr", "merge", url, "--merge"}, 600)
 	if ok && code == 0 {

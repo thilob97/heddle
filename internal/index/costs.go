@@ -1,5 +1,5 @@
-// Kosten und Liegezeiten je Ticket aus den Session-Protokollen, wie
-// fablib.costs: omp unter HEDDLE_OMP_SESSIONS, Claude unter HEDDLE_CLAUDE_PROJECTS.
+// Kosten und Liegezeiten je Ticket aus den Session-Protokollen: omp unter
+// HEDDLE_OMP_SESSIONS, Claude unter HEDDLE_CLAUDE_PROJECTS.
 package index
 
 import (
@@ -15,7 +15,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/envconfig"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -43,9 +43,9 @@ type sessionRow struct {
 	Files     int
 }
 
-// Collect entspricht costs.collect: Kosten eines Tickets je Session, gesamt
-// und für den heutigen Tag.
-func Collect(ticket *pyjson.Object, now int64) *pyjson.Object {
+// Collect liefert die Kosten eines Tickets je Session, gesamt und für den
+// heutigen Tag.
+func Collect(ticket *jsonv.Object, now int64) *jsonv.Object {
 	sessions := asArray(field(ticket, "sessions"))
 	rows := make([]sessionRow, 0, len(sessions))
 	for _, value := range sessions {
@@ -53,7 +53,7 @@ func Collect(ticket *pyjson.Object, now int64) *pyjson.Object {
 		rows = append(rows, sessionRow{
 			Agent:     field(session, "agent"),
 			Name:      field(session, "name"),
-			StartedAt: intOr0(field(session, "started_at")),
+			StartedAt: intOrZero(field(session, "started_at")),
 		})
 	}
 	total := 0.0
@@ -97,9 +97,9 @@ func Collect(ticket *pyjson.Object, now int64) *pyjson.Object {
 			}
 		}
 	}
-	outRows := make(pyjson.Array, 0, len(rows))
+	outRows := make(jsonv.Array, 0, len(rows))
 	for _, row := range rows {
-		outRows = append(outRows, pyjson.New().
+		outRows = append(outRows, jsonv.New().
 			Set("agent", row.Agent).
 			Set("name", row.Name).
 			Set("started_at", row.StartedAt).
@@ -107,7 +107,7 @@ func Collect(ticket *pyjson.Object, now int64) *pyjson.Object {
 			Set("source", row.Source).
 			Set("files", row.Files))
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("currency", "USD").
 		Set("total", round6(total)).
 		Set("today", round6(today)).
@@ -115,9 +115,8 @@ func Collect(ticket *pyjson.Object, now int64) *pyjson.Object {
 		Set("at", now)
 }
 
-// Waits entspricht costs.waits: Liegezeiten je Stufe aus dem
-// Ereignisverlauf.
-func Waits(ticket *pyjson.Object, events []store.Event, reviewer string, now int64) *pyjson.Object {
+// Waits liefert die Liegezeiten je Stufe aus dem Ereignisverlauf.
+func Waits(ticket *jsonv.Object, events []store.Event, reviewer string, now int64) *jsonv.Object {
 	type stage struct {
 		key     string
 		label   string
@@ -134,7 +133,7 @@ func Waits(ticket *pyjson.Object, events []store.Event, reviewer string, now int
 	for _, item := range stages {
 		byKey[item.key] = item
 	}
-	ticketID := pyStr(field(ticket, "id"))
+	ticketID := formatText(field(ticket, "id"))
 	openStage := func(key string, at int64) {
 		item := byKey[key]
 		if !item.open {
@@ -207,7 +206,7 @@ func Waits(ticket *pyjson.Object, events []store.Event, reviewer string, now int
 			closeAll(at)
 		}
 	}
-	outStages := make(pyjson.Array, 0, len(stages))
+	outStages := make(jsonv.Array, 0, len(stages))
 	total := int64(0)
 	for _, item := range stages {
 		openNow := item.open
@@ -217,13 +216,13 @@ func Waits(ticket *pyjson.Object, events []store.Event, reviewer string, now int
 			}
 		}
 		total += item.spent
-		outStages = append(outStages, pyjson.New().
+		outStages = append(outStages, jsonv.New().
 			Set("key", item.key).
 			Set("label", item.label).
 			Set("ms", item.spent).
 			Set("open", openNow))
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("total_ms", total).
 		Set("stages", outStages)
 }
@@ -395,13 +394,13 @@ func claudeKey(path string) string {
 
 // jsonObjects liest die JSON-Zeilen einer Datei; kaputte Zeilen und
 // Nicht-Objekte fallen weg.
-func jsonObjects(path string) []*pyjson.Object {
+func jsonObjects(path string) []*jsonv.Object {
 	handle, err := os.Open(path)
 	if err != nil {
 		return nil
 	}
 	defer handle.Close()
-	var out []*pyjson.Object
+	var out []*jsonv.Object
 	scanner := bufio.NewScanner(handle)
 	scanner.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
 	for scanner.Scan() {
@@ -409,7 +408,7 @@ func jsonObjects(path string) []*pyjson.Object {
 		if line == "" {
 			continue
 		}
-		parsed, err := pyjson.Parse([]byte(line))
+		parsed, err := jsonv.Parse([]byte(line))
 		if err != nil {
 			continue
 		}
@@ -420,7 +419,7 @@ func jsonObjects(path string) []*pyjson.Object {
 	return out
 }
 
-func usageCost(container *pyjson.Object) (float64, bool) {
+func usageCost(container *jsonv.Object) (float64, bool) {
 	if container == nil {
 		return 0, false
 	}
@@ -450,7 +449,7 @@ func ompRecord(path string) costRecord {
 	start := int64(0)
 	haveStart := false
 	for _, object := range jsonObjects(path) {
-		if !haveStart && pyStr(field(object, "type")) == "session" {
+		if !haveStart && formatText(field(object, "type")) == "session" {
 			if value, ok := clock.ISOUTCMillis(strOrEmpty(field(object, "timestamp"))); ok {
 				start = value
 				haveStart = true
@@ -460,7 +459,7 @@ func ompRecord(path string) costRecord {
 		if !ok {
 			total, ok = usageCost(object)
 		}
-		if !ok && pyStr(field(object, "type")) != "model_usage" {
+		if !ok && formatText(field(object, "type")) != "model_usage" {
 			if entry := fieldObject(object, "cost"); entry != nil {
 				total, ok = numberCost(field(entry, "total"))
 			}
@@ -488,7 +487,7 @@ func claudeRecord(path string) costRecord {
 	start := int64(0)
 	haveStart := false
 	for _, object := range jsonObjects(path) {
-		if pyStr(field(object, "type")) == "cost-state" {
+		if formatText(field(object, "type")) == "cost-state" {
 			if value, ok := toIntNoBool(field(object, "startTime")); ok {
 				start = value
 				haveStart = true
@@ -563,8 +562,8 @@ func mtimeMillis(path string) int64 {
 	return info.ModTime().UnixMilli()
 }
 
-// attachRecords entspricht costs._attach: Ordnet Dateien den
-// Session-Fenstern zu; frühe an die erste, späte an die letzte.
+// attachRecords ordnet Dateien den Session-Fenstern zu; frühe an die erste,
+// späte an die letzte.
 func attachRecords(records []costRecord, starts []int64) []int {
 	if len(starts) == 0 {
 		return nil

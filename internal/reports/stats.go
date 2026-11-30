@@ -1,18 +1,18 @@
-// Kosten je Team wie fablib.costs.stats: frisch aus den Session-Protokollen,
-// sonst aus dem gespeicherten Schnappschuss.
+// Kosten je Team: frisch aus den Session-Protokollen, sonst aus dem
+// gespeicherten Schnappschuss.
 package reports
 
 import (
 	"sort"
 
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 )
 
-// teamName entspricht costs.team_name: ohne Roster oder Repo kein Team.
-func teamName(rosterData *roster.Data, ticket *pyjson.Object) (string, error) {
-	if rosterData == nil || !truthy(field(ticket, "repo")) {
+// teamName liefert das Team eines Tickets; ohne Roster oder Repo leer.
+func teamName(rosterData *roster.Data, ticket *jsonv.Object) (string, error) {
+	if rosterData == nil || !isTruthy(field(ticket, "repo")) {
 		return "", nil
 	}
 	repo := fieldText(field(ticket, "repo"))
@@ -24,14 +24,14 @@ func teamName(rosterData *roster.Data, ticket *pyjson.Object) (string, error) {
 		return "", nil
 	}
 	name := entry.Obj.GetOr("name")
-	if !name.Truthy() {
+	if !name.IsTruthy() {
 		return "", nil
 	}
-	return name.PyStr()
+	return name.ScalarText()
 }
 
-// Stats entspricht costs.stats.
-func Stats(tickets []*pyjson.Object, rosterData *roster.Data, team *string, today bool, now int64) (*pyjson.Object, error) {
+// Stats berechnet die Kosten je Team.
+func Stats(tickets []*jsonv.Object, rosterData *roster.Data, team *string, today bool, now int64) (*jsonv.Object, error) {
 	type bucket struct {
 		total   float64
 		today   float64
@@ -46,9 +46,9 @@ func Stats(tickets []*pyjson.Object, rosterData *roster.Data, team *string, toda
 		if team != nil && name != *team {
 			continue
 		}
-		snapshot, _ := field(ticket, "cost").(*pyjson.Object)
+		snapshot, _ := field(ticket, "cost").(*jsonv.Object)
 		var total, day float64
-		if truthy(field(ticket, "worktree")) && truthy(field(ticket, "sessions")) {
+		if isTruthy(field(ticket, "worktree")) && isTruthy(field(ticket, "sessions")) {
 			fresh := index.Collect(ticket, now)
 			total = floatOf(field(fresh, "total"))
 			day = floatOf(field(fresh, "today"))
@@ -76,19 +76,19 @@ func Stats(tickets []*pyjson.Object, rosterData *roster.Data, team *string, toda
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	rows := pyjson.Array{}
+	rows := jsonv.Array{}
 	for _, name := range names {
 		entry := buckets[name]
-		rows = append(rows, pyjson.New().
+		rows = append(rows, jsonv.New().
 			Set("name", name).
 			Set("total", roundPy(entry.total, 6)).
 			Set("today", roundPy(entry.today, 6)).
 			Set("tickets", entry.tickets))
 	}
-	// Python summiert die gerundeten Zeilenwerte in Namensreihenfolge.
+	// Die Zeilenwerte werden gerundet in Namensreihenfolge summiert.
 	var totalSum, todaySum float64
 	for _, value := range rows {
-		row := value.(*pyjson.Object)
+		row := value.(*jsonv.Object)
 		if today {
 			totalSum += floatOf(field(row, "today"))
 		} else {
@@ -96,7 +96,7 @@ func Stats(tickets []*pyjson.Object, rosterData *roster.Data, team *string, toda
 		}
 		todaySum += floatOf(field(row, "today"))
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("generated_at", now).
 		Set("currency", "USD").
 		Set("teams", rows).

@@ -1,17 +1,16 @@
 // Ticket-Modell: die Zeile aus SQLite plus Kommentare, Sessions und Anhänge,
-// mit denselben Vorgabewerten und derselben Feldreihenfolge wie
-// fablib.store._ticket_from_row.
+// mit denselben Vorgabewerten und derselben Feldreihenfolge.
 package index
 
 import (
 	"database/sql"
 
 	"github.com/thilob97/heddle/internal/clock"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// defaultKeys ist die Reihenfolge aus store.blank_ticket.
+// defaultKeys ist die Reihenfolge der Vorgabefelder.
 var defaultKeys = []string{
 	"id", "title", "status", "body", "parent", "repo", "base", "branch",
 	"worktree", "assignee", "blocked_by", "waiting", "created_at",
@@ -20,10 +19,10 @@ var defaultKeys = []string{
 }
 
 // Ticket baut das Ticket-Objekt aus der Ablagezeile.
-func Ticket(row *store.TicketData) (*pyjson.Object, error) {
-	ticket := pyjson.New()
+func Ticket(row *store.TicketData) (*jsonv.Object, error) {
+	ticket := jsonv.New()
 	if raw := row.Data; raw != "" {
-		if parsed, err := pyjson.Parse([]byte(raw)); err == nil {
+		if parsed, err := jsonv.Parse([]byte(raw)); err == nil {
 			if object := asObject(parsed); object != nil {
 				ticket = object
 			}
@@ -35,8 +34,8 @@ func Ticket(row *store.TicketData) (*pyjson.Object, error) {
 	}
 	defaults := []any{
 		row.ID, "", "draft", "", nil, nil, nil, nil, nil, nil,
-		pyjson.Array{}, pyjson.Array{}, now, now, "", pyjson.Array{},
-		pyjson.Array{}, nil, nil, nil, nil,
+		jsonv.Array{}, jsonv.Array{}, now, now, "", jsonv.Array{},
+		jsonv.Array{}, nil, nil, nil, nil,
 	}
 	for index, key := range defaultKeys {
 		if !ticket.Has(key) {
@@ -45,16 +44,16 @@ func Ticket(row *store.TicketData) (*pyjson.Object, error) {
 	}
 	ticket.Set("id", row.ID)
 
-	comments := make(pyjson.Array, 0, len(row.Comments))
+	comments := make(jsonv.Array, 0, len(row.Comments))
 	for _, item := range row.Comments {
-		var comment *pyjson.Object
+		var comment *jsonv.Object
 		if item.Data.Valid && item.Data.String != "" {
-			if parsed, err := pyjson.Parse([]byte(item.Data.String)); err == nil {
+			if parsed, err := jsonv.Parse([]byte(item.Data.String)); err == nil {
 				comment = asObject(parsed)
 			}
 		}
 		if comment == nil {
-			comment = pyjson.New().
+			comment = jsonv.New().
 				Set("at", nullableIntValue(item.At)).
 				Set("author", nullableStringValue(item.Author)).
 				Set("text", nullableStringValue(item.Text)).
@@ -65,13 +64,13 @@ func Ticket(row *store.TicketData) (*pyjson.Object, error) {
 	}
 	ticket.Set("comments", comments)
 
-	sessions := pyjson.Array{}
+	sessions := jsonv.Array{}
 	for _, raw := range row.Sessions {
 		if raw == "" {
-			sessions = append(sessions, pyjson.New())
+			sessions = append(sessions, jsonv.New())
 			continue
 		}
-		parsed, err := pyjson.Parse([]byte(raw))
+		parsed, err := jsonv.Parse([]byte(raw))
 		if err != nil {
 			continue
 		}
@@ -82,9 +81,9 @@ func Ticket(row *store.TicketData) (*pyjson.Object, error) {
 	ticket.Set("sessions", sessions)
 
 	if len(row.Attachments) > 0 {
-		attachments := make(pyjson.Array, 0, len(row.Attachments))
+		attachments := make(jsonv.Array, 0, len(row.Attachments))
 		for _, item := range row.Attachments {
-			attachments = append(attachments, pyjson.New().
+			attachments = append(attachments, jsonv.New().
 				Set("name", nullableStringValue(item.Name)).
 				Set("path", nullableStringValue(item.Path)).
 				Set("at", nullableIntValue(item.At)))
@@ -108,27 +107,25 @@ func nullableStringValue(value sql.NullString) any {
 	return value.String
 }
 
-// mentionsOf entspricht dem Rückfall aus store._ticket_from_row: JSON-Liste,
-// sonst leer.
+// mentionsOf liest die Erwähnungen als JSON-Liste, sonst leer.
 func mentionsOf(raw sql.NullString) any {
 	text := "[]"
 	if raw.Valid && raw.String != "" {
 		text = raw.String
 	}
-	parsed, err := pyjson.Parse([]byte(text))
+	parsed, err := jsonv.Parse([]byte(text))
 	if err != nil {
-		return pyjson.Array{}
+		return jsonv.Array{}
 	}
 	if array := asArray(parsed); array != nil {
-		return pyjson.Array(array)
+		return jsonv.Array(array)
 	}
-	return pyjson.Array{}
+	return jsonv.Array{}
 }
 
-// ChildrenOf entspricht store.children_of: Tickets, die `parent` nennen, in
-// Eingabereihenfolge.
-func ChildrenOf(tickets []*pyjson.Object, parentID string) []*pyjson.Object {
-	var out []*pyjson.Object
+// ChildrenOf liefert die Tickets, die `parent` nennen, in Eingabereihenfolge.
+func ChildrenOf(tickets []*jsonv.Object, parentID string) []*jsonv.Object {
+	var out []*jsonv.Object
 	for _, ticket := range tickets {
 		value, _ := ticket.Get("parent")
 		if text, ok := value.(string); ok && text == parentID {

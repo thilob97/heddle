@@ -19,8 +19,7 @@ const (
 
 var placeholderPattern = regexp.MustCompile(`\{([a-z][a-z0-9_-]*)\}`)
 
-// Placeholders entspricht prompts.placeholders: alle `{name}` in der
-// Reihenfolge des ersten Vorkommens.
+// Placeholders liefert alle `{name}` in der Reihenfolge des ersten Vorkommens.
 func Placeholders(text string) []string {
 	found := []string{}
 	for _, match := range placeholderPattern.FindAllStringSubmatch(text, -1) {
@@ -32,8 +31,8 @@ func Placeholders(text string) []string {
 	return found
 }
 
-// PromptAgents entspricht prompts._agents: alle Blaupausen; ohne Blaupausen
-// die expandierten Agenten.
+// PromptAgents liefert alle Blaupausen; ohne Blaupausen die expandierten
+// Agenten.
 func (d *Data) PromptAgents(expansion *Expansion) []Value {
 	if entries := d.entries("blueprints"); len(entries) > 0 {
 		return entries
@@ -41,8 +40,8 @@ func (d *Data) PromptAgents(expansion *Expansion) []Value {
 	return expansion.Agents
 }
 
-// PromptEntries entspricht prompts.entries. `name` und `path` bleiben roh:
-// sie werden so ausgegeben, wie sie im Roster stehen (auch null).
+// PromptEntries liefert die Prompt-Einträge. `name` und `path` bleiben roh: sie
+// werden so ausgegeben, wie sie im Roster stehen (auch null).
 func PromptEntries(db *store.DB, d *Data, expansion *Expansion) ([]Value, error) {
 	type source struct{ name, kind, path Value }
 	sources := []source{
@@ -105,7 +104,7 @@ func promptKey(path Value) (string, bool, error) {
 	return "", false, failf("Prompt-Pfad ist kein Text: %s", string(Dump(path)))
 }
 
-// PromptShow entspricht prompts.show: der Rohtext des Prompts.
+// PromptShow liefert den Rohtext eines Prompts.
 func PromptShow(db *store.DB, d *Data, expansion *Expansion, name, team string) (string, error) {
 	path, err := d.resolvePrompt(expansion, name, team)
 	if err != nil {
@@ -121,7 +120,7 @@ func PromptShow(db *store.DB, d *Data, expansion *Expansion, name, team string) 
 	return text, nil
 }
 
-// resolvePrompt entspricht prompts._resolve.
+// resolvePrompt löst einen Prompt-Namen in seinen Pfad auf.
 func (d *Data) resolvePrompt(expansion *Expansion, name, team string) (string, error) {
 	value := strings.TrimSpace(name)
 	if value == "" {
@@ -155,10 +154,10 @@ func (d *Data) resolvePrompt(expansion *Expansion, name, team string) (string, e
 			continue
 		}
 		candidate := entry.Obj.GetOr("name")
-		if !candidate.Truthy() {
+		if !candidate.IsTruthy() {
 			continue
 		}
-		text, err := candidate.PyStr()
+		text, err := candidate.ScalarText()
 		if err != nil {
 			return "", err
 		}
@@ -167,7 +166,8 @@ func (d *Data) resolvePrompt(expansion *Expansion, name, team string) (string, e
 	return "", failf("Unbekannter Prompt „%s“; vorhanden: %s", value, strings.Join(known, ", "))
 }
 
-// TeamEntry entspricht prompts._team_entry.
+// TeamEntry liefert den Roster-Eintrag eines Teams; unbekannte Teams sind ein
+// Fehler mit den vorhandenen Namen.
 func (d *Data) TeamEntry(team string) (Value, bool, error) {
 	if team == "" {
 		return Value{}, false, nil
@@ -176,7 +176,7 @@ func (d *Data) TeamEntry(team string) (Value, bool, error) {
 		if !entry.IsObject() {
 			continue
 		}
-		name, err := entry.Obj.GetOr("name").PyStr()
+		name, err := entry.Obj.GetOr("name").ScalarText()
 		if err != nil {
 			return Value{}, false, err
 		}
@@ -190,10 +190,10 @@ func (d *Data) TeamEntry(team string) (Value, bool, error) {
 			continue
 		}
 		candidate := entry.Obj.GetOr("name")
-		if !candidate.Truthy() {
+		if !candidate.IsTruthy() {
 			continue
 		}
-		text, err := candidate.PyStr()
+		text, err := candidate.ScalarText()
 		if err != nil {
 			return Value{}, false, err
 		}
@@ -210,7 +210,7 @@ var DefaultTemplateOrder = []string{"bug", "feature", "refactor", "chore"}
 
 var templateNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
-// TemplateEntries entspricht templates.entries.
+// TemplateEntries liefert alle Vorlagen mit Größe, in fester Reihenfolge.
 func TemplateEntries(db *store.DB) ([]Value, error) {
 	names, err := db.TemplateNames()
 	if err != nil {
@@ -253,7 +253,7 @@ func templateRank(name string) (rank, index int) {
 	return 1, 0
 }
 
-// TemplateShow entspricht templates.show.
+// TemplateShow liefert den Rohtext einer Vorlage.
 func TemplateShow(db *store.DB, name string) (string, error) {
 	value := strings.TrimSpace(name)
 	if !templateNamePattern.MatchString(value) {

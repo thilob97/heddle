@@ -1,5 +1,5 @@
-// `flow add|edit|rm|run|pause|resume|cancel`: schreibende Workflow-Aktionen
-// aus cli.cmd_flow; die Engine liegt in internal/flows.
+// `flow add|edit|rm|run|pause|resume|cancel`: schreibende Workflow-Aktionen;
+// die Engine liegt in internal/flows.
 package cli
 
 import (
@@ -9,11 +9,11 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/flows"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// flowActor entspricht `_actor(args) or "mensch"`.
+// flowActor liest `--from`; ohne Angabe schreibt "mensch".
 func flowActor(p parsed) string {
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
@@ -63,7 +63,7 @@ func flowEdit(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	// Python prüft zuerst den Namen, dann liest es die Datei.
+	// Erst den Namen prüfen, dann die Datei lesen.
 	if _, err := flows.Get(db, p.rest[0]); err != nil {
 		return flowError(err)
 	}
@@ -76,7 +76,7 @@ func flowEdit(args []string, env Env) error {
 }
 
 // printFlowSaved entspricht der Erfolgszeile von add und edit.
-func printFlowSaved(env Env, definition *pyjson.Object) {
+func printFlowSaved(env Env, definition *jsonv.Object) {
 	name, _ := definition.Get("name")
 	nodes, _ := definition.Get("nodes")
 	edges, _ := definition.Get("edges")
@@ -139,7 +139,7 @@ func flowCancel(args []string, env Env) error {
 
 // flowState bedient pause/resume/cancel; die Ausgabe nennt die Laufnummer.
 func flowState(args []string, env Env, word string,
-	action func(*store.DB, string, string) (*pyjson.Object, error)) error {
+	action func(*store.DB, string, string) (*jsonv.Object, error)) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 1 {
 		return errUsage
@@ -158,7 +158,7 @@ func flowState(args []string, env Env, word string,
 	return nil
 }
 
-// flowText entspricht str(value) für die hier vorkommenden Werte.
+// flowText formatiert Skalarwerte: nil als "None", bool als "True"/"False".
 func flowText(value any) string {
 	switch typed := value.(type) {
 	case nil:
@@ -170,7 +170,7 @@ func flowText(value any) string {
 	case int:
 		return fmt.Sprint(typed)
 	case float64:
-		return pyjson.Float(typed)
+		return jsonv.FormatFloat(typed)
 	case bool:
 		if typed {
 			return "True"
@@ -180,10 +180,10 @@ func flowText(value any) string {
 	return ""
 }
 
-// flowArray entspricht `value or []` für Längenangaben.
+// flowArray liefert den Wert als Array für Längenangaben; sonst nil.
 func flowArray(value any) []any {
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		return typed
 	case []any:
 		return typed

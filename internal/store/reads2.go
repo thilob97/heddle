@@ -9,30 +9,30 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
-// flowParse entspricht store._flow_parse: JSON lesen, bei Fehler den Vorgabewert.
+// flowParse liest JSON und liefert bei Fehlern den Vorgabewert.
 func flowParse(raw sql.NullString, fallback any) any {
 	if !raw.Valid {
 		return fallback
 	}
-	value, err := pyjson.Parse([]byte(raw.String))
+	value, err := jsonv.Parse([]byte(raw.String))
 	if err != nil {
 		return fallback
 	}
 	return value
 }
 
-// FlowDefinitions entspricht store.flow_definitions: jede Definition mit
-// `name` und `updated_at` ergänzt; kein Objekt, keine Zeile.
-func (db *DB) FlowDefinitions() ([]*pyjson.Object, error) {
+// FlowDefinitions liefert jede Definition mit `name` und `updated_at`; kein
+// Objekt, keine Zeile.
+func (db *DB) FlowDefinitions() ([]*jsonv.Object, error) {
 	rows, err := db.SQL.Query("SELECT name,data,updated_at FROM workflows ORDER BY name")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*pyjson.Object
+	var out []*jsonv.Object
 	for rows.Next() {
 		var name string
 		var data sql.NullString
@@ -40,7 +40,7 @@ func (db *DB) FlowDefinitions() ([]*pyjson.Object, error) {
 		if err := rows.Scan(&name, &data, &updatedAt); err != nil {
 			return nil, err
 		}
-		object, ok := flowParse(data, nil).(*pyjson.Object)
+		object, ok := flowParse(data, nil).(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -68,13 +68,13 @@ type FlowRun struct {
 	Workflow  string
 	Status    string
 	Reason    string
-	Data      *pyjson.Object
+	Data      *jsonv.Object
 	StartedAt any
 	UpdatedAt any
 	Steps     []FlowStep
 }
 
-// FlowRuns entspricht store.flow_run_list samt flow_steps, nach ID sortiert.
+// FlowRuns liefert die Läufe samt ihren Schritten, nach ID sortiert.
 func (db *DB) FlowRuns(workflow *string) ([]FlowRun, error) {
 	out, err := db.FlowRunList(workflow)
 	if err != nil {
@@ -93,7 +93,7 @@ func (db *DB) FlowRuns(workflow *string) ([]FlowRun, error) {
 	return out, nil
 }
 
-// FlowSteps entspricht store.flow_steps, nach Position sortiert.
+// FlowSteps liefert die Schritte eines Laufs, nach Position sortiert.
 func (db *DB) FlowSteps(runID int64) ([]FlowStep, error) {
 	rows, err := db.SQL.Query(
 		"SELECT run,position,node,kind,status,data,at FROM flow_steps "+
@@ -113,7 +113,7 @@ func (db *DB) FlowSteps(runID int64) ([]FlowStep, error) {
 		step.Node = node.String
 		step.Kind = kind.String
 		step.Status = status.String
-		step.Data = flowParse(data, pyjson.New())
+		step.Data = flowParse(data, jsonv.New())
 		step.At = nullIntValue(at)
 		out = append(out, step)
 	}
@@ -146,7 +146,7 @@ func (db *DB) TicketRepos() ([]TicketRepo, error) {
 	return out, rows.Err()
 }
 
-// EventRows entspricht store.event_rows ohne Grenze, nach ID sortiert.
+// EventRows liefert alle Ereignisse ohne Grenze, nach ID sortiert.
 func (db *DB) EventRows() ([]Event, error) {
 	return db.queryEvents("SELECT at,kind,ticket,actor,target,text,reason FROM events ORDER BY id")
 }
@@ -161,8 +161,8 @@ type AttachmentModel struct {
 	HasData  bool
 }
 
-// AttachmentModels entspricht store.attachment_models ohne das Schreiben des
-// Caches: der relative Pfad wird genauso gebildet.
+// AttachmentModels liefert die Anhänge eines Tickets ohne Cache-Schreiben;
+// der relative Pfad wird genauso gebildet.
 func (db *DB) AttachmentModels(rawID string) ([]AttachmentModel, error) {
 	tid, err := NormalizeID(rawID)
 	if err != nil {
@@ -204,8 +204,8 @@ const AttachmentCacheSetting = "attachment_cache"
 func (db *DB) AttachmentCacheRoot() string {
 	raw, found, err := db.ConfigGet(RosterKey)
 	if err == nil && found {
-		if parsed, parseErr := pyjson.Parse([]byte(raw)); parseErr == nil {
-			if object, ok := parsed.(*pyjson.Object); ok {
+		if parsed, parseErr := jsonv.Parse([]byte(raw)); parseErr == nil {
+			if object, ok := parsed.(*jsonv.Object); ok {
 				if value, ok := object.Get(AttachmentCacheSetting); ok {
 					if text, ok := value.(string); ok && strings.TrimSpace(text) != "" {
 						return expand(strings.TrimSpace(text))

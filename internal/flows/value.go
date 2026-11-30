@@ -1,6 +1,6 @@
-// Werte, Platzhalter und Bedingungen der Workflow-Engine: dieselben Regeln
-// wie fablib/flows.py. Ausgaben sind Zeichenketten; Zahlen werden numerisch
-// verglichen, und eine Bedingung ist ein einfacher Vergleich, niemals `eval`.
+// Werte, Platzhalter und Bedingungen der Workflow-Engine. Ausgaben sind
+// Zeichenketten; Zahlen werden numerisch verglichen, und eine Bedingung ist
+// ein einfacher Vergleich, niemals `eval`.
 package flows
 
 import (
@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
 var (
@@ -29,15 +29,15 @@ func failf(format string, args ...any) error {
 }
 
 // objectOf liefert einen Wert als Objekt oder nil.
-func objectOf(value any) *pyjson.Object {
-	object, _ := value.(*pyjson.Object)
+func objectOf(value any) *jsonv.Object {
+	object, _ := value.(*jsonv.Object)
 	return object
 }
 
-// arrayOf entspricht `value or []`.
+// arrayOf liefert den Wert als Liste oder nil.
 func arrayOf(value any) []any {
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		return typed
 	case []any:
 		return typed
@@ -45,8 +45,8 @@ func arrayOf(value any) []any {
 	return nil
 }
 
-// truthy entspricht Pythons Wahrheitswert.
-func truthy(value any) bool {
+// isTruthy bewertet einen Wert als wahr oder falsch.
+func isTruthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return false
@@ -60,19 +60,19 @@ func truthy(value any) bool {
 		return typed != 0
 	case float64:
 		return typed != 0
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed) > 0
 	case []any:
 		return len(typed) > 0
-	case *pyjson.Object:
+	case *jsonv.Object:
 		return typed != nil && typed.Len() > 0
 	}
 	return true
 }
 
 // cloneObject entspricht `dict(value)` und behält die Schlüsselreihenfolge.
-func cloneObject(object *pyjson.Object) *pyjson.Object {
-	result := pyjson.New()
+func cloneObject(object *jsonv.Object) *jsonv.Object {
+	result := jsonv.New()
 	if object == nil {
 		return result
 	}
@@ -83,8 +83,8 @@ func cloneObject(object *pyjson.Object) *pyjson.Object {
 	return result
 }
 
-// pyStr entspricht `str(value)` für die hier vorkommenden Typen.
-func pyStr(value any) string {
+// formatText liefert den Text der vorkommenden Werttypen.
+func formatText(value any) string {
 	switch typed := value.(type) {
 	case nil:
 		return "None"
@@ -100,59 +100,59 @@ func pyStr(value any) string {
 	case int:
 		return strconv.Itoa(typed)
 	case float64:
-		return pyjson.Float(typed)
-	case pyjson.Array:
-		return pyRepr(typed)
+		return jsonv.FormatFloat(typed)
+	case jsonv.Array:
+		return formatValue(typed)
 	case []any:
-		return pyRepr(typed)
-	case *pyjson.Object:
-		return pyRepr(typed)
+		return formatValue(typed)
+	case *jsonv.Object:
+		return formatValue(typed)
 	}
 	return fmt.Sprint(value)
 }
 
-// pyRepr gibt Listen und Objekte in Pythons Schreibweise aus, wie es
-// Fehlermeldungen und `str()` brauchen.
-func pyRepr(value any) string {
+// formatValue gibt Listen und Objekte als Text aus, wie ihn Fehlermeldungen
+// brauchen.
+func formatValue(value any) string {
 	switch typed := value.(type) {
 	case string:
-		return pyjson.Repr(typed)
-	case pyjson.Array:
+		return jsonv.Quote(typed)
+	case jsonv.Array:
 		parts := make([]string, 0, len(typed))
 		for _, item := range typed {
-			parts = append(parts, pyRepr(item))
+			parts = append(parts, formatValue(item))
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	case []any:
 		parts := make([]string, 0, len(typed))
 		for _, item := range typed {
-			parts = append(parts, pyRepr(item))
+			parts = append(parts, formatValue(item))
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
-	case *pyjson.Object:
+	case *jsonv.Object:
 		if typed == nil {
 			return "None"
 		}
 		parts := make([]string, 0, typed.Len())
 		for _, key := range typed.Keys() {
 			item, _ := typed.Get(key)
-			parts = append(parts, pyjson.Repr(key)+": "+pyRepr(item))
+			parts = append(parts, jsonv.Quote(key)+": "+formatValue(item))
 		}
 		return "{" + strings.Join(parts, ", ") + "}"
 	}
-	return pyStr(value)
+	return formatText(value)
 }
 
-// textOr entspricht `str(value or "")`.
+// textOr liefert den Text oder einen leeren Text.
 func textOr(value any) string {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return ""
 	}
-	return pyStr(value)
+	return formatText(value)
 }
 
-// intValue entspricht `int(value)` für Zahlen und Zahltexte; das zweite
-// Ergebnis ist false, wenn Python eine Ausnahme werfen würde.
+// intValue liest eine Zahl; das zweite Ergebnis meldet, ob der Wert
+// umwandelbar war.
 func intValue(value any) (int64, bool) {
 	switch typed := value.(type) {
 	case bool:
@@ -226,7 +226,7 @@ func floatValue(value any) (float64, bool) {
 	return 0, false
 }
 
-// numberOrNone entspricht flows._number_or_none.
+// numberOrNone liefert den Zahlenwert oder meldet false.
 func numberOrNone(value any) (float64, bool) {
 	switch typed := value.(type) {
 	case bool:
@@ -248,8 +248,8 @@ func numberOrNone(value any) (float64, bool) {
 }
 
 // resolve ersetzt Platzhalter `{{knoten.feld}}`; mit quote wird der Wert zu
-// einem sicheren Shell-Argument wie shlex.quote.
-func resolve(text string, outputs *pyjson.Object, quote bool) string {
+// einem sicheren Shell-Argument.
+func resolve(text string, outputs *jsonv.Object, quote bool) string {
 	return placeholderRE.ReplaceAllStringFunc(text, func(match string) string {
 		groups := placeholderRE.FindStringSubmatch(match)
 		node := groups[1]
@@ -263,7 +263,7 @@ func resolve(text string, outputs *pyjson.Object, quote bool) string {
 		if !ok {
 			return match
 		}
-		textValue := pyStr(value)
+		textValue := formatText(value)
 		if boolValue, ok := value.(bool); ok {
 			if boolValue {
 				textValue = "true"
@@ -278,9 +278,9 @@ func resolve(text string, outputs *pyjson.Object, quote bool) string {
 	})
 }
 
-// evaluate entspricht flows._evaluate samt den Wahrheitswörtern.
-func evaluate(expr string, outputs *pyjson.Object) (bool, error) {
-	text := resolve(strings.TrimSpace(pyStr(expr)), outputs, false)
+// evaluate prüft eine Bedingung samt Wahrheitswörtern.
+func evaluate(expr string, outputs *jsonv.Object) (bool, error) {
+	text := resolve(strings.TrimSpace(formatText(expr)), outputs, false)
 	lowered := strings.ToLower(text)
 	switch lowered {
 	case "pass", "wahr", "true", "ja":
@@ -292,9 +292,9 @@ func evaluate(expr string, outputs *pyjson.Object) (bool, error) {
 	if match == nil {
 		return false, failf("Bedingung nicht lesbar: %s", expr)
 	}
-	left := unquote(strings.TrimSpace(match[1]))
+	left := trimQuotes(strings.TrimSpace(match[1]))
 	operator := match[2]
-	right := unquote(strings.TrimSpace(match[3]))
+	right := trimQuotes(strings.TrimSpace(match[3]))
 	if operator == "contains" {
 		return strings.Contains(left, right), nil
 	}
@@ -306,9 +306,9 @@ func evaluate(expr string, outputs *pyjson.Object) (bool, error) {
 	}
 	switch operator {
 	case "==":
-		return pyEqual(first, second), nil
+		return valuesEqual(first, second), nil
 	case "!=":
-		return !pyEqual(first, second), nil
+		return !valuesEqual(first, second), nil
 	}
 	firstNumber, firstOK := first.(float64)
 	secondNumber, secondOK := second.(float64)
@@ -341,8 +341,8 @@ func evaluate(expr string, outputs *pyjson.Object) (bool, error) {
 	return false, failf("Bedingung nicht lesbar: %s", expr)
 }
 
-// pyEqual vergleicht Zahlen numerisch und Texte als Zeichenketten.
-func pyEqual(left, right any) bool {
+// valuesEqual vergleicht Zahlen numerisch und Texte als Zeichenketten.
+func valuesEqual(left, right any) bool {
 	leftNumber, leftOK := left.(float64)
 	rightNumber, rightOK := right.(float64)
 	if leftOK && rightOK {
@@ -351,8 +351,8 @@ func pyEqual(left, right any) bool {
 	return left == right
 }
 
-// unquote entspricht flows._unquote.
-func unquote(text string) string {
+// trimQuotes entfernt umschließende Anführungszeichen.
+func trimQuotes(text string) string {
 	if len(text) >= 2 && text[0] == text[len(text)-1] &&
 		(text[0] == '\'' || text[0] == '"') {
 		return text[1 : len(text)-1]
@@ -360,7 +360,7 @@ func unquote(text string) string {
 	return text
 }
 
-// shellQuote entspricht shlex.quote.
+// shellQuote setzt Text als sicheres Shell-Argument.
 func shellQuote(text string) string {
 	if text == "" {
 		return "''"
@@ -378,7 +378,7 @@ func shellQuote(text string) string {
 	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }
 
-// shellSafe entspricht `[^\w@%+=:,./-]` in ASCII.
+// shellSafe prüft, ob ein Zeichen ohne Quoting sicher ist.
 func shellSafe(char rune) bool {
 	if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' ||
 		char >= '0' && char <= '9' {
@@ -387,7 +387,7 @@ func shellSafe(char rune) bool {
 	return strings.ContainsRune("_@%+=:,./-", char)
 }
 
-// shellSplit entspricht shlex.split im POSIX-Modus.
+// shellSplit zerlegt Text in Wörter nach POSIX-Regeln.
 func shellSplit(text string) ([]string, error) {
 	var words []string
 	var current strings.Builder

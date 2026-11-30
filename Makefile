@@ -46,7 +46,7 @@ test:
 acceptance:
 	go test -count=1 -timeout 45m ./tests/acceptance/
 
-# Schreibt den Vertrag aus heddle selbst: Befehlskatalog, argparse-Baum und
+# Schreibt den Vertrag aus heddle selbst: Befehlskatalog, Kommandobaum und
 # das Schema einer frischen Ablage. Der Baum in internal/contract/parser.json
 # ist die Quelle; docs/contract/ ist die veröffentlichte Kopie.
 contract: build

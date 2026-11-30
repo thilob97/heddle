@@ -11,9 +11,9 @@ import (
 	"github.com/thilob97/heddle/internal/selfpath"
 )
 
-// TestPayloadTextPrueftPlistlibBytes vergleicht die Plist byte-gleich mit der
-// Ausgabe von `plistlib.dumps(payload(), sort_keys=True)`.
-func TestPayloadTextPrueftPlistlibBytes(t *testing.T) {
+// TestPayloadTextPrueftBytes vergleicht die Plist byte-gleich mit der
+// erwarteten Ausgabe.
+func TestPayloadTextPrueftBytes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("launchd/Homebrew gibt es unter Windows nicht")
 	}

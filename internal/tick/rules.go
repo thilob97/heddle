@@ -1,5 +1,5 @@
 // Regeln und Helfer des Ticks: Blocker, Prüferwunsch, Erwähnungen und die
-// Sofortmeldung beendeter Sessions – wie fablib/tick.py.
+// Sofortmeldung beendeter Sessions.
 package tick
 
 import (
@@ -8,23 +8,24 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/hc"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/sessions"
 	"github.com/thilob97/heddle/internal/wake"
 )
 
-// blocker ist ein Eintrag aus `_open_blockers`.
+// blocker ist ein offener Vorgänger aus `blocked_by`.
 type blocker struct {
 	id      string
 	status  string
 	stamp   int64
 	missing bool
-	object  *pyjson.Object
+	object  *jsonv.Object
 }
 
-// openBlockers entspricht tick._open_blockers.
-func openBlockers(ticket *pyjson.Object, byID map[string]*pyjson.Object) ([]blocker, error) {
+// openBlockers liefert die nicht erledigten Vorgänger eines Tickets;
+// fehlende zählen als offen.
+func openBlockers(ticket *jsonv.Object, byID map[string]*jsonv.Object) ([]blocker, error) {
 	found := []blocker{}
 	value, _ := ticket.Get("blocked_by")
 	for _, item := range arrayOf(value) {
@@ -48,8 +49,8 @@ func openBlockers(ticket *pyjson.Object, byID map[string]*pyjson.Object) ([]bloc
 	return found, nil
 }
 
-// stalledBlocker entspricht tick._stalled: stockt dieser Vorgänger?
-func stalledBlocker(item blocker, byID map[string]*pyjson.Object, now int64,
+// stalledBlocker meldet, ob dieser Vorgänger stockt.
+func stalledBlocker(item blocker, byID map[string]*jsonv.Object, now int64,
 	cfg map[string]int) (bool, error) {
 	if item.missing {
 		return true, nil
@@ -66,7 +67,7 @@ func stalledBlocker(item blocker, byID map[string]*pyjson.Object, now int64,
 	return now-item.stamp >= int64(cfg["blocked"])*minute, nil
 }
 
-// blockedReason entspricht tick._blocked_reason.
+// blockedReason formuliert die offenen Blocker als Text.
 func blockedReason(blockers []blocker, now int64) string {
 	parts := make([]string, 0, len(blockers))
 	for _, item := range blockers {
@@ -80,9 +81,10 @@ func blockedReason(blockers []blocker, now int64) string {
 	return "offene Blocker: " + strings.Join(parts, ", ")
 }
 
-// reviewRequest entspricht tick._review_request.
-func reviewRequest(ticket *pyjson.Object, data *roster.Data, teamName string,
-	live map[string]pyjson.Value) (planPayload, bool, error) {
+// reviewRequest liefert den Plan, den Prüfer nach einem neuen Kommentar zu
+// wecken.
+func reviewRequest(ticket *jsonv.Object, data *roster.Data, teamName string,
+	live map[string]jsonv.Value) (planPayload, bool, error) {
 	team, hasTeam, err := ticketTeam(data, ticket)
 	if err != nil {
 		return planPayload{}, false, err
@@ -99,7 +101,7 @@ func reviewRequest(ticket *pyjson.Object, data *roster.Data, teamName string,
 		return planPayload{}, false, err
 	}
 	if value, exists := ticket.Get("verdict"); exists {
-		if verdict, isObject := value.(*pyjson.Object); isObject {
+		if verdict, isObject := value.(*jsonv.Object); isObject {
 			if intValue(verdict, "at") >= at {
 				return planPayload{}, false, nil
 			}
@@ -116,9 +118,10 @@ func reviewRequest(ticket *pyjson.Object, data *roster.Data, teamName string,
 	}, true, nil
 }
 
-// mentionRequest entspricht tick._mention_request.
-func mentionRequest(ticket *pyjson.Object, data *roster.Data, teamName string,
-	live map[string]pyjson.Value) (planPayload, bool, error) {
+// mentionRequest liefert den Plan, die zuletzt erwähnte, noch unbeantwortete
+// Person zu wecken.
+func mentionRequest(ticket *jsonv.Object, data *roster.Data, teamName string,
+	live map[string]jsonv.Value) (planPayload, bool, error) {
 	reviewer := ""
 	if team, hasTeam, err := ticketTeam(data, ticket); err != nil {
 		return planPayload{}, false, err
@@ -126,14 +129,14 @@ func mentionRequest(ticket *pyjson.Object, data *roster.Data, teamName string,
 		reviewer = strings.ToLower(team.Reviewer)
 	}
 	type mention struct {
-		comment *pyjson.Object
+		comment *jsonv.Object
 		name    string
 	}
 	names := []mention{}
 	value, _ := ticket.Get("comments")
 	comments := arrayOf(value)
 	for index := len(comments) - 1; index >= 0; index-- {
-		comment, ok := comments[index].(*pyjson.Object)
+		comment, ok := comments[index].(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -168,8 +171,8 @@ func mentionRequest(ticket *pyjson.Object, data *roster.Data, teamName string,
 	return planPayload{}, false, nil
 }
 
-// textOrQuestion entspricht `value.get(key) or "?"`.
-func textOrQuestion(object *pyjson.Object, key string) string {
+// textOrQuestion liest ein Textfeld und setzt "?" bei leerem Wert.
+func textOrQuestion(object *jsonv.Object, key string) string {
 	text := objectText(object, key)
 	if text == "" {
 		return "?"
@@ -177,13 +180,13 @@ func textOrQuestion(object *pyjson.Object, key string) string {
 	return text
 }
 
-// lastMention entspricht tick._last_mention.
-func lastMention(ticket *pyjson.Object, data *roster.Data,
-	wanted []string) (*pyjson.Object, int64, bool, error) {
+// lastMention sucht den letzten Kommentar, der einen der Namen erwähnt.
+func lastMention(ticket *jsonv.Object, data *roster.Data,
+	wanted []string) (*jsonv.Object, int64, bool, error) {
 	value, _ := ticket.Get("comments")
 	comments := arrayOf(value)
 	for index := len(comments) - 1; index >= 0; index-- {
-		comment, ok := comments[index].(*pyjson.Object)
+		comment, ok := comments[index].(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -200,12 +203,12 @@ func lastMention(ticket *pyjson.Object, data *roster.Data,
 	return nil, 0, false, nil
 }
 
-// answered entspricht tick._answered: antwortet eine spätere Zeile?
-func answered(ticket *pyjson.Object, mention *pyjson.Object, name string) bool {
+// answered meldet, ob eine spätere Zeile des Erwähnten antwortet.
+func answered(ticket *jsonv.Object, mention *jsonv.Object, name string) bool {
 	seen := false
 	value, _ := ticket.Get("comments")
 	for _, item := range arrayOf(value) {
-		comment, ok := item.(*pyjson.Object)
+		comment, ok := item.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -219,13 +222,14 @@ func answered(ticket *pyjson.Object, mention *pyjson.Object, name string) bool {
 	return false
 }
 
-// commentMentions entspricht tick._comment_mentions.
-func commentMentions(comment *pyjson.Object, data *roster.Data) ([]string, error) {
+// commentMentions liefert die erwähnten Namen eines Kommentars in
+// Kleinbuchstaben.
+func commentMentions(comment *jsonv.Object, data *roster.Data) ([]string, error) {
 	value, _ := comment.Get("mentions")
-	if list, ok := value.(pyjson.Array); ok && len(list) > 0 {
+	if list, ok := value.(jsonv.Array); ok && len(list) > 0 {
 		out := make([]string, 0, len(list))
 		for _, item := range list {
-			text, err := pyStrAny(item)
+			text, err := textValue(item)
 			if err != nil {
 				return nil, err
 			}
@@ -240,8 +244,8 @@ func commentMentions(comment *pyjson.Object, data *roster.Data) ([]string, error
 	return wake.Mentions(objectText(comment, "text"), known), nil
 }
 
-// pyStrAny entspricht `str(value)` für Erwähnungen.
-func pyStrAny(value any) (string, error) {
+// textValue formatiert einen Wert als Text für Erwähnungen.
+func textValue(value any) (string, error) {
 	switch typed := value.(type) {
 	case string:
 		return typed, nil
@@ -257,14 +261,14 @@ func pyStrAny(value any) (string, error) {
 	case int:
 		return strconv.Itoa(typed), nil
 	case float64:
-		return pyjson.Float(typed), nil
+		return jsonv.FormatFloat(typed), nil
 	}
 	return "", errors.New("Erwähnung ist kein Text")
 }
 
-// agentLive entspricht tick._agent_live.
-func agentLive(ticket *pyjson.Object, name, teamName string, data *roster.Data,
-	live map[string]pyjson.Value) bool {
+// agentLive meldet, ob für den Agenten ein passendes Terminal läuft.
+func agentLive(ticket *jsonv.Object, name, teamName string, data *roster.Data,
+	live map[string]jsonv.Value) bool {
 	id := ticketText(ticket, "id")
 	targets := map[string]bool{}
 	var team *string
@@ -280,7 +284,7 @@ func agentLive(ticket *pyjson.Object, name, teamName string, data *roster.Data,
 	}
 	value, _ := ticket.Get("sessions")
 	for _, item := range arrayOf(value) {
-		session, ok := item.(*pyjson.Object)
+		session, ok := item.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -299,7 +303,7 @@ func agentLive(ticket *pyjson.Object, name, teamName string, data *roster.Data,
 	return false
 }
 
-// endedReason entspricht tick._ended_reason.
+// endedReason fasst beendete Sessions als Grund zusammen.
 func endedReason(items []sessions.Item) string {
 	parts := make([]string, 0, len(items))
 	for _, item := range items {

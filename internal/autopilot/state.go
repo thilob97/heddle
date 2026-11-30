@@ -16,8 +16,8 @@ import (
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/config"
 	"github.com/thilob97/heddle/internal/gitflow"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/ops"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
@@ -47,7 +47,7 @@ const Decide = "@orchestrator Autopilot heute: Der Mensch ist den ganzen Tag nic
 	"begründe sie hier im Ticket und mach weiter. Warten nur bei Löschen außerhalb " +
 	"von Worktrees, Geld, Zugangsdaten oder Push."
 
-// errorMarkers entsprechen autopilot.ERROR_MARKERS.
+// errorMarkers sind die Zeilenmerkmale, an denen firstErrors Fehler erkennt.
 var errorMarkers = []string{"FAIL", "ERROR", "Traceback", "not ok", "failing tests"}
 
 // Laufzeitgedächtnis; reset() leert es.
@@ -85,7 +85,7 @@ func Reset() {
 	roundRepo = ""
 }
 
-// now entspricht autopilot.now.
+// now liefert die aktuelle Zeit aus der Store-Uhr, bei Fehler die Nullzeit.
 func now() time.Time {
 	milliseconds, err := clock.NowMS()
 	if err != nil {
@@ -94,7 +94,7 @@ func now() time.Time {
 	return time.UnixMilli(milliseconds)
 }
 
-// epoch entspricht autopilot.epoch.
+// epoch liefert die aktuelle Zeit als Sekunden seit der Unix-Epoche.
 func epoch() float64 {
 	milliseconds, err := clock.NowMS()
 	if err != nil {
@@ -103,19 +103,20 @@ func epoch() float64 {
 	return float64(milliseconds) / 1000
 }
 
-// ParseUntil entspricht autopilot.parse_until.
+// ParseUntil wandelt die Endangabe in einen Zeitpunkt um.
 func ParseUntil(value string) (*time.Time, error) { return ops.ParseUntil(value) }
 
-// opsEndText entspricht autopilot._end_text_for.
+// opsEndText formatiert die Endzeit für Status und Log.
 func opsEndText(end *time.Time) string { return ops.EndText(end) }
 
-// WriteState entspricht autopilot.write_state; nil lässt `last_action` stehen.
+// WriteState schreibt Zustand, Grund und Endtext; action nil lässt den letzten
+// Eintrag stehen.
 func WriteState(db *store.DB, state, reason, end string, action *string) error {
 	return ops.WriteState(db, state, reason, end, action)
 }
 
-// ReadState entspricht autopilot.read_state.
-func ReadState(db *store.DB) *pyjson.Object { return ops.ReadState(db) }
+// ReadState liest den gespeicherten Autopilot-Zustand.
+func ReadState(db *store.DB) *jsonv.Object { return ops.ReadState(db) }
 
 // Log schreibt eine Zeile ins Autopilotlog und merkt sie als letzte Aktion.
 func Log(db *store.DB, message string) (string, error) {
@@ -127,13 +128,13 @@ func Log(db *store.DB, message string) (string, error) {
 	return line, nil
 }
 
-// Paused entspricht autopilot.paused.
+// Paused meldet, ob der Autopilot pausiert ist.
 func Paused(db *store.DB) bool { return ops.Paused(db) }
 
-// Pause entspricht autopilot._pause.
+// Pause setzt die Pausemarke mit Grund.
 func Pause(db *store.DB, reason string) error { return ops.SetPause(db, reason) }
 
-// ClearPause entspricht autopilot._clear_pause.
+// ClearPause entfernt die Pausemarke.
 func ClearPause(db *store.DB) error { return ops.ClearPause(db) }
 
 // skipState ist der Zustand übersprungener Runden.
@@ -145,7 +146,8 @@ type skipState struct {
 	repo     string
 }
 
-// readSkip entspricht autopilot.skip_state.
+// readSkip liest den Skip-Zustand aus der Datenbank; fehlende oder kaputte
+// Einträge ergeben den Nullzustand.
 func readSkip(db *store.DB) (skipState, error) {
 	raw, found, err := db.MetaValue(skipMetaKey)
 	if err != nil {
@@ -155,11 +157,11 @@ func readSkip(db *store.DB) (skipState, error) {
 	if !found || raw == "" {
 		return state, nil
 	}
-	parsed, err := pyjson.Parse([]byte(raw))
+	parsed, err := jsonv.Parse([]byte(raw))
 	if err != nil {
 		return state, nil
 	}
-	object, ok := parsed.(*pyjson.Object)
+	object, ok := parsed.(*jsonv.Object)
 	if !ok {
 		return state, nil
 	}
@@ -181,7 +183,7 @@ func readSkip(db *store.DB) (skipState, error) {
 		}
 	}
 	if value, ok := object.Get("notified"); ok {
-		state.notified = truthy(value)
+		state.notified = isTruthy(value)
 	}
 	if value, ok := object.Get("repo"); ok {
 		if text, ok := value.(string); ok {
@@ -191,19 +193,19 @@ func readSkip(db *store.DB) (skipState, error) {
 	return state, nil
 }
 
-// saveSkip entspricht autopilot._save_skip.
+// saveSkip schreibt den Skip-Zustand als JSON in die Datenbank.
 func saveSkip(db *store.DB, state skipState) error {
-	paths := pyjson.Array{}
+	paths := jsonv.Array{}
 	for _, path := range state.paths {
 		paths = append(paths, path)
 	}
-	object := pyjson.New().
+	object := jsonv.New().
 		Set("count", state.count).
 		Set("paths", paths).
 		Set("since", state.since).
 		Set("notified", state.notified).
 		Set("repo", state.repo)
-	encoded, err := pyjson.MarshalCompact(object)
+	encoded, err := jsonv.MarshalCompact(object)
 	if err != nil {
 		return err
 	}
@@ -217,7 +219,7 @@ func setMetaPlain(db *store.DB, key, value string) error {
 	})
 }
 
-// clearSkip entspricht autopilot._clear_skip.
+// clearSkip verwirft den Skip-Zustand und baut nach genug Runden den Index neu.
 func clearSkip(db *store.DB) error {
 	roundPaths = nil
 	roundRepo = ""
@@ -237,7 +239,8 @@ func clearSkip(db *store.DB) error {
 	return nil
 }
 
-// recordSkip entspricht autopilot._record_skip.
+// recordSkip zählt eine übersprungene Runde, weckt ab der Alarmgrenze den
+// Orchestrator und protokolliert den Vorgang.
 func recordSkip(db *store.DB, paths []string, repo string) error {
 	previous, err := readSkip(db)
 	if err != nil {
@@ -272,7 +275,7 @@ func recordSkip(db *store.DB, paths []string, repo string) error {
 	return err
 }
 
-// RefreshSkip entspricht autopilot.refresh_skip.
+// RefreshSkip verwirft den Skip-Zustand, sobald main wieder sauber ist.
 func RefreshSkip(db *store.DB) (bool, error) {
 	state, err := readSkip(db)
 	if err != nil {
@@ -293,7 +296,7 @@ func RefreshSkip(db *store.DB) (bool, error) {
 	return true, nil
 }
 
-// wakeOrchestrator entspricht autopilot._wake_orchestrator.
+// wakeOrchestrator weckt den Orchestrator über den Roster; Fehler landen im Log.
 func wakeOrchestrator(db *store.DB, text string) {
 	data, err := roster.Load(db)
 	if err != nil {
@@ -311,7 +314,7 @@ func wakeOrchestrator(db *store.DB, text string) {
 	}
 }
 
-// rebuildIndex entspricht autopilot._rebuild_index; Fehler bleiben im Log.
+// rebuildIndex baut den Konfigurationsindex neu; Fehler bleiben im Log.
 func rebuildIndex(db *store.DB) {
 	err := db.Locked(func(tx *store.Tx) error {
 		return config.RebuildIndex(db, tx)
@@ -321,7 +324,8 @@ func rebuildIndex(db *store.DB) {
 	}
 }
 
-// EnsureCleanMain entspricht autopilot.ensure_clean_main.
+// EnsureCleanMain prüft main auf uncommittete Änderungen, committet reine
+// Konfigurationspfade und überspringt sonst die Abnahme mit Alarm.
 func EnsureCleanMain(db *store.DB, repo string) (bool, error) {
 	if repo == "" {
 		repo = repoRoot("")
@@ -390,14 +394,15 @@ func EnsureCleanMain(db *store.DB, repo string) (bool, error) {
 	return false, nil
 }
 
-// BeginRound entspricht autopilot.begin_round.
+// BeginRound beginnt eine Runde und leert die gesammelten Pfade.
 func BeginRound() {
 	roundActive = true
 	roundPaths = nil
 	roundRepo = ""
 }
 
-// EndRound entspricht autopilot.end_round.
+// EndRound schließt die Runde, verbucht gesammelte Pfade und liefert den
+// Skip-Zähler.
 func EndRound(db *store.DB) (int64, error) {
 	paths := roundPaths
 	repo := roundRepo
@@ -413,7 +418,7 @@ func EndRound(db *store.DB) (int64, error) {
 	return state.count, err
 }
 
-// repoRoot entspricht autopilot._repo_root.
+// repoRoot liefert die Haupt-Checkout-Wurzel zum Pfad oder den Pfad selbst.
 func repoRoot(cwd string) string {
 	folder, err := os.Getwd()
 	if cwd != "" {
@@ -428,7 +433,7 @@ func repoRoot(cwd string) string {
 	return folder
 }
 
-// head entspricht autopilot.head.
+// head liefert den HEAD-Commit des Pfads, leer bei fehlendem Pfad.
 func head(path string) string {
 	if path == "" {
 		return ""
@@ -436,7 +441,7 @@ func head(path string) string {
 	return gitflow.Head(path)
 }
 
-// same entspricht autopilot.same.
+// same meldet, ob ein Hash den anderen als Präfix hat.
 func same(left, right string) bool {
 	return left != "" && right != "" &&
 		(strings.HasPrefix(left, right) || strings.HasPrefix(right, left))
@@ -467,7 +472,7 @@ func intValue(value any) (int64, bool) {
 	return 0, false
 }
 
-func truthy(value any) bool {
+func isTruthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return false
@@ -481,11 +486,11 @@ func truthy(value any) bool {
 		return typed != 0
 	case float64:
 		return typed != 0
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed) > 0
 	case []any:
 		return len(typed) > 0
-	case *pyjson.Object:
+	case *jsonv.Object:
 		return typed != nil && typed.Len() > 0
 	}
 	return true
@@ -493,7 +498,7 @@ func truthy(value any) bool {
 
 func arrayOf(value any) []any {
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		return typed
 	case []any:
 		return typed
@@ -501,12 +506,12 @@ func arrayOf(value any) []any {
 	return nil
 }
 
-func objectOf(value any) *pyjson.Object {
-	object, _ := value.(*pyjson.Object)
+func objectOf(value any) *jsonv.Object {
+	object, _ := value.(*jsonv.Object)
 	return object
 }
 
-func valueOf(object *pyjson.Object, key string) any {
+func valueOf(object *jsonv.Object, key string) any {
 	if object == nil {
 		return nil
 	}
@@ -515,7 +520,7 @@ func valueOf(object *pyjson.Object, key string) any {
 }
 
 func textOf(value any) string {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return ""
 	}
 	switch typed := value.(type) {
@@ -552,7 +557,7 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// sortedIDs entspricht `sorted(ids, key=number)`.
+// sortedIDs sortiert Ticket-IDs nach ihrer Nummer.
 func sortedIDs(ids []string) []string {
 	sorted := append([]string{}, ids...)
 	sort.SliceStable(sorted, func(left, right int) bool {
@@ -561,7 +566,7 @@ func sortedIDs(ids []string) []string {
 	return sorted
 }
 
-// ticketNumber entspricht `int(tid.rsplit("-", 1)[-1])`, 0 bei Fehler.
+// ticketNumber liefert die Zahl hinter dem letzten Bindestrich, 0 bei Fehler.
 func ticketNumber(ticketID string) int64 {
 	index := strings.LastIndex(ticketID, "-")
 	if index < 0 {

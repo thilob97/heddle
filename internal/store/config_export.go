@@ -8,13 +8,13 @@ import (
 	"errors"
 
 	"github.com/thilob97/heddle/internal/clock"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
 // ExportConfig liefert Roster, Prompts und Vorlagen der aktuellen Datenbank
 // als Daten.
-func (db *DB) ExportConfig() (*pyjson.Object, error) {
-	result := pyjson.New()
+func (db *DB) ExportConfig() (*jsonv.Object, error) {
+	result := jsonv.New()
 	var roster sql.NullString
 	err := db.SQL.QueryRow("SELECT value FROM config WHERE key='roster'").Scan(&roster)
 	switch {
@@ -25,7 +25,7 @@ func (db *DB) ExportConfig() (*pyjson.Object, error) {
 	default:
 		result.Set("roster", nullableTextValue(roster))
 	}
-	prompts := pyjson.New()
+	prompts := jsonv.New()
 	rows, err := db.SQL.Query("SELECT path, text FROM prompts")
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (db *DB) ExportConfig() (*pyjson.Object, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	templates := pyjson.New()
+	templates := jsonv.New()
 	rows, err = db.SQL.Query("SELECT name, text FROM templates")
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func (db *DB) ExportConfig() (*pyjson.Object, error) {
 }
 
 // ImportConfig schreibt die Einträge und zählt `meta.rev` einmal.
-func (db *DB) ImportConfig(tx *Tx, data *pyjson.Object) error {
+func (db *DB) ImportConfig(tx *Tx, data *jsonv.Object) error {
 	at, err := clock.NowMS()
 	if err != nil {
 		return err
@@ -79,7 +79,7 @@ func (db *DB) ImportConfig(tx *Tx, data *pyjson.Object) error {
 		}
 	}
 	if prompts, ok := data.Get("prompts"); ok {
-		if object, ok := prompts.(*pyjson.Object); ok {
+		if object, ok := prompts.(*jsonv.Object); ok {
 			for _, path := range object.Keys() {
 				value, _ := object.Get(path)
 				text, _ := value.(string)
@@ -93,7 +93,7 @@ func (db *DB) ImportConfig(tx *Tx, data *pyjson.Object) error {
 		}
 	}
 	if templates, ok := data.Get("templates"); ok {
-		if object, ok := templates.(*pyjson.Object); ok {
+		if object, ok := templates.(*jsonv.Object); ok {
 			for _, name := range object.Keys() {
 				value, _ := object.Get(name)
 				text, _ := value.(string)

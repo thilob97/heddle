@@ -36,7 +36,7 @@ func TestLoadStepsFehlt(t *testing.T) {
 	}
 }
 
-func TestAbortReasonWiePython(t *testing.T) {
+func TestAbortReason(t *testing.T) {
 	if got := abortReason("toter", -15, "", "", 1200); got != "Abbruch: Signal 15 im Schritt toter" {
 		t.Fatalf("Signal = %q", got)
 	}

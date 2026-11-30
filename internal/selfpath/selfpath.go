@@ -8,7 +8,7 @@ import (
 )
 
 // Executable liefert den aufgelösten Pfad des laufenden Programms:
-// `os.Executable()` mit `filepath.EvalSymlinks` wie Pythons `realpath`.
+// `os.Executable()` mit `filepath.EvalSymlinks`, um Symlinks aufzulösen.
 // Lässt sich das Programm nicht ermitteln, dient `os.Args[0]`; bleibt die
 // Auflösung aus, kommt der absolute Pfad ohne Symlink-Auflösung.
 func Executable() string {

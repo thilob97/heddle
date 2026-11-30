@@ -16,12 +16,11 @@ import (
 	"github.com/thilob97/heddle/internal/wake"
 )
 
-// negativeNumberRE ist argparse._negative_number_matcher: nur diese Formen
-// gelten als Wert und nicht als Option.
+// negativeNumberRE erkennt negative Zahlen als Werte statt als Optionen.
 var negativeNumberRE = regexp.MustCompile(`^-\d+$|^-\d*\.\d+$`)
 
-// parseTicket entspricht parse, erlaubt aber negative Zahlen als Wert wie
-// argparse (`--max-cost -1`).
+// parseTicket entspricht parse, erlaubt aber negative Zahlen als Wert
+// (`--max-cost -1`).
 func parseTicket(args []string, s spec) (parsed, error) {
 	out := parsed{switches: map[string]bool{}, values: map[string]string{}}
 	isSwitch := func(name string) bool { return containsName(s.switches, name) }
@@ -119,7 +118,7 @@ func cmdNew(args []string, env Env) error {
 	return nil
 }
 
-// cmdEdit entspricht cli.cmd_edit.
+// cmdEdit ändert Titel, Body, Repo, Basis und Höchstkosten eines Tickets.
 func cmdEdit(args []string, env Env) error {
 	p, err := parseTicket(args, spec{values: []string{
 		"--title", "--body", "--body-file", "--repo", "--base", "--max-cost", "--from",
@@ -164,7 +163,7 @@ func cmdEdit(args []string, env Env) error {
 	return nil
 }
 
-// cmdStatus entspricht cli.cmd_status.
+// cmdStatus setzt den Status eines Tickets.
 func cmdStatus(args []string, env Env) error {
 	p, err := parseTicket(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 || !present(p, "--from") {
@@ -187,7 +186,7 @@ func cmdStatus(args []string, env Env) error {
 	return nil
 }
 
-// cmdAssign entspricht cli.cmd_assign.
+// cmdAssign weist ein Ticket einem Zuständigen zu.
 func cmdAssign(args []string, env Env) error {
 	p, err := parseTicket(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 || !present(p, "--from") {
@@ -210,8 +209,8 @@ func cmdAssign(args []string, env Env) error {
 	return nil
 }
 
-// linkOptions sind die gelesenen Optionen von `link`; `nargs="+"` sammelt
-// mehrere Werte, eine Wiederholung ersetzt den vorigen Stand wie argparse.
+// linkOptions sind die gelesenen Optionen von `link`; mehrere Werte werden
+// gesammelt, eine Wiederholung ersetzt den vorigen Stand.
 type linkOptions struct {
 	rest      []string
 	blockedBy []string
@@ -222,7 +221,8 @@ type linkOptions struct {
 	hasFrom   bool
 }
 
-// cmdLink entspricht cli.cmd_link auf dem Pfad ohne Autostart.
+// cmdLink verknüpft Tickets über `--blocked-by`/`--remove`; frei gewordene
+// Tickets starten.
 func cmdLink(args []string, env Env) error {
 	options, ok := parseLink(args)
 	if !ok || len(options.rest) != 1 || options.blocked == options.removed || !options.hasFrom {
@@ -309,7 +309,7 @@ func parseLink(args []string) (linkOptions, bool) {
 	return out, true
 }
 
-// cmdComment entspricht cli.cmd_comment samt Erwähnungen.
+// cmdComment schreibt einen Kommentar samt Erwähnungen.
 func cmdComment(args []string, env Env) error {
 	p, err := parseTicket(args, spec{
 		switches: []string{"--no-wake"},
@@ -333,7 +333,7 @@ func cmdComment(args []string, env Env) error {
 	return runComment(db, p.rest[0], actor, p.rest[1], p.switches["--no-wake"], env)
 }
 
-// cmdAttach entspricht cli.cmd_attach.
+// cmdAttach hängt eine Datei an ein Ticket.
 func cmdAttach(args []string, env Env) error {
 	p, err := parseTicket(args, spec{
 		switches: []string{"--no-edit"},
@@ -359,8 +359,7 @@ func cmdAttach(args []string, env Env) error {
 	return nil
 }
 
-// cmdDecide entspricht cli.cmd_decide; list, propose, reject und confirm
-// laufen nativ.
+// cmdDecide bedient list, propose, reject und confirm.
 func cmdDecide(args []string, env Env) error {
 	if len(args) == 0 {
 		return errUsage
@@ -446,8 +445,7 @@ func cmdDecide(args []string, env Env) error {
 	return errUsage
 }
 
-// cmdLesson entspricht cli.cmd_lesson; propose und discard laufen nativ,
-// confirm schreibt in die Repo-Datei.
+// cmdLesson bedient propose und discard; confirm schreibt in die Repo-Datei.
 func cmdLesson(args []string, env Env) error {
 	if len(args) == 0 {
 		return errUsage
@@ -493,8 +491,7 @@ func ticketError(err error) error {
 	return asUserError(err)
 }
 
-// readBodyFile entspricht dem `--body-file`-Teil von cmd_edit: ~ auflösen,
-// UTF-8 lesen.
+// readBodyFile löst `~` auf und liest die Datei als UTF-8.
 func readBodyFile(path string) (string, error) {
 	raw := path
 	if strings.HasPrefix(path, "~") && path != "~" && !strings.HasPrefix(path, "~/") {

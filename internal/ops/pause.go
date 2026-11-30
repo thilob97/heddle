@@ -1,6 +1,5 @@
-// `pause` und `resume` wie cli.cmd_pause/cmd_resume: Wächter aus/an,
-// Autopilot und Orchestratoren, Agenten-Sessions beenden bzw. unterdrückte
-// Weckrufe nachholen.
+// `pause` und `resume`: Wächter aus/an, Autopilot und Orchestratoren,
+// Agenten-Sessions beenden bzw. unterdrückte Weckrufe nachholen.
 package ops
 
 import (
@@ -11,14 +10,14 @@ import (
 	"github.com/thilob97/heddle/internal/config"
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/index"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
 )
 
-// teamNames entspricht cli._team_entries für die Reihenfolge der Teams.
+// teamNames liefert die Teamnamen in Roster-Reihenfolge.
 func teamNames(data *roster.Data) ([]string, error) {
 	if data == nil {
 		return nil, nil
@@ -32,7 +31,7 @@ func teamNames(data *roster.Data) ([]string, error) {
 		if !row.IsObject() {
 			continue
 		}
-		name, err := row.Obj.GetOr("name").PyStr()
+		name, err := row.Obj.GetOr("name").ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -43,7 +42,7 @@ func teamNames(data *roster.Data) ([]string, error) {
 	return names, nil
 }
 
-// Pause entspricht cmd_pause. Rückgabe: die Ausgabezeilen in ihrer
+// Pause pausiert den Betrieb. Rückgabe: die Ausgabezeilen in ihrer
 // Reihenfolge.
 func Pause(db *store.DB, actor string) ([]string, error) {
 	data, err := wake.LoadRosterOptional(db)
@@ -72,7 +71,7 @@ func Pause(db *store.DB, actor string) ([]string, error) {
 	for _, teamName := range names {
 		teamLive, err := hc.Live()
 		if err != nil {
-			teamLive = map[string]pyjson.Value{}
+			teamLive = map[string]jsonv.Value{}
 		}
 		liveName, _, ok := wake.LiveOrchestrator(data, teamName, teamLive)
 		if !ok || liveName == "" {
@@ -103,7 +102,7 @@ func Pause(db *store.DB, actor string) ([]string, error) {
 				return err
 			}
 			status, _ := ticket.Get("status")
-			if text := pyText(status); text == "done" || text == "dropped" {
+			if text := textValue(status); text == "done" || text == "dropped" {
 				continue
 			}
 			names, err := EndSessions(db, ticket)
@@ -142,8 +141,8 @@ func Pause(db *store.DB, actor string) ([]string, error) {
 	return lines, nil
 }
 
-// ResumeFabric entspricht cmd_resume. Die Zeilen erscheinen wie in Python
-// sofort; Rückgabe sind die Weckergebnisse.
+// ResumeFabric setzt den Betrieb fort. Die Zeilen erscheinen sofort; Rückgabe
+// sind die Weckergebnisse.
 func ResumeFabric(db *store.DB, actor string, emit func(string)) ([]wake.Result, error) {
 	data, err := wake.LoadRosterOptional(db)
 	if err != nil {
@@ -169,7 +168,7 @@ func ResumeFabric(db *store.DB, actor string, emit func(string)) ([]wake.Result,
 	for _, teamName := range names {
 		live, err := hc.Live()
 		if err != nil {
-			live = map[string]pyjson.Value{}
+			live = map[string]jsonv.Value{}
 		}
 		if liveName, _, ok := wake.LiveOrchestrator(data, teamName, live); ok && liveName != "" {
 			continue
@@ -216,8 +215,8 @@ func ResumeFabric(db *store.DB, actor string, emit func(string)) ([]wake.Result,
 	return caught, nil
 }
 
-// catchUpPausedWakes entspricht cli._catch_up_paused_wakes: je offenem Ticket
-// und Ziel genau einmal, mit dem letzten Kommentar des Absenders als Text.
+// catchUpPausedWakes holt unterdrückte Weckrufe nach: je offenem Ticket und
+// Ziel genau einmal, mit dem letzten Kommentar des Absenders als Text.
 func catchUpPausedWakes(db *store.DB, tx *store.Tx, data *roster.Data) ([]wake.Result, []string, error) {
 	rows, err := db.EventRows()
 	if err != nil {
@@ -291,25 +290,25 @@ func catchUpPausedWakes(db *store.DB, tx *store.Tx, data *roster.Data) ([]wake.R
 			return nil, nil, err
 		}
 		status, _ := ticket.Get("status")
-		if text := pyText(status); text == "done" || text == "dropped" || item.target == "" {
+		if text := textValue(status); text == "done" || text == "dropped" || item.target == "" {
 			continue
 		}
 		text := ""
 		if comments, ok := ticket.Get("comments"); ok {
-			if array, ok := comments.(pyjson.Array); ok {
+			if array, ok := comments.(jsonv.Array); ok {
 				for index := len(array) - 1; index >= 0; index-- {
-					comment, ok := array[index].(*pyjson.Object)
+					comment, ok := array[index].(*jsonv.Object)
 					if !ok {
 						continue
 					}
-					if stored, ok := comment.Get("author"); !ok || pyText(stored) != author {
+					if stored, ok := comment.Get("author"); !ok || textValue(stored) != author {
 						continue
 					}
 					if at, ok := comment.Get("at"); !ok || intValue(at) < pausedAt {
 						continue
 					}
 					if stored, ok := comment.Get("text"); ok {
-						text = pyText(stored)
+						text = textValue(stored)
 					}
 					break
 				}

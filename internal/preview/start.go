@@ -1,6 +1,5 @@
 // Vorschau starten und fotografieren: eigenes Home, eigene Datenbank,
-// Demo-Daten und ein eigener Core. Der Ablauf folgt preview.start/shot aus
-// fablib/preview.py Schritt für Schritt.
+// Demo-Daten und ein eigener Core.
 package preview
 
 import (
@@ -19,9 +18,9 @@ import (
 	"github.com/thilob97/heddle/internal/bootstrap"
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/config"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -31,14 +30,15 @@ const (
 	startTimeout = 30.0
 )
 
-// Start entspricht preview.start.
-func Start(db *store.DB, ticket *pyjson.Object, page string) (State, error) {
-	ticketID := pyjsonText(valueOf(ticket, "id"))
+// Start legt Home, Datenbank und Demo-Daten an und startet den Core der
+// Vorschau.
+func Start(db *store.DB, ticket *jsonv.Object, page string) (State, error) {
+	ticketID := jsonvText(valueOf(ticket, "id"))
 	if !supportedPlatform() {
 		return nil, fmt.Errorf(
 			"%s: Vorschau wird unter Windows nicht unterstützt (braucht ps/lsof und Prozessgruppen)", ticketID)
 	}
-	worktree := pyjsonText(valueOf(ticket, "worktree"))
+	worktree := jsonvText(valueOf(ticket, "worktree"))
 	if worktree == "" || !isDir(worktree) {
 		shown := worktree
 		if shown == "" {
@@ -118,12 +118,12 @@ func Start(db *store.DB, ticket *pyjson.Object, page string) (State, error) {
 	if err := seedAlarm(state); err != nil {
 		return nil, err
 	}
-	logFile, err := os.OpenFile(pyjsonText(state["log"]), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o666)
+	logFile, err := os.OpenFile(jsonvText(state["log"]), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o666)
 	if err != nil {
 		return nil, err
 	}
 	command := proc.Command(App)
-	command.Dir = pyjsonText(state["home"])
+	command.Dir = jsonvText(state["home"])
 	command.Env = environment(state)
 	command.Stdout = logFile
 	command.Stderr = logFile
@@ -169,7 +169,7 @@ func Start(db *store.DB, ticket *pyjson.Object, page string) (State, error) {
 	return state, nil
 }
 
-// randomMarker entspricht `f"{tid}-{pid}-{os.urandom(8).hex()}"`.
+// randomMarker baut eine eindeutige Markierung aus Ticket, PID und Zufall.
 func randomMarker(ticketID string) (string, error) {
 	buffer := make([]byte, 8)
 	if _, err := rand.Read(buffer); err != nil {
@@ -178,13 +178,13 @@ func randomMarker(ticketID string) (string, error) {
 	return fmt.Sprintf("%s-%d-%s", ticketID, os.Getpid(), hex.EncodeToString(buffer)), nil
 }
 
-// writeState entspricht preview._write_state.
+// writeState schreibt den Zustand atomar nach preview.json.
 func writeState(ticketID string, state State) error {
 	path := StatePath(ticketID)
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		return err
 	}
-	object := pyjson.New()
+	object := jsonv.New()
 	for _, key := range []string{
 		"ticket", "pid", "pgid", "started", "marker", "session", "home",
 		"userhome", "heddle_home", "log", "page", "started_at",
@@ -193,7 +193,7 @@ func writeState(ticketID string, state State) error {
 			object.Set(key, value)
 		}
 	}
-	encoded, err := pyjson.MarshalCompact(object)
+	encoded, err := jsonv.MarshalCompact(object)
 	if err != nil {
 		return err
 	}
@@ -204,7 +204,7 @@ func writeState(ticketID string, state State) error {
 	return os.Rename(temporary, path)
 }
 
-// waitReady entspricht preview._wait_ready.
+// waitReady wartet, bis der Vorschau-Core antwortet.
 func waitReady(state State, ticketID string) error {
 	env := environment(state)
 	deadline := time.Now().Add(time.Duration(startTimeout * float64(time.Second)))
@@ -212,7 +212,7 @@ func waitReady(state State, ticketID string) error {
 		code := -1
 		failed := false
 		command := proc.Command(App, "status")
-		command.Dir = pyjsonText(state["home"])
+		command.Dir = jsonvText(state["home"])
 		command.Env = env
 		var output bytes.Buffer
 		command.Stdout = &output
@@ -250,7 +250,7 @@ func waitReady(state State, ticketID string) error {
 	}
 }
 
-// copyWorktree entspricht preview._copy_worktree.
+// copyWorktree kopiert die Vorschau-relevanten Einträge ins Ziel.
 func copyWorktree(worktree, target string) error {
 	for _, name := range copyItems {
 		source := filepath.Join(worktree, name)
@@ -270,7 +270,7 @@ func copyWorktree(worktree, target string) error {
 	return nil
 }
 
-// copyTree entspricht shutil.copytree (ohne Symlink-Verfolgung).
+// copyTree kopiert einen Ordner samt Inhalten ohne Symlink-Verfolgung.
 func copyTree(source, target string) error {
 	info, err := os.Stat(source)
 	if err != nil {
@@ -303,7 +303,7 @@ func copyTree(source, target string) error {
 	return os.Chtimes(target, info.ModTime(), info.ModTime())
 }
 
-// copyFile entspricht shutil.copy2 für eine Datei.
+// copyFile kopiert eine Datei samt Zeitstempel.
 func copyFile(source, target string, info os.FileInfo) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o777); err != nil {
 		return err
@@ -327,25 +327,25 @@ func copyFile(source, target string, info os.FileInfo) error {
 	return os.Chtimes(target, info.ModTime(), info.ModTime())
 }
 
-// seedWindow entspricht preview._seed_window.
+// seedWindow legt die Startseite in shared.json an, falls sie fehlt.
 func seedWindow(state State, page string) error {
-	path := filepath.Join(pyjsonText(state["home"]), "shared.json")
+	path := filepath.Join(jsonvText(state["home"]), "shared.json")
 	if pathExists(path) {
 		return nil
 	}
-	route := pyjson.New().Set("page", page)
+	route := jsonv.New().Set("page", page)
 	if page == "context" {
-		route = pyjson.New().Set("page", "ticket")
+		route = jsonv.New().Set("page", "ticket")
 	} else if page == "knowledge" {
-		route = pyjson.New().Set("page", "repos")
+		route = jsonv.New().Set("page", "repos")
 	}
-	payload := pyjson.New().
+	payload := jsonv.New().
 		Set("frame.welcomed", "finished").
 		Set("layout", "fabric").
 		Set("fabric.route", route).
 		Set("fabric.selected", "T-1").
 		Set("fabric.previewWindow", true).
-		Set("fabric.notify", pyjson.New().
+		Set("fabric.notify", jsonv.New().
 			Set("enabled", true).Set("quiet_from", 0).Set("quiet_to", 0))
 	if page == "repos" {
 		payload.Set("fabric.repoTab", "project")
@@ -358,24 +358,23 @@ func seedWindow(state State, page string) error {
 		if err != nil {
 			return err
 		}
-		payload.Set("fabric.contextPreview", pyjson.New().
+		payload.Set("fabric.contextPreview", jsonv.New().
 			Set("kind", "ticket").Set("ref", "T-1").Set("at", at))
 	}
-	encoded, err := pyjson.MarshalCompact(payload)
+	encoded, err := jsonv.MarshalCompact(payload)
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(path, encoded, 0o666)
 }
 
-// seedConfig entspricht preview._seed_config: Konfiguration aus der DB des
-// Aufrufers in die Vorschau-DB legen.
+// seedConfig übernimmt die Konfiguration des Aufrufers in die Vorschau-DB.
 func seedConfig(db *store.DB, state State) error {
 	data, err := db.ExportConfig()
 	if err != nil {
 		return err
 	}
-	home := pyjsonText(state["heddle_home"])
+	home := jsonvText(state["heddle_home"])
 	if err := bootstrap.EnsureHome(home); err != nil {
 		return err
 	}
@@ -391,13 +390,13 @@ func seedConfig(db *store.DB, state State) error {
 
 // openPreviewDB öffnet die Vorschau-Datenbank.
 func openPreviewDB(state State) (*store.DB, error) {
-	return store.OpenHome(pyjsonText(state["heddle_home"]))
+	return store.OpenHome(jsonvText(state["heddle_home"]))
 }
 
-// seedTicket entspricht preview._seed: `heddle new` im Vorschau-Home.
-func seedTicket(state State, ticket *pyjson.Object, worktree, repo string) error {
-	ticketID := pyjsonText(valueOf(ticket, "id"))
-	title := pyjsonText(valueOf(ticket, "title"))
+// seedTicket legt das Ticket im Vorschau-Home mit `heddle new` an.
+func seedTicket(state State, ticket *jsonv.Object, worktree, repo string) error {
+	ticketID := jsonvText(valueOf(ticket, "id"))
+	title := jsonvText(valueOf(ticket, "title"))
 	args := []string{"new", "Vorschau " + ticketID + ": " + title, "--no-wake"}
 	if repo != "" {
 		args = append(args, "--repo", repo)
@@ -409,7 +408,7 @@ func seedTicket(state State, ticket *pyjson.Object, worktree, repo string) error
 	command.Stdout = &stdout
 	command.Stderr = &stderr
 	if err := command.Start(); err != nil {
-		return fmt.Errorf("python3 ist nicht im PATH")
+		return fmt.Errorf("heddle ist nicht ausführbar: %w", err)
 	}
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
@@ -439,7 +438,7 @@ func seedTicket(state State, ticket *pyjson.Object, worktree, repo string) error
 	return nil
 }
 
-// seedMetrics entspricht preview._seed_metrics.
+// seedMetrics schreibt Demo-Kennzahlen in die Vorschau-DB.
 func seedMetrics(state State) error {
 	db, err := openPreviewDB(state)
 	if err != nil {
@@ -450,21 +449,21 @@ func seedMetrics(state State) error {
 	if err != nil {
 		return err
 	}
-	sessions := pyjson.Array{
-		pyjson.New().Set("agent", "zap").Set("name", "heddle-herdr-app-zap-t-1").
+	sessions := jsonv.Array{
+		jsonv.New().Set("agent", "zap").Set("name", "heddle-herdr-app-zap-t-1").
 			Set("terminal", "t1").Set("started_at", now-3300000),
-		pyjson.New().Set("agent", "ada").Set("name", "heddle-herdr-app-ada-t-1").
+		jsonv.New().Set("agent", "ada").Set("name", "heddle-herdr-app-ada-t-1").
 			Set("terminal", "t2").Set("started_at", now-1500000),
 	}
-	cost := pyjson.New().
+	cost := jsonv.New().
 		Set("currency", "USD").
 		Set("total", 0.42).
 		Set("today", 0.42).
-		Set("sessions", pyjson.Array{
-			pyjson.New().Set("agent", "zap").Set("name", "heddle-herdr-app-zap-t-1").
+		Set("sessions", jsonv.Array{
+			jsonv.New().Set("agent", "zap").Set("name", "heddle-herdr-app-zap-t-1").
 				Set("started_at", now-3300000).Set("cost", 0.31).
 				Set("source", "omp").Set("files", 1),
-			pyjson.New().Set("agent", "ada").Set("name", "heddle-herdr-app-ada-t-1").
+			jsonv.New().Set("agent", "ada").Set("name", "heddle-herdr-app-ada-t-1").
 				Set("started_at", now-1500000).Set("cost", 0.11).
 				Set("source", "claude").Set("files", 1),
 		}).
@@ -486,17 +485,17 @@ func seedMetrics(state State) error {
 			Set("cost", cost).
 			Set("status", "review").
 			Set("assignee", "zap").
-			Set("waiting", pyjson.Array{"mensch"})
+			Set("waiting", jsonv.Array{"mensch"})
 		if err := lifecycle.SaveTicket(db, tx, ticket, false); err != nil {
 			return err
 		}
 		for _, row := range events {
 			actor := "heddle"
 			if value, ok := row["actor"]; ok {
-				actor = pyjsonText(value)
+				actor = jsonvText(value)
 			}
 			if err := db.AppendEventAt(tx, row["at"].(int64), row["kind"].(string),
-				"T-1", actor, pyjsonText(row["target"]), pyjsonText(row["text"]), ""); err != nil {
+				"T-1", actor, jsonvText(row["target"]), jsonvText(row["text"]), ""); err != nil {
 				return err
 			}
 		}
@@ -504,21 +503,21 @@ func seedMetrics(state State) error {
 	})
 }
 
-// seedPipelines entspricht preview._seed_pipelines.
+// seedPipelines schreibt Demo-Pipelineläufe in die Vorschau-DB.
 func seedPipelines(state State) error {
 	db, err := openPreviewDB(state)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	home := pyjsonText(state["home"])
+	home := jsonvText(state["home"])
 	return db.Locked(func(tx *store.Tx) error {
 		green, err := insertPipelineRun(tx, "repo-test", nil, home, home, "main",
 			"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0")
 		if err != nil {
 			return err
 		}
-		if err := insertPipelineStep(tx, green, 0, "unittest", "python3 -m unittest",
+		if err := insertPipelineStep(tx, green, 0, "unittest", "go test ./...",
 			"pass", new(int64(7300)), new(int64(0)),
 			"ran 42 tests in 7,1 s\n\nOK", ""); err != nil {
 			return err
@@ -533,21 +532,21 @@ func seedPipelines(state State) error {
 		}
 		ticket, err := lifecycle.LoadTicket(db, "T-1")
 		if err != nil {
-			ticket = pyjson.New()
+			ticket = jsonv.New()
 		}
-		repo := pyjsonText(valueOf(ticket, "repo"))
+		repo := jsonvText(valueOf(ticket, "repo"))
 		if repo == "" {
 			repo = home
 		}
-		worktree := pyjsonText(valueOf(ticket, "worktree"))
+		worktree := jsonvText(valueOf(ticket, "worktree"))
 		if worktree == "" {
 			worktree = home
 		}
-		branch := pyjsonText(valueOf(ticket, "branch"))
+		branch := jsonvText(valueOf(ticket, "branch"))
 		if branch == "" {
 			branch = "heddle/T-1-pipeline-badges"
 		}
-		head := pyjsonText(valueOf(ticket, "head"))
+		head := jsonvText(valueOf(ticket, "head"))
 		if head == "" {
 			head = "3f9c2a1d4b5e6f708192a3b4c5d6e7f8091a2b3c"
 		}
@@ -583,14 +582,14 @@ func seedPipelines(state State) error {
 	})
 }
 
-// seedAlarm entspricht preview._seed_alarm.
+// seedAlarm schreibt einen Demo-Alarm in die Vorschau-DB.
 func seedAlarm(state State) error {
 	db, err := openPreviewDB(state)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	home := pyjsonText(state["home"])
+	home := jsonvText(state["home"])
 	return db.Locked(func(tx *store.Tx) error {
 		now, err := clock.NowMS()
 		if err != nil {
@@ -613,7 +612,7 @@ func seedAlarm(state State) error {
 		if err := finishPipelineRun(tx, run, "fail", 3200); err != nil {
 			return err
 		}
-		payload := pyjson.New().
+		payload := jsonv.New().
 			Set("state", "paused").
 			Set("reason", "main nach Merge rot – Abnahmen pausiert").
 			Set("end", "").
@@ -622,7 +621,7 @@ func seedAlarm(state State) error {
 			Set("last_action", "ROT nach T-1: Revert, Abnahmen pausiert").
 			Set("log", "db").
 			Set("pid", 0)
-		encoded, err := pyjson.MarshalCompact(payload)
+		encoded, err := jsonv.MarshalCompact(payload)
 		if err != nil {
 			return err
 		}
@@ -693,7 +692,7 @@ func insertPipelineStep(tx *store.Tx, run, position int64, name, command, state 
 	return err
 }
 
-// finishPipelineRun entspricht store.pipeline_run_finish.
+// finishPipelineRun schließt einen Demo-Pipelinelauf ab.
 func finishPipelineRun(tx *store.Tx, run int64, state string, duration int64) error {
 	_, err := tx.Exec(
 		"UPDATE pipeline_runs SET state=?, duration_ms=?, reason=? WHERE id=?",
@@ -701,9 +700,9 @@ func finishPipelineRun(tx *store.Tx, run int64, state string, duration int64) er
 	return err
 }
 
-// seedKnowledgeRepo entspricht preview._seed_knowledge_repo.
+// seedKnowledgeRepo legt ein Git-Repo mit Demo-Wissen im Home an.
 func seedKnowledgeRepo(state State) (string, error) {
-	home := pyjsonText(state["home"])
+	home := jsonvText(state["home"])
 	command := proc.Command("git", "init", "-b", "main")
 	command.Dir = home
 	var output bytes.Buffer
@@ -741,9 +740,9 @@ func seedKnowledgeRepo(state State) (string, error) {
 	return home, nil
 }
 
-// Shot entspricht preview.shot.
-func Shot(ticket *pyjson.Object) (string, error) {
-	ticketID := pyjsonText(valueOf(ticket, "id"))
+// Shot fotografiert die Vorschau und liefert den Pfad des PNG.
+func Shot(ticket *jsonv.Object) (string, error) {
+	ticketID := jsonvText(valueOf(ticket, "id"))
 	state := LoadState(ticketID)
 	if state == nil {
 		return "", fmt.Errorf("%s: keine Vorschau", ticketID)
@@ -760,7 +759,7 @@ func Shot(ticket *pyjson.Object) (string, error) {
 		fmt.Sprintf("-%03d", now%1000)
 	png := filepath.Join(shots, stamp+"-"+stateText(state["pid"])+".png")
 	command := proc.Command(App, "shot", png)
-	command.Dir = pyjsonText(state["home"])
+	command.Dir = jsonvText(state["home"])
 	command.Env = environment(state)
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
@@ -788,7 +787,7 @@ func Shot(ticket *pyjson.Object) (string, error) {
 	return png, nil
 }
 
-// commandDetail entspricht preview._detail.
+// commandDetail formatiert stderr, sonst stdout, sonst den Exit-Code.
 func commandDetail(stderr, stdout string, code int) string {
 	text := strings.TrimSpace(stderr)
 	if text == "" {
@@ -809,15 +808,15 @@ func exitCodeOf(err error) int {
 	return 1
 }
 
-// stateText entspricht `f"{value}"` für PID-artige Werte; JSON-Zahlen kommen
-// als float64 zurück, sollen aber ohne Nachkommastellen erscheinen.
+// stateText liefert den Text eines Zustandswerts; JSON-Zahlen kommen als
+// float64 zurück, sollen aber ohne Nachkommastellen erscheinen.
 func stateText(value any) string {
 	switch typed := value.(type) {
 	case float64:
 		if typed == float64(int64(typed)) {
 			return fmt.Sprintf("%d", int64(typed))
 		}
-		return pyjson.Float(typed)
+		return jsonv.FormatFloat(typed)
 	case int:
 		return fmt.Sprintf("%d", typed)
 	case int64:
@@ -830,8 +829,8 @@ func stateText(value any) string {
 	return fmt.Sprint(value)
 }
 
-// valueOf entspricht `object.get(key)`.
-func valueOf(object *pyjson.Object, key string) any {
+// valueOf liest ein Feld eines geordneten Objekts; fehlt es, kommt nil.
+func valueOf(object *jsonv.Object, key string) any {
 	if object == nil {
 		return nil
 	}
@@ -839,8 +838,8 @@ func valueOf(object *pyjson.Object, key string) any {
 	return value
 }
 
-// pyjsonText entspricht `str(value or "")`.
-func pyjsonText(value any) string {
+// jsonvText formatiert einen Wert als Text; nil ergibt den leeren Text.
+func jsonvText(value any) string {
 	if value == nil {
 		return ""
 	}
@@ -857,7 +856,7 @@ func pyjsonText(value any) string {
 	case int64:
 		return fmt.Sprint(typed)
 	case float64:
-		return pyjson.Float(typed)
+		return jsonv.FormatFloat(typed)
 	}
 	return fmt.Sprint(value)
 }

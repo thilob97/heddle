@@ -17,7 +17,7 @@ import (
 // supportedPlatform: Vorschau braucht ps/lsof und Prozessgruppen.
 func supportedPlatform() bool { return true }
 
-// pidAlive entspricht preview._pid_alive.
+// pidAlive meldet, ob der Prozess mit dieser PID läuft.
 func pidAlive(pid any) bool {
 	value, ok := pidOf(pid)
 	if !ok {
@@ -34,7 +34,7 @@ func pidAlive(pid any) bool {
 	return errors.Is(err, syscall.EPERM)
 }
 
-// processStarted entspricht preview._process_started.
+// processStarted liefert die Startzeit des Prozesses aus `ps`.
 func processStarted(pid int) (string, bool) {
 	command := proc.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
 	var stdout bytes.Buffer
@@ -47,7 +47,7 @@ func processStarted(pid int) (string, bool) {
 	return text, text != ""
 }
 
-// processGroup entspricht preview._process_group.
+// processGroup liefert die Prozessgruppe der PID.
 func processGroup(pid int) (int, bool) {
 	group, err := syscall.Getpgid(pid)
 	if err != nil {
@@ -56,8 +56,8 @@ func processGroup(pid int) (int, bool) {
 	return group, true
 }
 
-// processMarker entspricht preview._process_marker: Linux liest /proc, macOS
-// gibt fremde Umgebungen nicht heraus.
+// processMarker erkennt die Markierung in der Umgebung; Linux liest /proc,
+// macOS gibt fremde Umgebungen nicht heraus.
 func processMarker(pid int) (bool, string) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
 	if err != nil {
@@ -72,7 +72,7 @@ func processMarker(pid int) (bool, string) {
 	return true, ""
 }
 
-// processCwd entspricht preview._process_cwd.
+// processCwd liefert das Arbeitsverzeichnis des Prozesses über lsof.
 func processCwd(pid int) (string, bool) {
 	command := proc.Command("lsof", "-a", "-p", strconv.Itoa(pid), "-d", "cwd", "-Fn")
 	var stdout bytes.Buffer
@@ -89,8 +89,7 @@ func processCwd(pid int) (string, bool) {
 	return "", false
 }
 
-// signalGroup entspricht preview._signal_group; hard wählt SIGKILL statt
-// SIGTERM.
+// signalGroup signalisiert die Gruppe; hard wählt SIGKILL statt SIGTERM.
 func signalGroup(pgid int, hard bool) {
 	if hard {
 		proc.GroupKill(pgid)

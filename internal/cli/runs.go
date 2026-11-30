@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/pipeline"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -17,7 +17,7 @@ func init() {
 	register("run", cmdRun)
 }
 
-// cmdRuns: `runs [--ticket ID] [--json]` – wie cli.cmd_runs.
+// cmdRuns: `runs [--ticket ID] [--json]` listet die Läufe.
 func cmdRuns(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}, values: []string{"--ticket"}})
 	if err != nil || len(p.rest) > 0 {
@@ -37,11 +37,11 @@ func cmdRuns(args []string, env Env) error {
 		return err
 	}
 	if p.switches["--json"] {
-		items := make(pyjson.Array, 0, len(rows))
+		items := make(jsonv.Array, 0, len(rows))
 		for _, row := range rows {
 			items = append(items, runObject(row))
 		}
-		text, err := pyjson.MarshalString(items)
+		text, err := jsonv.MarshalString(items)
 		if err != nil {
 			return err
 		}
@@ -107,17 +107,17 @@ func cmdRun(args []string, env Env) error {
 				available = "—"
 			}
 			return UserError{fmt.Sprintf("Unbekannter Schritt %s; vorhanden: %s",
-				pyjson.Repr(name), available)}
+				jsonv.Quote(name), available)}
 		}
 		steps = filtered
 	}
 	if p.switches["--json"] {
-		items := make(pyjson.Array, 0, len(steps))
+		items := make(jsonv.Array, 0, len(steps))
 		for _, step := range steps {
 			items = append(items, stepObject(step))
 		}
-		payload := pyjson.New().Set("run", runObject(run)).Set("steps", items)
-		text, err := pyjson.MarshalString(payload)
+		payload := jsonv.New().Set("run", runObject(run)).Set("steps", items)
+		text, err := jsonv.MarshalString(payload)
 		if err != nil {
 			return err
 		}
@@ -142,7 +142,7 @@ func cmdRun(args []string, env Env) error {
 	return nil
 }
 
-// runRerun entspricht cli.cmd_run für `rerun`.
+// runRerun startet einen Lauf erneut.
 func runRerun(args []string, env Env) error {
 	p, err := parse(args, spec{})
 	if err != nil || len(p.rest) != 1 {
@@ -172,7 +172,7 @@ func runRerun(args []string, env Env) error {
 	return nil
 }
 
-// runNumber entspricht cli._run_number.
+// runNumber liest die Laufnummer, optional mit führendem #.
 func runNumber(raw string) (int64, error) {
 	text := strings.TrimSpace(raw)
 	if strings.HasPrefix(text, "#") {
@@ -181,7 +181,7 @@ func runNumber(raw string) (int64, error) {
 	value, err := strconv.ParseInt(text, 10, 64)
 	if err != nil || text == "" || strings.ContainsAny(text, "+-") {
 		return 0, UserError{fmt.Sprintf("Ungültige Laufnummer %s; Beispiel: 12 oder #12",
-			pyjson.Repr(raw))}
+			jsonv.Quote(raw))}
 	}
 	return value, nil
 }
@@ -201,13 +201,13 @@ func runLine(run store.Run) string {
 		intText(run.DurationMS))
 }
 
-// runHeader entspricht cli._run_line („Lauf #…“).
+// runHeader formatiert die Kopfzeile „Lauf #…“.
 func runHeader(run store.Run) string {
 	return "Lauf " + runLine(run)
 }
 
-func runObject(run store.Run) *pyjson.Object {
-	return pyjson.New().
+func runObject(run store.Run) *jsonv.Object {
+	return jsonv.New().
 		Set("id", run.ID).
 		Set("ticket", runFieldString(run.Ticket)).
 		Set("repo", runFieldString(run.Repo)).
@@ -221,8 +221,8 @@ func runObject(run store.Run) *pyjson.Object {
 		Set("reason", run.Reason)
 }
 
-func stepObject(step store.Step) *pyjson.Object {
-	return pyjson.New().
+func stepObject(step store.Step) *jsonv.Object {
+	return jsonv.New().
 		Set("run", step.Run).
 		Set("position", step.Position).
 		Set("name", runFieldString(step.Name)).
@@ -250,7 +250,7 @@ func runFieldInt(value sql.NullInt64) any {
 	return value.Int64
 }
 
-// stepText entspricht str() für Schrittfelder; fehlende Werte heißen „None“.
+// stepText liefert den Text eines Schrittfelds; fehlende Werte heißen „None“.
 func stepText(value sql.NullString) string {
 	if !value.Valid {
 		return "None"

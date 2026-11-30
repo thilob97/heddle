@@ -17,8 +17,8 @@ import (
 	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/index"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/sessions"
 	"github.com/thilob97/heddle/internal/store"
@@ -29,7 +29,7 @@ func init() {
 	register("dispatch", cmdDispatch)
 }
 
-// cmdDispatch entspricht cli.cmd_dispatch.
+// cmdDispatch startet ein Ticket.
 func cmdDispatch(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--agent", "--from"}})
 	if err != nil || len(p.rest) != 1 {
@@ -115,10 +115,10 @@ type persistError struct{ msg string }
 
 func (e persistError) Error() string { return e.msg }
 
-// dispatchTicket entspricht cli._dispatch: prüft ohne lange Store-Sperre,
-// committet wie _commit per Revision (CAS). hc und git laufen außerhalb der
-// Sperre; nur die kurzen Schreibschritte sperren.
-func dispatchTicket(db *store.DB, ticket *pyjson.Object,
+// dispatchTicket prüft ohne lange Store-Sperre und committet per Revision
+// (CAS). hc und git laufen außerhalb der Sperre; nur die kurzen
+// Schreibschritte sperren.
+func dispatchTicket(db *store.DB, ticket *jsonv.Object,
 	agentName, actor string, data *roster.Data) (dispatchResult, error) {
 	id, err := lifecycle.TicketText(ticket, "id")
 	if err != nil {
@@ -163,9 +163,9 @@ func dispatchTicket(db *store.DB, ticket *pyjson.Object,
 		return dispatchResult{}, fmt.Errorf("Agenten nicht prüfbar: %s", hcErrorText(liveErr))
 	}
 	// Beendete Sessions zuerst festhalten: „läuft schon“ gilt nur für eine
-	// lebende Session, sonst startet der Lauf unten neu. Wie in Python werden
-	// die Ereignisse nur vorgemerkt und mit dem nächsten Commit geschrieben.
-	_, _, sessionEvents, err := sessions.Collect([]*pyjson.Object{ticket}, live, nil, false)
+	// lebende Session, sonst startet der Lauf unten neu. Die Ereignisse werden
+	// nur vorgemerkt und mit dem nächsten Commit geschrieben.
+	_, _, sessionEvents, err := sessions.Collect([]*jsonv.Object{ticket}, live, nil, false)
 	if err != nil {
 		return dispatchResult{}, err
 	}
@@ -293,9 +293,8 @@ func dispatchTicket(db *store.DB, ticket *pyjson.Object,
 		branch: branch, folder: folder, warning: started.Warning, dispatched: true}, nil
 }
 
-// saveDispatchTicket entspricht dem _commit aus cli.py: Ticket speichern,
-// Lesemodelle schreiben.
-func saveDispatchTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object) error {
+// saveDispatchTicket speichert das Ticket und schreibt die Lesemodelle.
+func saveDispatchTicket(db *store.DB, tx *store.Tx, ticket *jsonv.Object) error {
 	id, err := lifecycle.TicketText(ticket, "id")
 	if err != nil {
 		return err
@@ -306,8 +305,8 @@ func saveDispatchTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object) error
 	return lifecycle.FinishIDs(db, tx, []string{id})
 }
 
-// hasCriteria entspricht cli._has_criteria: Abschnitt „## Abnahmekriterien“
-// mit mindestens einer echten Zeile.
+// hasCriteria erkennt den Abschnitt „## Abnahmekriterien“ mit mindestens einer
+// echten Zeile.
 func hasCriteria(body string) bool {
 	heading := regexp.MustCompile(`^##\s+Abnahmekriterien\s*$`)
 	next := regexp.MustCompile(`^##\s`)
@@ -330,13 +329,13 @@ func hasCriteria(body string) bool {
 	return false
 }
 
-// openBlockers entspricht cli._open_blockers.
-func openBlockers(db *store.DB, ticket *pyjson.Object) ([]string, error) {
+// openBlockers liefert die noch offenen Blockaden des Tickets, mit Status.
+func openBlockers(db *store.DB, ticket *jsonv.Object) ([]string, error) {
 	raw, _ := ticket.Get("blocked_by")
 	if raw == nil {
 		return nil, nil
 	}
-	items, ok := raw.(pyjson.Array)
+	items, ok := raw.(jsonv.Array)
 	if !ok {
 		return nil, UserError{Msg: "Ticket-Feld blocked_by ist keine Liste"}
 	}
@@ -359,7 +358,7 @@ func openBlockers(db *store.DB, ticket *pyjson.Object) ([]string, error) {
 	return open, nil
 }
 
-// worktreeFor entspricht cli._worktree_for.
+// worktreeFor liefert den Worktree-Pfad zu Repo und Branch.
 func worktreeFor(repoTop, branch string) string {
 	home, _ := os.UserHomeDir()
 	root := filepath.Join(home, ".herdr", "worktrees")
@@ -382,8 +381,8 @@ var slugAccents = map[rune]string{
 	'Ç': "C", 'Ñ': "N",
 }
 
-// slug entspricht cli._slug: Kleinbuchstaben, Umlaute ausgeschrieben, Akzente
-// abgebaut, alles andere zu Bindestrichen.
+// slug macht aus Text einen Kleinbuchstaben-Slug: Umlaute ausgeschrieben,
+// Akzente abgebaut, alles andere zu Bindestrichen.
 func slug(text string, limit int) string {
 	value := strings.ToLower(text)
 	value = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss").Replace(value)
@@ -431,13 +430,12 @@ func slug(text string, limit int) string {
 	return result
 }
 
-// mustSlug ist `_slug`, das nie einen Fehler liefert (Python delegiert bei
-// fremden Zeichen; hier fällt das Zeichen weg).
+// mustSlug ist slug mit festem Limit; fremde Zeichen fallen weg.
 func mustSlug(text string) string { return slug(text, 50) }
 
-// autostartNote entspricht cli._autostart_note samt _commit: Grund am Ticket
-// festhalten und melden, mit Revisionsprüfung (CAS).
-func autostartNote(db *store.DB, ticket *pyjson.Object, rev, reason string, env Env) error {
+// autostartNote hält den Grund am Ticket fest und meldet ihn, mit
+// Revisionsprüfung (CAS).
+func autostartNote(db *store.DB, ticket *jsonv.Object, rev, reason string, env Env) error {
 	id := textField(ticket, "id")
 	text := "automatisch nicht gestartet: " + reason
 	events := []ticketEvent{}
@@ -467,9 +465,8 @@ func recordAutostartFailure(db *store.DB, id string, cause error, env Env) {
 	fmt.Fprintf(env.Stderr, "%s: %s\n", id, text)
 }
 
-// autostart entspricht cli._autostart: Tickets starten, die durch den Wegfall
-// einer Blockade startbereit sind. Fehler bleiben beim Ticket; die Arbeit
-// läuft wie in _dispatch ohne lange Store-Sperre.
+// autostart startet Tickets, die durch den Wegfall einer Blockade startbereit
+// sind. Fehler bleiben beim Ticket; die Arbeit läuft ohne lange Store-Sperre.
 func autostart(db *store.DB, ids []string, env Env) error {
 	data, err := wake.LoadRoster(db)
 	if err != nil {
@@ -532,7 +529,7 @@ func autostart(db *store.DB, ids []string, env Env) error {
 	return nil
 }
 
-// unblockedBy entspricht cli._unblocked_by.
+// unblockedBy liefert die Tickets, die nach dem Abschluss des Triggers frei werden.
 func unblockedBy(db *store.DB, triggerID string) ([]string, error) {
 	rows, err := db.AllTicketData()
 	if err != nil {
@@ -549,7 +546,7 @@ func unblockedBy(db *store.DB, triggerID string) ([]string, error) {
 			continue
 		}
 		raw, _ := ticket.Get("blocked_by")
-		items, _ := raw.(pyjson.Array)
+		items, _ := raw.(jsonv.Array)
 		mentions := false
 		for _, item := range items {
 			if text, ok := item.(string); ok && text == triggerID {
@@ -572,18 +569,18 @@ func unblockedBy(db *store.DB, triggerID string) ([]string, error) {
 	return found, nil
 }
 
-// endSessions entspricht cli._end_sessions.
-func endSessions(ticket *pyjson.Object) ([]string, error) {
+// endSessions beendet die laufenden Sessions des Tickets.
+func endSessions(ticket *jsonv.Object) ([]string, error) {
 	live, err := hc.Live()
 	if err != nil {
-		live = map[string]pyjson.Value{}
+		live = map[string]jsonv.Value{}
 	}
 	ended := []string{}
 	done := map[string]bool{}
 	raw, _ := ticket.Get("sessions")
-	if list, ok := raw.(pyjson.Array); ok {
+	if list, ok := raw.(jsonv.Array); ok {
 		for _, value := range list {
-			session, ok := value.(*pyjson.Object)
+			session, ok := value.(*jsonv.Object)
 			if !ok {
 				continue
 			}
@@ -613,7 +610,7 @@ func endSessions(ticket *pyjson.Object) ([]string, error) {
 			ended = append(ended, name)
 		}
 	}
-	if sessions, ok := raw.(pyjson.Array); ok && len(sessions) > 0 {
+	if sessions, ok := raw.(jsonv.Array); ok && len(sessions) > 0 {
 		now, err := clock.NowMS()
 		if err == nil {
 			ticket.Set("cost", index.Collect(ticket, now))
@@ -622,8 +619,8 @@ func endSessions(ticket *pyjson.Object) ([]string, error) {
 	return ended, nil
 }
 
-// ticketTerminals entspricht agents.ticket_terminals, als sortierte Namensliste.
-func ticketTerminals(ticket *pyjson.Object, live map[string]pyjson.Value) []string {
+// ticketTerminals liefert die Terminalnamen des Tickets, sortiert.
+func ticketTerminals(ticket *jsonv.Object, live map[string]jsonv.Value) []string {
 	tid := strings.ToUpper(textField(ticket, "id"))
 	if tid == "" {
 		return nil
@@ -636,7 +633,7 @@ func ticketTerminals(ticket *pyjson.Object, live map[string]pyjson.Value) []stri
 		labels := row.Obj.GetOr("labels")
 		if labels.IsObject() {
 			value := labels.Obj.GetOr("heddle.ticket")
-			if value.Kind == pyjson.StringKind && strings.ToUpper(value.Text) == tid {
+			if value.Kind == jsonv.StringKind && strings.ToUpper(value.Text) == tid {
 				found = append(found, name)
 				continue
 			}
@@ -650,12 +647,12 @@ func ticketTerminals(ticket *pyjson.Object, live map[string]pyjson.Value) []stri
 }
 
 // liveAddress entspricht `answer.get("address")`.
-func liveAddress(row pyjson.Value) *string {
+func liveAddress(row jsonv.Value) *string {
 	if !row.IsObject() {
 		return nil
 	}
 	value := row.Obj.GetOr("address")
-	if value.Kind != pyjson.StringKind {
+	if value.Kind != jsonv.StringKind {
 		return nil
 	}
 	text := value.Text
@@ -671,7 +668,7 @@ func deref(value *string) string {
 
 func rosterInt(data *roster.Data, key string) int {
 	value := data.Root().GetOr(key)
-	if value.Kind != pyjson.NumberKind {
+	if value.Kind != jsonv.NumberKind {
 		return 0
 	}
 	number, err := strconv.Atoi(value.Text)

@@ -1,4 +1,4 @@
-// Wecktexte und der Merge-Konflikt-Pfad aus fablib/wake.py.
+// Wecktexte und der Merge-Konflikt-Pfad.
 package wake
 
 import (
@@ -10,12 +10,12 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 )
 
-// message entspricht wake.message.
-func message(ticket *pyjson.Object, author, name, text string) (string, error) {
+// message baut den Wecktext für eine Erwähnung in einem Ticket.
+func message(ticket *jsonv.Object, author, name, text string) (string, error) {
 	id, err := ticketTextValue(ticket, "id")
 	if err != nil {
 		return "", err
@@ -25,13 +25,13 @@ func message(ticket *pyjson.Object, author, name, text string) (string, error) {
 		return "", err
 	}
 	return "Ticket " + id + " „" + title + "“: @" + author + " hat dich erwähnt: „" +
-		prefixRunes(pySplit(text), 300) + "“. Lies `heddle show " + id +
+		prefixRunes(collapseSpaces(text), 300) + "“. Lies `heddle show " + id +
 		"`, arbeite an diesem Ticket weiter und antworte im Ticket mit `heddle comment " +
 		id + " --from " + name + " \"…\"`.", nil
 }
 
-// ticketTextValue entspricht ticket[key] als Pflichttext.
-func ticketTextValue(ticket *pyjson.Object, key string) (string, error) {
+// ticketTextValue liest ein Pflichtfeld als Text.
+func ticketTextValue(ticket *jsonv.Object, key string) (string, error) {
 	value, ok := ticket.Get(key)
 	if !ok {
 		return "", errors.New("Feld fehlt: " + key)
@@ -43,23 +43,23 @@ func ticketTextValue(ticket *pyjson.Object, key string) (string, error) {
 	return text, nil
 }
 
-// ticketOptional entspricht `ticket.get(key) or ""`.
-func ticketOptional(ticket *pyjson.Object, key string) (string, error) {
+// ticketOptional liest ein optionales Textfeld; fehlt es, ist es leer.
+func ticketOptional(ticket *jsonv.Object, key string) (string, error) {
 	value, _ := ticket.Get(key)
 	return stringOf(value)
 }
 
-// shortReason entspricht wake._short_reason: einzeilig, höchstens `limit`
-// Zeichen; leer bleibt leer.
+// shortReason fasst Text einzeilig zusammen, höchstens `limit` Zeichen; leer
+// bleibt leer.
 func shortReason(text string, limit int) string {
 	if text == "" {
 		return ""
 	}
-	return prefixRunes(pySplit(text), limit)
+	return prefixRunes(collapseSpaces(text), limit)
 }
 
-// conflictText entspricht wake.conflict_text.
-func conflictText(ticket *pyjson.Object, base string, files []string) (string, error) {
+// conflictText beschreibt einen Merge-Konflikt als Kommentar für das Ticket.
+func conflictText(ticket *jsonv.Object, base string, files []string) (string, error) {
 	id, err := ticketTextValue(ticket, "id")
 	if err != nil {
 		return "", err
@@ -86,8 +86,8 @@ func conflictText(ticket *pyjson.Object, base string, files []string) (string, e
 	return strings.Join(lines, "\n"), nil
 }
 
-// conflictWakeText entspricht wake.conflict_wake_text.
-func conflictWakeText(ticket *pyjson.Object, base string, files []string) (string, error) {
+// conflictWakeText beschreibt einen Merge-Konflikt als Wecktext.
+func conflictWakeText(ticket *jsonv.Object, base string, files []string) (string, error) {
 	id, err := ticketTextValue(ticket, "id")
 	if err != nil {
 		return "", err
@@ -107,9 +107,9 @@ func conflictWakeText(ticket *pyjson.Object, base string, files []string) (strin
 		id + "` und erneut `heddle handover " + id + "`.", nil
 }
 
-// ticketConflict entspricht wake.ticket_conflict: (basis, dateien) bei
-// Merge-Konflikt des Ticket-Branches mit der Basis, sonst ok=false.
-func ticketConflict(ticket *pyjson.Object) (string, []string, bool) {
+// ticketConflict liefert Basis und Konfliktdateien, wenn der Ticket-Branch mit
+// der Basis kollidiert; sonst ok=false.
+func ticketConflict(ticket *jsonv.Object) (string, []string, bool) {
 	base, err := ticketOptional(ticket, "base")
 	if err != nil || base == "" {
 		return "", nil, false
@@ -129,8 +129,8 @@ func ticketConflict(ticket *pyjson.Object) (string, []string, bool) {
 	return base, files, true
 }
 
-// mergeConflicts entspricht git.merge_conflicts: Konfliktdateien beim Mergen
-// von branch_name in base, ohne Worktree oder Refs zu ändern.
+// mergeConflicts liefert die Konfliktdateien beim Mergen von branch in base,
+// ohne Worktree oder Refs zu ändern.
 func mergeConflicts(repo, base, branch string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -172,20 +172,20 @@ func mergeConflicts(repo, base, branch string) ([]string, error) {
 	return nil, errors.New("Merge-Prüfung ist fehlgeschlagen: " + gitDetail(stderr.String(), stdout.String()))
 }
 
-// gitDetail entspricht `(stderr or stdout).strip() or "unbekannter Fehler"`.
+// gitDetail liefert stderr oder stdout als gekürzten Fehlertext.
 func gitDetail(stderr, stdout string) string {
 	source := stderr
 	if source == "" {
 		source = stdout
 	}
-	text := pyStrip(source)
+	text := trimText(source)
 	if text == "" {
 		return "unbekannter Fehler"
 	}
 	return text
 }
 
-// splitLines entspricht str.splitlines() samt seinen Zeilengrenzen.
+// splitLines zerlegt Text an den üblichen Zeilengrenzen.
 func splitLines(text string) []string {
 	if text == "" {
 		return nil
@@ -218,7 +218,7 @@ func splitLines(text string) []string {
 	return lines
 }
 
-// rstripText entspricht text.rstrip() für Prompt-Bausteine.
+// rstripText entfernt nachfolgenden Leerraum für Prompt-Bausteine.
 func rstripText(text string) string {
 	return strings.TrimRightFunc(text, unicode.IsSpace)
 }

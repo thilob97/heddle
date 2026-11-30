@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -21,7 +21,7 @@ type EditInput struct {
 	Actor   string
 }
 
-// Edit entspricht cli.cmd_edit.
+// Edit ändert Titel, Body, Repo, Basis und Kostenlimit eines Tickets.
 func Edit(db *store.DB, rawID string, in EditInput) (string, error) {
 	var line string
 	err := db.Locked(func(tx *store.Tx) error {
@@ -112,7 +112,8 @@ func isASCII(text string) bool {
 	return true
 }
 
-// Status entspricht cli.cmd_status.
+// Status setzt den Status eines Tickets; `done` und `dropped` gehören den
+// eigenen Befehlen.
 func Status(db *store.DB, rawID, status, actor string) (string, error) {
 	allowed := false
 	for _, name := range store.Statuses {
@@ -163,7 +164,7 @@ func Status(db *store.DB, rawID, status, actor string) (string, error) {
 	return line, nil
 }
 
-// Assign entspricht cli.cmd_assign.
+// Assign weist einem Ticket eine Person aus dem Roster zu.
 func Assign(db *store.DB, rawID, name, actor string) (string, error) {
 	data, err := loadRoster(db, true)
 	if err != nil {
@@ -206,14 +207,14 @@ func Assign(db *store.DB, rawID, name, actor string) (string, error) {
 	return line, nil
 }
 
-// withoutKeys entspricht `ticket.pop(key)`: eine Kopie ohne diese Felder,
-// deren Reihenfolge sonst bleibt.
-func withoutKeys(ticket *pyjson.Object, keys ...string) *pyjson.Object {
+// withoutKeys liefert eine Kopie ohne diese Felder; die Reihenfolge der
+// übrigen bleibt.
+func withoutKeys(ticket *jsonv.Object, keys ...string) *jsonv.Object {
 	drop := map[string]bool{}
 	for _, key := range keys {
 		drop[key] = true
 	}
-	out := pyjson.New()
+	out := jsonv.New()
 	for _, key := range ticket.Keys() {
 		if drop[key] {
 			continue

@@ -22,7 +22,7 @@ func mapRepo(t *testing.T, c *acceptance.Case) string {
 		t.Fatalf("chmod: %v", err)
 	}
 	c.WriteFile(filepath.Join(repo, ".fabric", "pipeline.json"),
-		"{\"steps\": [{\"name\": \"unit\", \"run\": \"python3 -m unittest\"}]}\n")
+		"{\"steps\": [{\"name\": \"unit\", \"run\": \"go test ./...\"}]}\n")
 	c.WriteFile(filepath.Join(repo, "geheim.txt"), "nicht getrackt\n")
 	c.GitOut(repo, "add", "modul/mod.json", "werkzeug.sh", ".fabric/pipeline.json")
 	c.GitOut(repo, "commit", "-qm", "inhalt")
@@ -46,7 +46,7 @@ func TestMap_map_schreibt_und_committet_genau_die_karte(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		c.Contains(text, "`werkzeug.sh` (ausführbar)")
 	}
-	c.Contains(text, "python3 -m unittest")
+	c.Contains(text, "go test ./...")
 	c.NotContains(text, "geheim.txt")
 	c.Equal(".fabric/map.md", c.GitOut(repo, "show", "--name-only", "--format=", "HEAD"))
 }

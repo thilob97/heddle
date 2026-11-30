@@ -1,8 +1,8 @@
 package cli
 
 // Listen der Pflegebefehle: `fabric list`, `team list`, `blueprint list`,
-// `prompt list/show` und `template list/show`. Alles, was schreibt, bleibt
-// bei der Python-CLI.
+// `prompt list/show` und `template list/show`. Die schreibenden Zweige liegen
+// in den config_write_*-Dateien.
 
 import (
 	"fmt"
@@ -22,7 +22,7 @@ func init() {
 	register("template", cmdTemplate)
 }
 
-// listArgs liest `--json`; sonst bleibt der Aufruf der Python-CLI.
+// listArgs liest `--json`; andere Argumente sind ein Bedienfehler.
 func listArgs(args []string) (bool, error) {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
@@ -77,7 +77,7 @@ func cmdFabric(args []string, env Env) error {
 	}
 	for _, row := range rows {
 		mark := ""
-		if row.Obj.GetOr("default").Truthy() {
+		if row.Obj.GetOr("default").IsTruthy() {
 			mark = " (Standard)"
 		}
 		note := ""
@@ -95,7 +95,7 @@ func cmdFabric(args []string, env Env) error {
 
 // orEmptyText entspricht `wert or ""` für die Textausgabe.
 func orEmptyText(value roster.Value) string {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return ""
 	}
 	return textValue(value)
@@ -149,7 +149,7 @@ func cmdTeam(args []string, env Env) error {
 			}
 			members = append(members, orEmptyText(member.Obj.GetOr("blueprint")))
 			marks := []string{}
-			if model := member.Obj.GetOr("model"); model.Truthy() {
+			if model := member.Obj.GetOr("model"); model.IsTruthy() {
 				marks = append(marks, "model="+textValue(model))
 			}
 			if cost := member.Obj.GetOr("max_cost"); cost.Kind != roster.NullKind {
@@ -248,7 +248,7 @@ func cmdPrompt(args []string, env Env) error {
 	return errUsage
 }
 
-// cmdAgent entspricht cli.cmd_agent; `list` kennt die Python-CLI nicht.
+// cmdAgent verteilt `agent add|edit|rm`; `list` gibt es hier nicht.
 func cmdAgent(args []string, env Env) error {
 	if len(args) == 0 {
 		return errUsage
@@ -285,8 +285,8 @@ func promptList(args []string, env Env) error {
 	if asJSON {
 		return roster.WriteJSON(env.Stdout, roster.List(rows))
 	}
-	// Ein Blaupausenname `null` (oder ein Objekt) bringt die Python-CLI beim
-	// Formatieren zum Absturz; den ganzen Aufruf gibt heddle deshalb weiter.
+	// Ein Blaupausenname `null` (oder ein Objekt) lässt sich nicht formatieren;
+	// solche Zeilen weist der Befehl als Bedienfehler ab.
 	for _, row := range rows {
 		switch name := row.Obj.GetOr("name"); name.Kind {
 		case roster.NullKind, roster.ObjectKind, roster.ArrayKind:

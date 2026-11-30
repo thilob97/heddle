@@ -21,9 +21,9 @@ var EventKinds = map[string]bool{
 	"session_ended": true,
 }
 
-// AppendEvent entspricht events.append: Art prüfen, dann die Zeile mit
-// `at = now_ms()` einfügen. Ein Ereignis zählt `meta.rev` nicht hoch; das
-// erledigt erst das Lesemodell am Ende der Transaktion.
+// AppendEvent prüft die Art und fügt die Zeile mit `at = now_ms()` ein. Ein
+// Ereignis zählt `meta.rev` nicht hoch; das erledigt erst das Lesemodell am
+// Ende der Transaktion.
 func (db *DB) AppendEvent(tx *Tx, kind, ticket, actor, target, text, reason string) error {
 	if !EventKinds[kind] {
 		return errors.New("unbekanntes Ereignis: " + kind)

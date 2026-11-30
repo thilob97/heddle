@@ -1,5 +1,5 @@
 // Package cli verteilt Aufrufe auf die Befehle. Jeder Befehl des Vertrags läuft
-// nativ; es gibt keine Weitergabe an eine Python-CLI mehr.
+// nativ in diesem Paket.
 package cli
 
 import (

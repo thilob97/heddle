@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 )
 
 // Error entspricht HcError: `hc` antwortet nicht oder mit einem Fehler.
@@ -81,7 +81,7 @@ func detail(result command) string {
 	return fmt.Sprintf("Exit %d", result.code)
 }
 
-// hcRun entspricht hc._run samt seinen Fehlermeldungen.
+// hcRun startet `hc` und übersetzt Startfehler in seine Fehlermeldungen.
 func hcRun(args []string, timeout time.Duration) (command, error) {
 	result, err := run("hc", args, timeout)
 	if err != nil {
@@ -96,8 +96,8 @@ func hcRun(args []string, timeout time.Duration) (command, error) {
 	return result, nil
 }
 
-// Ls entspricht hc.ls: Terminalzeilen, mit `all` auch beendete.
-func Ls(all bool) ([]pyjson.Value, error) {
+// Ls liefert die Terminalzeilen, mit `all` auch die beendeten.
+func Ls(all bool) ([]jsonv.Value, error) {
 	args := []string{"ls", "--json"}
 	if all {
 		args = append(args, "--all")
@@ -113,7 +113,7 @@ func Ls(all bool) ([]pyjson.Value, error) {
 	if raw == "" {
 		raw = "{}"
 	}
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil {
 		return nil, &Error{Msg: "hc " + strings.Join(args, " ") + " liefert kein JSON"}
 	}
@@ -123,53 +123,53 @@ func Ls(all bool) ([]pyjson.Value, error) {
 	return value.Obj.GetOr("terminals").ItemsOrNil(), nil
 }
 
-// Get entspricht hc.get: `hc get <t> --json` als Objekt.
-func Get(target string) (pyjson.Value, error) {
+// Get liefert `hc get <t> --json` als Objekt.
+func Get(target string) (jsonv.Value, error) {
 	return getTimeout(target, 60*time.Second)
 }
 
-func getTimeout(target string, timeout time.Duration) (pyjson.Value, error) {
+func getTimeout(target string, timeout time.Duration) (jsonv.Value, error) {
 	result, err := hcRun([]string{"get", target, "--json"}, timeout)
 	if err != nil {
-		return pyjson.Value{}, err
+		return jsonv.Value{}, err
 	}
 	if result.code != 0 {
-		return pyjson.Value{}, &Error{Msg: "hc get: " + detail(result)}
+		return jsonv.Value{}, &Error{Msg: "hc get: " + detail(result)}
 	}
 	raw := result.stdout
 	if raw == "" {
 		raw = "{}"
 	}
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil {
-		return pyjson.Value{}, &Error{Msg: "hc get --json liefert kein JSON"}
+		return jsonv.Value{}, &Error{Msg: "hc get --json liefert kein JSON"}
 	}
 	if !value.IsObject() {
-		return pyjson.ObjectValue(pyjson.NewValueObject()), nil
+		return jsonv.ObjectValue(jsonv.NewValueObject()), nil
 	}
 	return value, nil
 }
 
-// Live entspricht hc.live: Name → Zeile für alle Terminals im Zustand live.
-func Live() (map[string]pyjson.Value, error) {
+// Live liefert Name → Zeile für alle Terminals im Zustand live.
+func Live() (map[string]jsonv.Value, error) {
 	rows, err := Ls(false)
 	if err != nil {
 		return nil, err
 	}
-	live := map[string]pyjson.Value{}
+	live := map[string]jsonv.Value{}
 	for _, row := range rows {
 		if !row.IsObject() {
 			continue
 		}
 		name := row.Obj.GetOr("name")
-		if !name.Truthy() {
+		if !name.IsTruthy() {
 			continue
 		}
-		if row.Obj.GetOr("state").Kind != pyjson.StringKind ||
+		if row.Obj.GetOr("state").Kind != jsonv.StringKind ||
 			row.Obj.GetOr("state").Text != "live" {
 			continue
 		}
-		text, err := name.PyStr()
+		text, err := name.ScalarText()
 		if err != nil {
 			return nil, &Error{Msg: err.Error()}
 		}
@@ -178,7 +178,7 @@ func Live() (map[string]pyjson.Value, error) {
 	return live, nil
 }
 
-// Read entspricht hc.read: Bildschirm und Verlauf als Text, "" wenn nicht
+// Read liefert Bildschirm und Verlauf als Text, "" wenn nicht
 // lesbar.
 func Read(target string) string {
 	result, err := hcRun([]string{"read", target, "--json"}, 60*time.Second)
@@ -189,19 +189,19 @@ func Read(target string) string {
 	if raw == "" {
 		raw = "{}"
 	}
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil || !value.IsObject() {
 		return ""
 	}
 	text := value.Obj.GetOr("text")
-	if text.Kind != pyjson.StringKind {
+	if text.Kind != jsonv.StringKind {
 		return ""
 	}
 	return text.Text
 }
 
-// SendDetail entspricht hc.send_detail: (ok, detail). Ein blockierter Agent
-// nimmt die Nachricht erst mit --force an.
+// SendDetail liefert (ok, detail). Ein blockierter Agent nimmt die Nachricht
+// erst mit --force an.
 func SendDetail(address, text string) (bool, string) {
 	result, err := hcRun([]string{"send", address, text}, 120*time.Second)
 	if err != nil {
@@ -219,17 +219,17 @@ func SendDetail(address, text string) (bool, string) {
 	return false, detail(result)
 }
 
-// Send entspricht hc.send: nur das Ergebnis.
+// Send liefert nur das Ergebnis.
 func Send(address, text string) bool {
 	ok, _ := SendDetail(address, text)
 	return ok
 }
 
-// Run entspricht hc.run: `hc run --bg …`; die JSON-Antwort mit `address`.
+// Run startet `hc run --bg …`; die JSON-Antwort enthält `address`.
 // `prompt` als nil hängt keinen Prompt an.
-func Run(name, cwd string, argv []string, prompt *string, labels [][2]string, wantJSON bool) (pyjson.Value, error) {
+func Run(name, cwd string, argv []string, prompt *string, labels [][2]string, wantJSON bool) (jsonv.Value, error) {
 	if len(argv) == 0 {
-		return pyjson.Value{}, &Error{Msg: "Startbefehl fehlt (argv im Roster)"}
+		return jsonv.Value{}, &Error{Msg: "Startbefehl fehlt (argv im Roster)"}
 	}
 	args := []string{"run", "--bg"}
 	if wantJSON {
@@ -246,29 +246,29 @@ func Run(name, cwd string, argv []string, prompt *string, labels [][2]string, wa
 	}
 	result, err := hcRun(args, 120*time.Second)
 	if err != nil {
-		return pyjson.Value{}, err
+		return jsonv.Value{}, err
 	}
 	if result.code != 0 {
-		return pyjson.Value{}, &Error{Msg: "hc run: " + detail(result)}
+		return jsonv.Value{}, &Error{Msg: "hc run: " + detail(result)}
 	}
 	if !wantJSON {
-		return pyjson.ObjectValue(pyjson.NewValueObject()), nil
+		return jsonv.ObjectValue(jsonv.NewValueObject()), nil
 	}
 	raw := result.stdout
 	if raw == "" {
 		raw = "{}"
 	}
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil || !value.IsObject() {
-		return pyjson.Value{}, &Error{Msg: "hc run --json liefert kein JSON"}
+		return jsonv.Value{}, &Error{Msg: "hc run --json liefert kein JSON"}
 	}
-	if !value.Obj.GetOr("address").Truthy() {
-		return pyjson.Value{}, &Error{Msg: "hc run --json nennt keine Terminaladresse"}
+	if !value.Obj.GetOr("address").IsTruthy() {
+		return jsonv.Value{}, &Error{Msg: "hc run --json nennt keine Terminaladresse"}
 	}
 	return value, nil
 }
 
-// Kill entspricht hc.kill.
+// Kill beendet ein Terminal.
 func Kill(target string) bool {
 	if target == "" {
 		return false

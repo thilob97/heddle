@@ -57,7 +57,7 @@ func teamWrite(action string, args []string, env Env) error {
 		}
 		if _, brief := p.values["--brief"]; brief {
 			if _, file := p.values["--brief-file"]; file {
-				// argparse: „nicht zusammen mit … erlaubt“.
+				// Beide Optionen zusammen sind nicht erlaubt.
 				return errUsage
 			}
 		}

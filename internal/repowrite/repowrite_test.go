@@ -1,4 +1,4 @@
-// Tests der Pfad- und Namensprüfungen aus fablib.repos.
+// Tests der Pfad- und Namensprüfungen.
 package repowrite
 
 import (

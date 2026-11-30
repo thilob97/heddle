@@ -110,11 +110,11 @@ func TestDecisions_mensch_schreibt_direkt_ohne_vorschlag(t *testing.T) {
 	c.OwnRepo(repo)
 	tid := c.NewIn("Entscheidung", repo, "")
 	c.OK("decide", tid, "--from", "mensch",
-		"Wir bleiben bei Python.", "--reason", "Team kennt es.")
+		"Wir bleiben bei Go.", "--reason", "Team kennt es.")
 	c.Equal(0, len(acc.List(c.Ticket(tid), "decision_proposals")))
 	lines := decLines(c, repo)
 	c.Equal(1, len(lines))
-	c.Contains(lines[0], "Wir bleiben bei Python.")
+	c.Contains(lines[0], "Wir bleiben bei Go.")
 	c.Contains(lines[0], "Begründung: Team kennt es.")
 	c.Equal(0, len(decDecisionInbox(c)))
 }
@@ -273,7 +273,7 @@ func TestDecisions_team_kontext_nennt_bei_mehreren_repos_das_repo(t *testing.T) 
 	c.Contains(text, "Aus zwei.")
 }
 
-// utf8Len zählt Zeichen wie Pythons len.
+// utf8Len zählt Zeichen als Runen.
 func utf8Len(text string) int {
 	return len([]rune(text))
 }

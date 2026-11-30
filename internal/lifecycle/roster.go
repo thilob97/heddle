@@ -1,5 +1,5 @@
 // Roster-Lesen für die schreibenden Ticketbefehle: dieselben Prüfungen wie
-// agents.load, teams.team_for_repo, teams.expand_team und teams.no_team_message.
+// beim Laden und Auflösen der Teams.
 package lifecycle
 
 import (
@@ -7,8 +7,8 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// loadRoster entspricht agents.load(required): fehlt der Roster und ist er
-// nicht Pflicht, kommt nil. Eine nötige Migration meldet einen Fehler.
+// loadRoster lädt den Roster; fehlt er und ist er nicht Pflicht, kommt nil.
+// Eine nötige Migration meldet einen Fehler.
 func loadRoster(db *store.DB, required bool) (*roster.Data, error) {
 	if !required {
 		_, found, err := db.ConfigGet(store.RosterKey)
@@ -31,7 +31,7 @@ func loadRoster(db *store.DB, required bool) (*roster.Data, error) {
 	return data, nil
 }
 
-// noTeamMessage entspricht teams.no_team_message.
+// noTeamMessage baut den Fehler für ein Repo ohne Team.
 func noTeamMessage(repo string) error {
 	shown := repo
 	if shown == "" {
@@ -41,20 +41,20 @@ func noTeamMessage(repo string) error {
 		shown, shown)
 }
 
-// teamForTicket entspricht agents.team_for_ticket samt no_team_message.
+// teamForTicket liefert das Team des Repos oder noTeamMessage.
 func teamForTicket(data *roster.Data, repo string) (roster.Value, error) {
 	entry, err := data.TicketTeam(roster.Ticket{Repo: repo})
 	if err != nil {
 		return roster.Value{}, err
 	}
-	if !entry.Truthy() {
+	if !entry.IsTruthy() {
 		return roster.Value{}, noTeamMessage(repo)
 	}
 	return entry, nil
 }
 
-// agentInTeam entspricht agents.agent_in_team: der aufgelöste Agent des Teams
-// oder ein Fehler mit den Mitgliedern.
+// agentInTeam prüft, ob der Agent zum Team gehört, und nennt sonst die
+// Mitglieder.
 func agentInTeam(data *roster.Data, team roster.Value, name string) error {
 	if !team.IsObject() {
 		return failf("Team ist kein JSON-Objekt")
@@ -109,7 +109,7 @@ func agentInTeam(data *roster.Data, team roster.Value, name string) error {
 		name, teamName, known)
 }
 
-// joinNames entspricht `", ".join(names)`.
+// joinNames verbindet Namen mit ", ".
 func joinNames(names []string) string {
 	text := ""
 	for index, name := range names {
@@ -121,10 +121,10 @@ func joinNames(names []string) string {
 	return text
 }
 
-// stringOrEmpty entspricht `str(value or "")` für Roster-Felder.
+// stringOrEmpty liefert den Text eines Roster-Werts oder einen leeren Text.
 func stringOrEmpty(value roster.Value) (string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }

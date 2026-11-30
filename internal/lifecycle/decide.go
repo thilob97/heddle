@@ -14,7 +14,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/gitflow"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -29,11 +29,12 @@ var (
 type decideLine struct {
 	number   int
 	proposal int
-	ticket   *pyjson.Object
-	entry    *pyjson.Object
+	ticket   *jsonv.Object
+	entry    *jsonv.Object
 }
 
-// DecideList entspricht cli._decide_list.
+// DecideList listet die Entscheidungsvorschläge; mit Repo zeigt sie die
+// letzten Einträge der Repo-Datei.
 func DecideList(db *store.DB, repo *string) (string, error) {
 	if repo != nil {
 		return decideListRepo(*repo)
@@ -57,7 +58,7 @@ func DecideList(db *store.DB, repo *string) (string, error) {
 			ticketNumber, _ = strconv.Atoi(match[1])
 		}
 		proposals := arrayOf(field(ticket, "decision_proposals"))
-		if proposals == nil && truthy(field(ticket, "decision_proposals")) {
+		if proposals == nil && isTruthy(field(ticket, "decision_proposals")) {
 			return "", failf("Ticket-Feld decision_proposals ist keine Liste")
 		}
 		for _, value := range proposals {
@@ -107,7 +108,7 @@ func DecideList(db *store.DB, repo *string) (string, error) {
 			return "", err
 		}
 		line := ticketID + " " + proposalID + " · " + author + " · " + text
-		if truthy(field(row.entry, "reason")) {
+		if isTruthy(field(row.entry, "reason")) {
 			reason, err := stringOf(field(row.entry, "reason"))
 			if err != nil {
 				return "", err
@@ -150,7 +151,7 @@ func decideListRepo(raw string) (string, error) {
 	return out.String(), nil
 }
 
-// repoDecisionLines entspricht repos.decisions für die letzten fünf Einträge.
+// repoDecisionLines liefert die letzten fünf Entscheidungen der Repo-Datei.
 func repoDecisionLines(path string) ([]string, error) {
 	target := repoFile(path, "decisions.md")
 	if target == "" {
@@ -167,7 +168,7 @@ func repoDecisionLines(path string) ([]string, error) {
 	return lines, nil
 }
 
-// repoFile entspricht repos._repo_file: (Repo-Wurzel, Datei) oder leer.
+// repoFile liefert `<Checkout>/.fabric/<name>` oder einen leeren Pfad.
 func repoFile(raw, name string) string {
 	if raw == "" {
 		return ""
@@ -187,7 +188,7 @@ func repoFile(raw, name string) string {
 	return filepath.Join(top, ".fabric", name)
 }
 
-// checkout entspricht repos._checkout: der Haupt-Checkout eines Repos.
+// checkout liefert den aufgelösten Haupt-Checkout eines Repos.
 func checkout(path string) string {
 	top := mainToplevel(path)
 	if top == "" {
@@ -200,8 +201,7 @@ func checkout(path string) string {
 	return top
 }
 
-// lessonLines entspricht repos._lesson_lines: ohne Leerzeilen, Überschriften
-// und Aufzählungszeichen.
+// lessonLines entfernt Leerzeilen, Überschriften und Aufzählungszeichen.
 func lessonLines(text string) []string {
 	lines := []string{}
 	for _, raw := range strings.Split(text, "\n") {
@@ -260,7 +260,7 @@ func DecidePropose(db *store.DB, rawID, actor, value, reason string) (string, er
 		if err != nil {
 			return err
 		}
-		if !truthy(field(ticket, "repo")) {
+		if !isTruthy(field(ticket, "repo")) {
 			id, err := ticketText(ticket, "id")
 			if err != nil {
 				return err
@@ -279,7 +279,7 @@ func DecidePropose(db *store.DB, rawID, actor, value, reason string) (string, er
 		if err != nil {
 			return err
 		}
-		proposals = append(proposals, pyjson.New().
+		proposals = append(proposals, jsonv.New().
 			Set("id", nextID).
 			Set("text", sentence).
 			Set("reason", trimmedReason).
@@ -356,7 +356,7 @@ func LessonPropose(db *store.DB, rawID, actor, value string) (string, error) {
 		if err != nil {
 			return err
 		}
-		if !truthy(field(ticket, "repo")) {
+		if !isTruthy(field(ticket, "repo")) {
 			id, err := ticketText(ticket, "id")
 			if err != nil {
 				return err
@@ -375,7 +375,7 @@ func LessonPropose(db *store.DB, rawID, actor, value string) (string, error) {
 		if err != nil {
 			return err
 		}
-		proposals = append(proposals, pyjson.New().
+		proposals = append(proposals, jsonv.New().
 			Set("id", nextID).
 			Set("text", sentence).
 			Set("at", at).
@@ -441,9 +441,9 @@ func LessonDiscard(db *store.DB, rawID, proposalRef, actor string) (string, erro
 
 // proposalList entspricht dem Anlegen eines Vorschlags: bestehende Liste,
 // nächste Nummer und die neue Liste.
-func proposalList(ticket *pyjson.Object, key string, pattern *regexp.Regexp, prefix string) (pyjson.Array, string, error) {
+func proposalList(ticket *jsonv.Object, key string, pattern *regexp.Regexp, prefix string) (jsonv.Array, string, error) {
 	raw := field(ticket, key)
-	proposals := pyjson.Array{}
+	proposals := jsonv.Array{}
 	if raw != nil {
 		list := arrayOf(raw)
 		if list == nil {
@@ -472,7 +472,7 @@ func proposalList(ticket *pyjson.Object, key string, pattern *regexp.Regexp, pre
 }
 
 // findProposal entspricht _decision_proposal/_lesson_proposal.
-func findProposal(ticket *pyjson.Object, key, reference, label string) (*pyjson.Object, error) {
+func findProposal(ticket *jsonv.Object, key, reference, label string) (*jsonv.Object, error) {
 	wanted := strings.ToUpper(trimText(reference))
 	proposals := arrayOf(field(ticket, key))
 	for _, value := range proposals {
@@ -500,12 +500,12 @@ func findProposal(ticket *pyjson.Object, key, reference, label string) (*pyjson.
 }
 
 // removeProposal entspricht dem Herausfiltern eines Vorschlags.
-func removeProposal(ticket *pyjson.Object, key string, proposal *pyjson.Object) error {
+func removeProposal(ticket *jsonv.Object, key string, proposal *jsonv.Object) error {
 	wanted, err := stringOf(field(proposal, "id"))
 	if err != nil {
 		return err
 	}
-	kept := pyjson.Array{}
+	kept := jsonv.Array{}
 	for _, value := range arrayOf(field(ticket, key)) {
 		item := objectOf(value)
 		if item == nil {
@@ -524,9 +524,9 @@ func removeProposal(ticket *pyjson.Object, key string, proposal *pyjson.Object) 
 	return nil
 }
 
-// stringOr entspricht `str(value or fallback)`.
+// stringOr liefert den Text eines Werts oder den Vorgabetext.
 func stringOr(value any, fallback string) (string, error) {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return fallback, nil
 	}
 	return strValue(value)

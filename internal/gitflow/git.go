@@ -1,6 +1,5 @@
-// Package gitflow bildet die Git-Abläufe der Python-CLI nach: Branches und
-// Worktrees anlegen, Merge-Stände prüfen, mergen, pushen und aufräumen.
-// Aufrufe, Argumente und Fehlertexte sind die von fablib/git.py.
+// Package gitflow steuert die Git-Abläufe: Branches und Worktrees anlegen,
+// Merge-Stände prüfen, mergen, pushen und aufräumen.
 package gitflow
 
 import (
@@ -33,7 +32,7 @@ const (
 	pushTimeout = 600 * time.Second
 )
 
-// gitOutput entspricht Pythons Textmodus: CRLF und CR werden zu LF.
+// gitOutput vereinheitlicht Zeilenenden: CRLF und CR werden zu LF.
 func gitOutput(raw []byte) string {
 	text := string(raw)
 	text = strings.ReplaceAll(text, "\r\n", "\n")
@@ -138,7 +137,7 @@ func detail(stdout, stderr string) string {
 	return text
 }
 
-// Toplevel entspricht git.toplevel.
+// Toplevel liefert die Git-Wurzel des Ordners.
 func Toplevel(path string) string {
 	if path == "" || !isDir(path) {
 		return ""
@@ -151,8 +150,8 @@ func Toplevel(path string) string {
 	return filepath.Clean(filepath.FromSlash(strings.TrimSpace(stdout)))
 }
 
-// MainToplevel entspricht git.main_toplevel: Haupt-Checkout eines verlinkten
-// Worktrees, sonst Toplevel.
+// MainToplevel liefert den Haupt-Checkout eines verlinkten Worktrees,
+// sonst Toplevel.
 func MainToplevel(path string) string {
 	top := Toplevel(path)
 	if top == "" {
@@ -176,7 +175,7 @@ func MainToplevel(path string) string {
 	return top
 }
 
-// Head entspricht git.head.
+// Head liefert den SHA des aktuellen Commits.
 func Head(path string) string {
 	if path == "" || !isDir(path) {
 		return ""
@@ -188,7 +187,7 @@ func Head(path string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// Branch entspricht git.branch.
+// Branch liefert den Namen des aktuellen Branches.
 func Branch(path string) string {
 	stdout, code, err := gitText([]string{"rev-parse", "--abbrev-ref", "HEAD"}, path)
 	if err != nil || code != 0 {
@@ -197,8 +196,7 @@ func Branch(path string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// Dirty entspricht git.dirty: uncommittete Änderungen ohne unversionierte
-// Dateien.
+// Dirty liefert die uncommitteten Änderungen ohne unversionierte Dateien.
 func Dirty(path string) string {
 	stdout, code, err := gitText([]string{"status", "--porcelain", "--untracked-files=no"}, path)
 	if err != nil || code != 0 {
@@ -207,8 +205,8 @@ func Dirty(path string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// PendingPaths entspricht git.pending_paths: uncommittete Dateien inklusive
-// Umbenennungs- und Kopierquellen.
+// PendingPaths liefert uncommittete Dateien inklusive Umbenennungs- und
+// Kopierquellen.
 func PendingPaths(path string) []string {
 	stdout, code, err := gitText([]string{"status", "--porcelain", "-z", "--untracked-files=no"}, path)
 	if err != nil || code != 0 {
@@ -240,13 +238,13 @@ func PendingPaths(path string) []string {
 	return paths
 }
 
-// BranchExists entspricht git.branch_exists.
+// BranchExists prüft, ob der lokale Branch existiert.
 func BranchExists(repo, name string) bool {
 	_, code, err := gitText([]string{"show-ref", "--verify", "--quiet", "refs/heads/" + name}, repo)
 	return err == nil && code == 0
 }
 
-// MergeBase entspricht git.merge_base.
+// MergeBase liefert die Merge-Basis von Basis und Branch.
 func MergeBase(repo, base, branch string) (string, error) {
 	stdout, stderr, code, err := Git([]string{"merge-base", base, branch}, repo)
 	if err != nil {
@@ -260,7 +258,7 @@ func MergeBase(repo, base, branch string) (string, error) {
 	return basis, nil
 }
 
-// CommitCount entspricht git.commit_count.
+// CommitCount zählt die Commits zwischen Basis und Branch.
 func CommitCount(repo, base, branch string) (int, error) {
 	stdout, stderr, code, err := Git([]string{"rev-list", "--count", base + ".." + branch}, repo)
 	if err != nil {
@@ -278,7 +276,7 @@ func CommitCount(repo, base, branch string) (int, error) {
 	return value, nil
 }
 
-// DiffPaths entspricht git.diff_paths.
+// DiffPaths liefert die geänderten Dateien gegenüber der Merge-Basis.
 func DiffPaths(repo, base, branch string) ([]string, error) {
 	basis, err := MergeBase(repo, base, branch)
 	if err != nil {
@@ -294,7 +292,7 @@ func DiffPaths(repo, base, branch string) ([]string, error) {
 	return workflowNulPaths(stdout), nil
 }
 
-// DiffRangePaths entspricht git.diff_range_paths.
+// DiffRangePaths liefert die Dateien zwischen zwei Commits.
 func DiffRangePaths(repo, older, newer string) ([]string, error) {
 	stdout, stderr, code, err := Git([]string{"diff", "--name-only", "-z", older, newer}, repo)
 	if err != nil {
@@ -306,8 +304,7 @@ func DiffRangePaths(repo, older, newer string) ([]string, error) {
 	return workflowNulPaths(stdout), nil
 }
 
-// ResolveHead entspricht git.resolve_head: Branch-Spitze, bevorzugt aus dem
-// Worktree.
+// ResolveHead liefert die Branch-Spitze, bevorzugt aus dem Worktree.
 func ResolveHead(repo, branch, worktree string) (string, error) {
 	if worktree != "" && isDir(worktree) {
 		if sha := Head(worktree); sha != "" {
@@ -325,7 +322,7 @@ func ResolveHead(repo, branch, worktree string) (string, error) {
 	return sha, nil
 }
 
-// MergeState entspricht git.merge_state: (tree, Konfliktdateien); schreibt
+// MergeState liefert den Merge-Tree und die Konfliktdateien; es schreibt
 // nichts.
 func MergeState(repo, base, branch string) (string, []string, error) {
 	stdout, stderr, code, err := gitTimeoutRun([]string{"merge-tree", "--write-tree", base, branch}, repo, pushTimeout)
@@ -361,13 +358,13 @@ func MergeState(repo, base, branch string) (string, []string, error) {
 		branch, base, detail(stdout, stderr))
 }
 
-// MergeConflicts entspricht git.merge_conflicts.
+// MergeConflicts liefert die Konfliktdateien eines Merges.
 func MergeConflicts(repo, base, branch string) ([]string, error) {
 	_, paths, err := MergeState(repo, base, branch)
 	return paths, err
 }
 
-// RevParse entspricht git.rev_parse.
+// RevParse löst eine Referenz in einen Commit-SHA auf.
 func RevParse(repo, ref string) (string, error) {
 	stdout, stderr, code, err := Git([]string{"rev-parse", "--verify", ref + "^{commit}"}, repo)
 	if err != nil {
@@ -380,7 +377,7 @@ func RevParse(repo, ref string) (string, error) {
 	return sha, nil
 }
 
-// TreeSHA entspricht git.tree_sha.
+// TreeSHA liefert den Tree-SHA einer Referenz.
 func TreeSHA(repo, ref string) (string, error) {
 	stdout, stderr, code, err := Git([]string{"rev-parse", "--verify", ref + "^{tree}"}, repo)
 	if err != nil {
@@ -393,7 +390,7 @@ func TreeSHA(repo, ref string) (string, error) {
 	return sha, nil
 }
 
-// MergeCommit entspricht git.merge_commit.
+// MergeCommit erzeugt einen Merge-Commit aus Tree und beiden Eltern.
 func MergeCommit(repo, tree, base, branch, message string) (string, error) {
 	stdout, stderr, code, err := Git([]string{"commit-tree", tree, "-p", base, "-p", branch, "-m", message}, repo)
 	if err != nil {
@@ -406,7 +403,7 @@ func MergeCommit(repo, tree, base, branch, message string) (string, error) {
 	return sha, nil
 }
 
-// CreateDetachedWorktree entspricht git.create_detached_worktree.
+// CreateDetachedWorktree legt einen Worktree ohne Branch an.
 func CreateDetachedWorktree(repo, folder, commit string) error {
 	folder = absUserPath(folder)
 	if err := os.MkdirAll(filepath.Dir(folder), 0o777); err != nil {
@@ -422,7 +419,7 @@ func CreateDetachedWorktree(repo, folder, commit string) error {
 	return nil
 }
 
-// BaseBranch entspricht git.base_branch.
+// BaseBranch liefert den lokalen Basisbranch (origin/HEAD, main oder master).
 func BaseBranch(path string) string {
 	top := Toplevel(path)
 	if top == "" {
@@ -450,8 +447,8 @@ func BaseBranch(path string) string {
 	return ""
 }
 
-// CreateWorktree entspricht git.create_worktree; ein schon passender Worktree
-// wird weiterverwendet.
+// CreateWorktree legt einen Worktree für den Branch an; ein schon passender
+// Worktree wird weiterverwendet.
 func CreateWorktree(repo, folder, branch, start string) (string, error) {
 	folder = absUserPath(folder)
 	if isDir(folder) {
@@ -482,7 +479,7 @@ func CreateWorktree(repo, folder, branch, start string) (string, error) {
 	return folder, nil
 }
 
-// RemoveWorktree entspricht git.remove_worktree.
+// RemoveWorktree entfernt den Worktree und räumt Verweise auf.
 func RemoveWorktree(repo, folder string) error {
 	if folder != "" && isDir(folder) {
 		stdout, stderr, code, err := Git([]string{"worktree", "remove", "--force", folder}, repo)
@@ -497,16 +494,18 @@ func RemoveWorktree(repo, folder string) error {
 	return nil
 }
 
-// mergeWorktreeRE entspricht git._MERGE_WORKTREE.
+// mergeWorktreeRE erkennt die Merge-Worktrees von heddle.
 var mergeWorktreeRE = regexp.MustCompile(`^heddle-merge-.+-([0-9]+)-([0-9]+)$`)
 
-// MergeWorktreeMaxAge entspricht git.MERGE_WORKTREE_MAX_AGE.
+// MergeWorktreeMaxAge begrenzt das Alter, ab dem Merge-Worktrees
+// aufgeräumt werden (in Sekunden).
 const MergeWorktreeMaxAge = 12 * 3600
 
-// pidAlive entspricht git._pid_alive.
+// pidAlive meldet, ob der Prozess noch läuft.
 func pidAlive(pid int) bool { return proc.Alive(pid) }
 
-// PruneMergeWorktrees entspricht git.prune_merge_worktrees.
+// PruneMergeWorktrees entfernt verwaiste Merge-Worktrees und liefert deren
+// Anzahl.
 func PruneMergeWorktrees(repo string, now float64) int {
 	stdout, _, code, err := Git([]string{"worktree", "list", "--porcelain"}, repo)
 	if err != nil || code != 0 {
@@ -537,7 +536,7 @@ func PruneMergeWorktrees(repo string, now float64) int {
 	return removed
 }
 
-// DeleteBranch entspricht git.delete_branch.
+// DeleteBranch löscht den Branch auch ohne Merge.
 func DeleteBranch(repo, branch string) error {
 	stdout, stderr, code, err := Git([]string{"branch", "-D", branch}, repo)
 	if err != nil {
@@ -549,7 +548,8 @@ func DeleteBranch(repo, branch string) error {
 	return nil
 }
 
-// MergeNoFF entspricht git.merge_no_ff.
+// MergeNoFF führt einen Merge mit eigenem Commit aus; bei Konflikten wird
+// abgebrochen.
 func MergeNoFF(repo, branch, message string) (string, error) {
 	stdout, stderr, code, err := gitTimeoutRun([]string{"merge", "--no-ff", "-m", message, branch}, repo, pushTimeout)
 	if err != nil {
@@ -573,7 +573,7 @@ func MergeNoFF(repo, branch, message string) (string, error) {
 	return Head(repo), nil
 }
 
-// ResetKeep entspricht git.reset_keep.
+// ResetKeep setzt den Branch auf den Commit und behält lokale Änderungen.
 func ResetKeep(repo, commit string) (string, error) {
 	stdout, stderr, code, err := gitTimeoutRun([]string{"reset", "--keep", commit}, repo, pushTimeout)
 	if err != nil {
@@ -585,7 +585,7 @@ func ResetKeep(repo, commit string) (string, error) {
 	return Head(repo), nil
 }
 
-// Revert entspricht git.revert.
+// Revert erzeugt einen Revert-Commit, bei Merge-Commits mit Hauptelternteil.
 func Revert(repo, commit string) (string, error) {
 	stdout, stderr, code, err := Git([]string{"rev-list", "--parents", "-n", "1", commit}, repo)
 	if err != nil {
@@ -609,7 +609,7 @@ func Revert(repo, commit string) (string, error) {
 	return Head(repo), nil
 }
 
-// Fetch entspricht git.fetch.
+// Fetch holt Änderungen vom Remote.
 func Fetch(repo, remote string) error {
 	stdout, stderr, code, err := gitTimeoutRun([]string{"fetch", remote}, repo, pushTimeout)
 	if err != nil {
@@ -621,7 +621,7 @@ func Fetch(repo, remote string) error {
 	return nil
 }
 
-// BaseRef entspricht git.base_ref: lokal, sonst origin/<base>.
+// BaseRef liefert den Basisbranch lokal oder als origin/<base>.
 func BaseRef(repo, base string) (string, error) {
 	stdout, _, code, err := Git([]string{"rev-parse", "--verify", base + "^{commit}"}, repo)
 	if err == nil && code == 0 && strings.TrimSpace(stdout) != "" {
@@ -633,7 +633,7 @@ func BaseRef(repo, base string) (string, error) {
 	return "", failf("Basis %s ist weder lokal noch als origin/%s vorhanden", base, base)
 }
 
-// RemoteRef entspricht git.remote_ref.
+// RemoteRef liefert den SHA des Remote-Branches.
 func RemoteRef(repo, remote, branch string) string {
 	stdout, code, err := gitText([]string{"rev-parse", "--verify", "refs/remotes/" + remote + "/" + branch}, repo)
 	if err != nil || code != 0 {
@@ -642,13 +642,13 @@ func RemoteRef(repo, remote, branch string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// IsAncestor entspricht git.is_ancestor.
+// IsAncestor prüft, ob ein Commit vom anderen abstammt.
 func IsAncestor(repo, ancestor, descendant string) bool {
 	_, code, err := gitText([]string{"merge-base", "--is-ancestor", ancestor, descendant}, repo)
 	return err == nil && code == 0
 }
 
-// Push entspricht git.push.
+// Push überträgt den Branch zum Remote.
 func Push(repo, remote, branch string) error {
 	stdout, stderr, code, err := gitTimeoutRun([]string{"push", remote, branch}, repo, pushTimeout)
 	if err != nil {
@@ -660,7 +660,7 @@ func Push(repo, remote, branch string) error {
 	return nil
 }
 
-// PushDelete entspricht git.push_delete.
+// PushDelete löscht den Branch auf dem Remote.
 func PushDelete(repo, remote, branch string) error {
 	stdout, stderr, code, err := gitTimeoutRun([]string{"push", remote, "--delete", branch}, repo, pushTimeout)
 	if err != nil {
@@ -676,7 +676,7 @@ func PushDelete(repo, remote, branch string) error {
 	return nil
 }
 
-// Rebase entspricht git.rebase.
+// Rebase rebast den Branch auf den Upstream und bricht bei Fehlern ab.
 func Rebase(repo, upstream string) error {
 	stdout, stderr, code, err := gitTimeoutRun([]string{"rebase", upstream}, repo, pushTimeout)
 	if err != nil {
@@ -689,7 +689,7 @@ func Rebase(repo, upstream string) error {
 	return failf("git rebase %s ist fehlgeschlagen: %s", upstream, detail(stdout, stderr))
 }
 
-// MergeFFOnly entspricht git.merge_ff_only.
+// MergeFFOnly führt einen Fast-Forward-Merge aus.
 func MergeFFOnly(repo, ref string) error {
 	stdout, stderr, code, err := gitTimeoutRun([]string{"merge", "--ff-only", ref}, repo, pushTimeout)
 	if err != nil {
@@ -701,8 +701,8 @@ func MergeFFOnly(repo, ref string) error {
 	return nil
 }
 
-// CommitPaths entspricht git.commit_paths: nur genannte Dateien committen,
-// wenn der Basisbranch ausgecheckt ist.
+// CommitPaths committet nur die genannten Dateien, wenn der Basisbranch
+// ausgecheckt ist.
 func CommitPaths(path string, files []string, message string) bool {
 	_, _, _, _ = Git([]string{"rev-parse", "--verify", "HEAD"}, path)
 	folder := path
@@ -743,7 +743,7 @@ func CommitPaths(path string, files []string, message string) bool {
 	return err == nil && code == 0
 }
 
-// expandUser entspricht os.path.expanduser für `~` und `~/…`.
+// expandUser ersetzt `~` und `~/…` durch das Benutzerverzeichnis.
 func expandUser(path string) string {
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -753,7 +753,7 @@ func expandUser(path string) string {
 	return path
 }
 
-// absUserPath entspricht os.path.abspath(os.path.expanduser(path)).
+// absUserPath liefert den absoluten Pfad mit ersetztem `~`.
 func absUserPath(path string) string {
 	absolute, err := filepath.Abs(expandUser(path))
 	if err != nil {

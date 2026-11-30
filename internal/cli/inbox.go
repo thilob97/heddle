@@ -5,13 +5,13 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 )
 
 func init() { register("inbox", cmdInbox) }
 
-// cmdInbox: `inbox [--team NAME] [--json]` – wie cli.cmd_inbox.
+// cmdInbox: `inbox [--team NAME] [--json]` zeigt den Eingang, optional je Team.
 func cmdInbox(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}, values: []string{"--team"}})
 	if err != nil || len(p.rest) > 0 {
@@ -42,9 +42,9 @@ func cmdInbox(args []string, env Env) error {
 		if err != nil {
 			return err
 		}
-		kept := make(pyjson.Array, 0, len(entries))
+		kept := make(jsonv.Array, 0, len(entries))
 		for _, value := range entries {
-			entry, ok := value.(*pyjson.Object)
+			entry, ok := value.(*jsonv.Object)
 			if !ok {
 				continue
 			}
@@ -57,7 +57,7 @@ func cmdInbox(args []string, env Env) error {
 		entries = kept
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.MarshalString(entries)
+		text, err := jsonv.MarshalString(entries)
 		if err != nil {
 			return err
 		}
@@ -69,7 +69,7 @@ func cmdInbox(args []string, env Env) error {
 		return nil
 	}
 	for _, value := range entries {
-		fmt.Fprintln(env.Stdout, index.InboxLine(value.(*pyjson.Object)))
+		fmt.Fprintln(env.Stdout, index.InboxLine(value.(*jsonv.Object)))
 	}
 	return nil
 }

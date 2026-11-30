@@ -107,7 +107,7 @@ func flowClockEnv(c *acc.Case, clock string) map[string]string {
 	}
 	// Als POSIX-Skript ohne .cmd-Umweg: der Schritt läuft in `sh -c`, und sh
 	// findet eine ausführbare `date` in PATH direkt (unter Windows sucht sh
-	// keine .cmd-Dateien). Genau so legte das Python-Orakel die Uhr an.
+	// keine .cmd-Dateien).
 	datePath := filepath.Join(bindir, "date")
 	c.WriteFile(datePath, "#!/bin/sh\necho "+clock+"\n")
 	if err := os.Chmod(datePath, 0o755); err != nil {

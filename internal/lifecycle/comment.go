@@ -7,11 +7,11 @@ import (
 	"unicode"
 
 	"github.com/thilob97/heddle/internal/clock"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Comment entspricht cli.cmd_comment auf dem Pfad ohne Erwähnung.
+// Comment hängt einen Kommentar ohne Erwähnung an.
 func Comment(db *store.DB, rawID, actor, text string) (string, error) {
 	if trimText(text) == "" {
 		return "", failf("Der Kommentar ist leer")
@@ -44,22 +44,23 @@ func Comment(db *store.DB, rawID, actor, text string) (string, error) {
 	return "", nil
 }
 
-// addComment entspricht wake.add_comment ohne Erwähnungen: Nummer, Autor
-// aus `waiting`, Stillstand weg, comment-Ereignis.
-func addComment(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text string) (*pyjson.Object, error) {
+// addComment hängt einen Kommentar ohne Erwähnungen an: Nummer vergeben,
+// Autor aus `waiting` entfernen, Stillstand löschen, comment-Ereignis
+// schreiben.
+func addComment(db *store.DB, tx *store.Tx, ticket *jsonv.Object, author, text string) (*jsonv.Object, error) {
 	return addCommentMentions(db, tx, ticket, author, text, nil)
 }
 
-// addCommentMentions entspricht wake.add_comment samt den aufgelösten
-// Erwähnungen; `mentions` leer heißt keine.
-func addCommentMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text string, mentions []string) (*pyjson.Object, error) {
+// addCommentMentions hängt einen Kommentar an und übernimmt die aufgelösten
+// Erwähnungen; leeres `mentions` heißt keine.
+func addCommentMentions(db *store.DB, tx *store.Tx, ticket *jsonv.Object, author, text string, mentions []string) (*jsonv.Object, error) {
 	at, err := clock.NowMS()
 	if err != nil {
 		return nil, err
 	}
 	rawComments, _ := ticket.Get("comments")
 	comments := arrayOf(rawComments)
-	if comments == nil && truthy(rawComments) {
+	if comments == nil && isTruthy(rawComments) {
 		return nil, failf("Ticket-Feld comments ist keine Liste")
 	}
 	number := int64(len(comments)) + 1
@@ -73,27 +74,27 @@ func addCommentMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, autho
 			number = candidate
 		}
 	}
-	mentionValues := make(pyjson.Array, 0, len(mentions))
+	mentionValues := make(jsonv.Array, 0, len(mentions))
 	for _, name := range mentions {
 		mentionValues = append(mentionValues, name)
 	}
-	comment := pyjson.New().
+	comment := jsonv.New().
 		Set("n", number).
 		Set("at", at).
 		Set("author", author).
 		Set("text", text).
 		Set("mentions", mentionValues)
-	appended := make(pyjson.Array, 0, len(comments)+1)
+	appended := make(jsonv.Array, 0, len(comments)+1)
 	appended = append(appended, comments...)
 	appended = append(appended, comment)
 	ticket.Set("comments", appended)
 
 	rawWaiting, _ := ticket.Get("waiting")
 	waiting := arrayOf(rawWaiting)
-	if waiting == nil && truthy(rawWaiting) {
+	if waiting == nil && isTruthy(rawWaiting) {
 		return nil, failf("Ticket-Feld waiting ist keine Liste")
 	}
-	kept := make(pyjson.Array, 0, len(waiting))
+	kept := make(jsonv.Array, 0, len(waiting))
 	for _, item := range waiting {
 		name, ok := item.(string)
 		if !ok {
@@ -117,8 +118,8 @@ func addCommentMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, autho
 	return ticket, nil
 }
 
-// HasMention entspricht wake.MENTION_RE.search: gibt es im Text eine
-// Erwähnung? Ein Nicht-ASCII-Zeichen nach dem @ zählt ebenfalls als eine.
+// HasMention meldet, ob der Text eine Erwähnung enthält; ein
+// Nicht-ASCII-Zeichen nach dem @ zählt ebenfalls als eine.
 func HasMention(text string) bool {
 	runes := []rune(text)
 	for index, runeValue := range runes {
@@ -143,7 +144,8 @@ func HasMention(text string) bool {
 	return false
 }
 
-// mentionPrefix ist die Zeichenklasse aus dem Lookbehind von MENTION_RE.
+// mentionPrefix meldet, ob ein Zeichen vor dem @ eine Erwähnung ausschließt:
+// Buchstabe, Ziffer oder eines von . _ % + -.
 func mentionPrefix(runeValue rune) bool {
 	if asciiLetter(runeValue) || runeValue >= '0' && runeValue <= '9' {
 		return true
@@ -155,7 +157,7 @@ func mentionPrefix(runeValue rune) bool {
 	return false
 }
 
-// asciiLetter entspricht [A-Za-z].
+// asciiLetter meldet, ob das Zeichen ein ASCII-Buchstabe ist.
 func asciiLetter(runeValue rune) bool {
 	return runeValue >= 'a' && runeValue <= 'z' || runeValue >= 'A' && runeValue <= 'Z'
 }

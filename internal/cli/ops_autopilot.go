@@ -1,5 +1,4 @@
-// Die schreibenden Autopilot-Aktionen und `alarm ack` aus cli.cmd_autopilot
-// bzw. cmd_alarm.
+// Die schreibenden Autopilot-Aktionen und `alarm ack`.
 package cli
 
 import (
@@ -8,12 +7,12 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/config"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/ops"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// autopilotStart entspricht dem start-Zweig von cmd_autopilot.
+// autopilotStart startet den Autopiloten bis `--until` und baut das Lesemodell neu.
 func autopilotStart(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--until"}})
 	if err != nil || len(p.rest) > 0 {
@@ -99,7 +98,7 @@ func autopilotResume(args []string, env Env) error {
 	return nil
 }
 
-// alarmAck entspricht dem ack-Zweig von cmd_alarm.
+// alarmAck quittiert die Alarme und gibt den neuen Status aus.
 func alarmAck(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
@@ -115,12 +114,12 @@ func alarmAck(args []string, env Env) error {
 		return wakeError(err)
 	}
 	if p.switches["--json"] {
-		payload := pyjson.New().Set("acked", acked)
+		payload := jsonv.New().Set("acked", acked)
 		for _, key := range state.Keys() {
 			value, _ := state.Get(key)
 			payload.Set(key, value)
 		}
-		text, err := pyjson.Marshal(payload)
+		text, err := jsonv.Marshal(payload)
 		if err != nil {
 			return err
 		}

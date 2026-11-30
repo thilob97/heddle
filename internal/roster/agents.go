@@ -21,18 +21,19 @@ const (
 
 var nameCleaner = regexp.MustCompile(`[^a-z0-9-]`)
 
-// CleanName entspricht hc._clean: klein, nur a-z 0-9 und „-“, außen ohne „-“.
+// CleanName macht Namen klein und lässt nur a-z, 0-9 und „-“ zu, außen ohne
+// „-“.
 func CleanName(raw string) string {
 	return strings.Trim(nameCleaner.ReplaceAllString(strings.ToLower(raw), "-"), "-")
 }
 
-// Digest entspricht hc._digest: die ersten sechs Stellen des SHA-1.
+// Digest liefert die ersten sechs Stellen des SHA-1.
 func Digest(raw string) string {
 	sum := sha1.Sum([]byte(raw))
 	return hex.EncodeToString(sum[:])[:6]
 }
 
-// OrchestratorName entspricht hc.orchestrator_name.
+// OrchestratorName baut den Terminalnamen eines Team-Orchestrators.
 func OrchestratorName(team string) string {
 	team = CleanName(team)
 	raw := "heddle-" + team + OrchestratorSuffix
@@ -49,12 +50,12 @@ func OrchestratorName(team string) string {
 	return "heddle-" + team[:room] + "-" + Digest(raw) + OrchestratorSuffix
 }
 
-// IsOrchestrator entspricht hc.is_orchestrator.
+// IsOrchestrator meldet, ob ein Terminalname ein Orchestrator ist.
 func IsOrchestrator(name string) bool {
 	return name == LegacyOrchestrator || strings.HasSuffix(name, OrchestratorSuffix)
 }
 
-// SplitArgv entspricht agents.split_argv: Programm, Modell und übrige Flags.
+// SplitArgv zerlegt argv in Programm, Modell und übrige Flags.
 func SplitArgv(argv []string) (program, model string, flags []string) {
 	flags = []string{}
 	if len(argv) == 0 {
@@ -77,7 +78,7 @@ func SplitArgv(argv []string) (program, model string, flags []string) {
 	return program, model, flags
 }
 
-// TeamAliases entspricht agents._team_names: aktueller Name und frühere Namen.
+// TeamAliases liefert den aktuellen Namen und frühere Namen eines Teams.
 func (d *Data) TeamAliases(teamName string) []string {
 	name := strings.TrimSpace(teamName)
 	names := []string{}
@@ -116,7 +117,8 @@ func (d *Data) TeamAliases(teamName string) []string {
 	return names
 }
 
-// OrchestratorTargets entspricht agents.orchestrator_targets.
+// OrchestratorTargets liefert alle Terminalnamen, unter denen der Orchestrator
+// eines Teams laufen kann.
 func (d *Data) OrchestratorTargets(teamName string) []string {
 	targets := []string{}
 	aliases := d.TeamAliases(teamName)
@@ -133,8 +135,8 @@ func (d *Data) OrchestratorTargets(teamName string) []string {
 	return targets
 }
 
-// OrchestratorState entspricht cli._orchestrator_state, soweit die
-// Roster-Ansichten es ausgeben.
+// OrchestratorState ist der Orchestrator-Zustand, soweit die Roster-Ansichten
+// ihn ausgeben.
 type OrchestratorState struct {
 	Team     string
 	Live     bool

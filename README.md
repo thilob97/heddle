@@ -24,9 +24,8 @@ curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-herdr/main/install.
 
 ## Stand
 
-heddle ist eigenständig: Die frühere Python-CLI `fab` ist abgelöst, es gibt
-keine Weitergabe mehr. Alle Befehle des Vertrags laufen nativ; `version` meldet
-Version, Build-Datum und Commit aus den Build-Angaben.
+heddle ist eigenständig: Alle Befehle des Vertrags laufen nativ; `version`
+meldet Version, Build-Datum und Commit aus den Build-Angaben.
 
 - Datenbank: `$HEDDLE_HOME/heddle.db` (SQLite, Schema 5), Standard
   `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`). Eine Datenbank
@@ -35,6 +34,25 @@ Version, Build-Datum und Commit aus den Build-Angaben.
 - Der Vertrag unter `docs/contract/` wird von heddle selbst erzeugt:
   `make contract` schreibt den Befehlskatalog (`heddle commands --json`), den
   Kommandobaum und das Schema einer frischen Ablage.
+
+## Architektur
+
+Die CLI ist eine dünne Schicht über Pakete mit je einer Aufgabe:
+
+- `internal/cli` und `internal/cliparse` verteilen Aufrufe und prüfen die
+  Kommandozeile; `internal/contract` hält den Befehlskatalog.
+- `internal/store` öffnet die SQLite-Datenbank und schreibt Transaktionen;
+  `internal/lifecycle` schreibt Tickets, `internal/index` baut daraus die
+  Lesemodelle und Textausgaben, `internal/reports` wertet sie aus.
+- `internal/config` und `internal/roster` pflegen den Roster,
+  `internal/repowrite` die Dateien im Repo, `internal/gitflow` die
+  Git-Abläufe.
+- `internal/wake`, `internal/tick`, `internal/autopilot` und `internal/flows`
+  wecken Agenten, erkennen Stillstand und führen Workflows aus.
+- `internal/pipeline` startet Prüfläufe, `internal/preview` die
+  Herdr-Vorschau; `internal/hc` und `internal/proc` sprechen die
+  Hilfsprogramme und Prozesse an.
+- `internal/jsonv` ist der geordnete JSON-Wert mit Go-Formatierung.
 
 ## Betrieb
 

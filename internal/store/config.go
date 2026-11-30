@@ -50,7 +50,7 @@ func (db *DB) TemplateGet(name string) (string, bool, error) {
 	return text.String, true, nil
 }
 
-// TemplateNames liefert die Vorlagennamen aufsteigend wie store.template_names.
+// TemplateNames liefert die Vorlagennamen aufsteigend.
 func (db *DB) TemplateNames() ([]string, error) {
 	rows, err := db.SQL.Query("SELECT name FROM templates ORDER BY name")
 	if err != nil {

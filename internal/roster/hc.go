@@ -68,7 +68,7 @@ func LsRows() ([]Value, error) {
 	return rows.Items, nil
 }
 
-// Live entspricht hc.live: Name → Zeile aller Terminals mit state == live.
+// Live liefert Name → Zeile aller Terminals mit state == live.
 func Live() (map[string]Value, error) {
 	rows, err := LsRows()
 	if err != nil {
@@ -76,13 +76,13 @@ func Live() (map[string]Value, error) {
 	}
 	live := map[string]Value{}
 	for _, row := range rows {
-		if !row.IsObject() || !row.Obj.GetOr("name").Truthy() {
+		if !row.IsObject() || !row.Obj.GetOr("name").IsTruthy() {
 			continue
 		}
 		if !equalValues(row.Obj.GetOr("state"), String("live")) {
 			continue
 		}
-		name, err := row.Obj.GetOr("name").PyStr()
+		name, err := row.Obj.GetOr("name").ScalarText()
 		if err != nil {
 			return nil, failf("hc ls: Terminalname ist kein Text: %s", err.Error())
 		}
@@ -91,7 +91,8 @@ func Live() (map[string]Value, error) {
 	return live, nil
 }
 
-// LiveQuiet entspricht config._live_quiet: ein Fehler von `hc` ergibt nichts.
+// LiveQuiet liefert die laufenden Terminals; ein Fehler von `hc` ergibt
+// nichts.
 func LiveQuiet() map[string]Value {
 	live, err := Live()
 	if err != nil {
@@ -100,8 +101,8 @@ func LiveQuiet() map[string]Value {
 	return live
 }
 
-// SessionStatus entspricht agents.status: Statuswort einer Session; ok ist
-// falsch, wenn das Programm keins meldet.
+// SessionStatus liest das Statuswort einer Session; ok ist falsch, wenn das
+// Programm keins meldet.
 func SessionStatus(row Value) (word string, ok bool, err error) {
 	raw := Nil()
 	if row.IsObject() {
@@ -110,10 +111,10 @@ func SessionStatus(row Value) (word string, ok bool, err error) {
 	if raw.IsObject() {
 		raw = raw.Obj.GetOr("state")
 	}
-	if !raw.Truthy() {
+	if !raw.IsTruthy() {
 		return "", false, nil
 	}
-	text, err := raw.PyStr()
+	text, err := raw.ScalarText()
 	if err != nil {
 		return "", false, err
 	}

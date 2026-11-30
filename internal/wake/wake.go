@@ -1,4 +1,4 @@
-// Die Weckregeln aus Abschnitt 4 des Vertrags – wie fablib/wake.py.
+// Die Weckregeln aus Abschnitt 4 des Vertrags.
 package wake
 
 import (
@@ -12,9 +12,9 @@ import (
 
 	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/hc"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
@@ -47,7 +47,7 @@ type Result struct {
 // messageFor wählt den Wecktext je Empfänger.
 type messageFor func(name string) (string, error)
 
-// Options steuern wake.process.
+// Options steuern Process.
 type Options struct {
 	NoWake      bool
 	MessageFor  messageFor
@@ -56,9 +56,9 @@ type Options struct {
 	AllowClosed bool
 }
 
-// Process entspricht wake.process: jede Erwähnung nach den Regeln behandeln
-// und je Ergebnis ein wake-Ereignis schreiben.
-func Process(db *store.DB, tx *store.Tx, ticket *pyjson.Object, names []string,
+// Process behandelt jede Erwähnung nach den Regeln und schreibt je Ergebnis
+// ein wake-Ereignis.
+func Process(db *store.DB, tx *store.Tx, ticket *jsonv.Object, names []string,
 	author, text string, data *roster.Data, options Options) ([]Result, error) {
 	printed := []Result{}
 	known, err := KnownNames(data)
@@ -111,7 +111,7 @@ func Process(db *store.DB, tx *store.Tx, ticket *pyjson.Object, names []string,
 			var event string
 			if scheduleRetry(ticket, name, sendText) {
 				comment = fmt.Sprintf("Start fehlgeschlagen: %s wurde nicht gestartet.\n"+
-					"Grund: %s\nZweiter Versuch in %s s.", target, detail, pyG(delay))
+					"Grund: %s\nZweiter Versuch in %s s.", target, detail, formatCompactFloat(delay))
 				event = firstFailedText
 			} else {
 				comment = fmt.Sprintf("Start fehlgeschlagen: %s wurde nicht gestartet.\n"+
@@ -157,8 +157,8 @@ func Process(db *store.DB, tx *store.Tx, ticket *pyjson.Object, names []string,
 	return printed, nil
 }
 
-// processText entspricht der send_text-Wahl in wake.process.
-func processText(ticket *pyjson.Object, author, name, text string,
+// processText wählt den Wecktext je Empfänger und Option.
+func processText(ticket *jsonv.Object, author, name, text string,
 	data *roster.Data, options Options, known map[string]bool) (string, error) {
 	if options.Direct {
 		return text, nil
@@ -170,7 +170,7 @@ func processText(ticket *pyjson.Object, author, name, text string,
 	return message(ticket, author, name, text)
 }
 
-// isFault meldet die Fehler, die die Python-CLI als FabError fängt.
+// isFault meldet die Fehler, die als Startfehler behandelt werden.
 func isFault(err error) bool {
 	var reported *roster.Error
 	if errors.As(err, &reported) {
@@ -184,15 +184,14 @@ func isFault(err error) bool {
 	return errors.As(err, &herdrFault)
 }
 
-// AppendComment entspricht wake.add_comment für den new-Pfad.
-func AppendComment(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
+// AppendComment hängt einen Kommentar mit aufgelösten Erwähnungen an.
+func AppendComment(db *store.DB, tx *store.Tx, ticket *jsonv.Object,
 	data *roster.Data, author, text string) error {
 	return addComment(db, tx, ticket, data, author, text)
 }
 
-// addComment entspricht wake.add_comment: Erwähnungen auflösen, Kommentar
-// anhängen.
-func addComment(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
+// addComment löst Erwähnungen auf und hängt den Kommentar an.
+func addComment(db *store.DB, tx *store.Tx, ticket *jsonv.Object,
 	data *roster.Data, author, text string) error {
 	known, err := KnownNames(data)
 	if err != nil {
@@ -202,8 +201,9 @@ func addComment(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
 		Mentions(text, known))
 }
 
-// one entspricht wake._one. eventText "" heißt: kein Weckereignis.
-func one(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author, text string,
+// one behandelt eine einzelne Erwähnung; eventText "" heißt: kein
+// Weckereignis.
+func one(db *store.DB, tx *store.Tx, ticket *jsonv.Object, name, author, text string,
 	data *roster.Data, options Options, sendText *string) (
 	string, string, *string, string, error) {
 	if name == "mensch" && !options.NoWake {
@@ -339,7 +339,7 @@ func one(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author, text s
 	}
 	live, err := hc.Live()
 	if err != nil {
-		live = map[string]pyjson.Value{}
+		live = map[string]jsonv.Value{}
 	}
 	for _, terminalName := range targets {
 		row, ok := live[terminalName]
@@ -413,8 +413,8 @@ func one(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author, text s
 	return startFailedText, line, nil, reason, nil
 }
 
-// addWaiting entspricht dem Anhängen an `waiting` ohne Dubletten.
-func addWaiting(ticket *pyjson.Object, name string) error {
+// addWaiting trägt einen Namen ohne Dubletten in `waiting` ein.
+func addWaiting(ticket *jsonv.Object, name string) error {
 	raw, _ := ticket.Get("waiting")
 	waiting := arrayOf(raw)
 	for _, item := range waiting {
@@ -427,11 +427,12 @@ func addWaiting(ticket *pyjson.Object, name string) error {
 		}
 	}
 	waiting = append(waiting, name)
-	ticket.Set("waiting", pyjson.Array(waiting))
+	ticket.Set("waiting", jsonv.Array(waiting))
 	return nil
 }
 
-// orchestratorWake entspricht wake._orchestrator_wake.
+// orchestratorWake weckt oder startet den Orchestrator eines Teams und liefert
+// Ergebnis, Adresse und Grund.
 func orchestratorWake(db *store.DB, tx *store.Tx, data *roster.Data, text string,
 	team *Team, actor string) (string, *string, string, error) {
 	if team == nil {
@@ -439,7 +440,7 @@ func orchestratorWake(db *store.DB, tx *store.Tx, data *roster.Data, text string
 	}
 	live, err := hc.Live()
 	if err != nil {
-		live = map[string]pyjson.Value{}
+		live = map[string]jsonv.Value{}
 	}
 	due, reason := restartDue(db, data, *team)
 	for _, target := range data.OrchestratorTargets(team.Name) {
@@ -487,8 +488,8 @@ func orchestratorWake(db *store.DB, tx *store.Tx, data *roster.Data, text string
 	return startFailedText, nil, detail, nil
 }
 
-// NotifyOrchestrator entspricht wake.notify_orchestrator: eine Nachricht ohne
-// Weckereignis, mit Start, wenn keiner läuft.
+// NotifyOrchestrator schickt eine Nachricht ohne Weckereignis und startet den
+// Orchestrator, wenn keiner läuft.
 func NotifyOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, text string, team *Team) (bool, error) {
 	if team == nil {
 		entry, ok, err := FirstTeam(data)
@@ -499,7 +500,7 @@ func NotifyOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, text stri
 	}
 	live, err := hc.Live()
 	if err != nil {
-		live = map[string]pyjson.Value{}
+		live = map[string]jsonv.Value{}
 	}
 	for _, target := range data.OrchestratorTargets(team.Name) {
 		if row, ok := live[target]; ok {
@@ -516,8 +517,8 @@ func NotifyOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, text stri
 	return hc.Send(started.Name, text), nil
 }
 
-// pingpongNotice entspricht wake._pingpong_notice.
-func pingpongNotice(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author string, data *roster.Data) error {
+// pingpongNotice meldet eine Ping-Pong-Bremse einmalig an den Orchestrator.
+func pingpongNotice(db *store.DB, tx *store.Tx, ticket *jsonv.Object, name, author string, data *roster.Data) error {
 	id, err := ticketTextValue(ticket, "id")
 	if err != nil {
 		return err
@@ -544,13 +545,13 @@ func pingpongNotice(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, aut
 	return err
 }
 
-// tickDisabled entspricht store.tick_disabled.
+// tickDisabled meldet, ob der Tick pausiert ist.
 func tickDisabled(db *store.DB) (bool, error) {
 	_, found, err := db.MetaValue("tick_off")
 	return found, err
 }
 
-// countWakes entspricht events.count_wakes.
+// countWakes zählt passende Weckereignisse eines Tickets seit `since`.
 func countWakes(tx *store.Tx, ticket, target string, since int64, texts []string) (int, error) {
 	if len(texts) == 0 {
 		return 0, nil
@@ -570,7 +571,7 @@ func countWakes(tx *store.Tx, ticket, target string, since int64, texts []string
 	return count, nil
 }
 
-// hasText entspricht store.event_has_text.
+// hasText meldet, ob ein Weckereignis mit diesem Text existiert.
 func hasText(tx *store.Tx, ticket, text string) (bool, error) {
 	row := tx.QueryRow(
 		"SELECT 1 FROM events WHERE kind='wake' AND ticket=? AND text=? LIMIT 1",
@@ -586,7 +587,7 @@ func hasText(tx *store.Tx, ticket, text string) (bool, error) {
 	return true, nil
 }
 
-// retryDelay entspricht wake.retry_delay.
+// retryDelay liefert die Sekunden bis zum zweiten Versuch.
 func retryDelay() float64 {
 	raw := envconfig.Get("HEDDLE_WAKE_RETRY_DELAY")
 	if raw == "" {
@@ -602,9 +603,9 @@ func retryDelay() float64 {
 	return 0.0
 }
 
-// scheduleRetry entspricht wake.schedule_retry: den zweiten Versuch als
-// eigenen Prozess starten, ohne Rückkopplung auf den laufenden Aufruf.
-func scheduleRetry(ticket *pyjson.Object, name, sendText string) bool {
+// scheduleRetry startet den zweiten Versuch als eigenen Prozess, ohne
+// Rückkopplung auf den laufenden Aufruf.
+func scheduleRetry(ticket *jsonv.Object, name, sendText string) bool {
 	id, err := ticketTextValue(ticket, "id")
 	if err != nil {
 		return false
@@ -621,7 +622,7 @@ func scheduleRetry(ticket *pyjson.Object, name, sendText string) bool {
 	return true
 }
 
-// SleepRetry wartet die Wiederholungszeit ab (`time.sleep(retry_delay())`).
+// SleepRetry wartet die Wiederholungszeit ab.
 func SleepRetry() {
 	delay := retryDelay()
 	if delay <= 0 {
@@ -630,7 +631,7 @@ func SleepRetry() {
 	time.Sleep(time.Duration(delay * float64(time.Second)))
 }
 
-// PopStall entspricht `ticket.pop("stall", None)`.
-func PopStall(ticket *pyjson.Object) {
+// PopStall entfernt das Feld `stall` vom Ticket.
+func PopStall(ticket *jsonv.Object) {
 	*ticket = *withoutKeys(ticket, "stall")
 }

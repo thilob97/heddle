@@ -6,8 +6,8 @@ import (
 	"github.com/thilob97/heddle/internal/clock"
 )
 
-// ConfigSet entspricht store.config_set: Wert und Zeitstempel setzen und
-// `meta.rev` hochzählen. Das erste Ergebnis ist der neue Stand.
+// ConfigSet setzt Wert und Zeitstempel und zählt `meta.rev` hoch. Das
+// erste Ergebnis ist der neue Stand.
 func (db *DB) ConfigSet(tx *Tx, key, value string) (int64, error) {
 	at, err := clock.NowMS()
 	if err != nil {
@@ -23,7 +23,8 @@ func (db *DB) ConfigSet(tx *Tx, key, value string) (int64, error) {
 	return db.BumpRev(tx)
 }
 
-// PromptSet entspricht store.prompt_set.
+// PromptSet speichert Text und Zeitstempel unter `path` und zählt `meta.rev`
+// hoch.
 func (db *DB) PromptSet(tx *Tx, path, text string) error {
 	at, err := clock.NowMS()
 	if err != nil {
@@ -40,7 +41,7 @@ func (db *DB) PromptSet(tx *Tx, path, text string) error {
 	return err
 }
 
-// PromptDelete entspricht store.prompt_delete.
+// PromptDelete entfernt den Prompt `path` und zählt `meta.rev` hoch.
 func (db *DB) PromptDelete(tx *Tx, path string) error {
 	if _, err := tx.Exec("DELETE FROM prompts WHERE path=?", path); err != nil {
 		return err
@@ -49,7 +50,8 @@ func (db *DB) PromptDelete(tx *Tx, path string) error {
 	return err
 }
 
-// TemplateSet entspricht store.template_set.
+// TemplateSet speichert Text und Zeitstempel unter `name` und zählt
+// `meta.rev` hoch.
 func (db *DB) TemplateSet(tx *Tx, name, text string) error {
 	at, err := clock.NowMS()
 	if err != nil {

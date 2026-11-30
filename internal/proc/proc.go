@@ -8,7 +8,7 @@ import (
 	"os/exec"
 )
 
-// Command entspricht exec.Command, startet unter Windows aber ein über PATH
+// Command startet einen Befehl, unter Windows ein über PATH
 // gefundenes .cmd/.bat-Skript über cmd.exe: CreateProcess kann Batchdateien
 // nicht selbst ausführen.
 func Command(name string, args ...string) *exec.Cmd {
@@ -18,7 +18,7 @@ func Command(name string, args ...string) *exec.Cmd {
 	return exec.Command(name, args...)
 }
 
-// CommandContext entspricht exec.CommandContext mit derselben Batch-Behandlung
+// CommandContext startet einen Befehl mit Kontext und derselben Batch-Behandlung
 // wie Command.
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	if cmd, ok := platformCommand(ctx, name, args); ok {

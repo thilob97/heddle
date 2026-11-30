@@ -5,18 +5,18 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// listJSON entspricht cmd_list mit `--json`: je Ticket ein index.entry.
-// `tickets` ist bereits gefiltert und sortiert.
+// listJSON gibt je Ticket einen index.entry als JSON aus; `tickets` ist bereits
+// gefiltert und sortiert.
 func listJSON(db *store.DB, tickets []store.Ticket, env Env) error {
 	rows, err := db.AllTicketData()
 	if err != nil {
 		return err
 	}
-	byID := make(map[string]*pyjson.Object, len(rows))
+	byID := make(map[string]*jsonv.Object, len(rows))
 	for _, row := range rows {
 		ticket, err := index.Ticket(row)
 		if err != nil {
@@ -32,7 +32,7 @@ func listJSON(db *store.DB, tickets []store.Ticket, env Env) error {
 	if err != nil {
 		return err
 	}
-	entries := make(pyjson.Array, 0, len(tickets))
+	entries := make(jsonv.Array, 0, len(tickets))
 	for _, ticket := range tickets {
 		full := byID[ticket.ID]
 		if full == nil {
@@ -45,7 +45,7 @@ func listJSON(db *store.DB, tickets []store.Ticket, env Env) error {
 		waits := index.Waits(full, events, reviewer, now)
 		entries = append(entries, index.Entry(full, waits, "", ""))
 	}
-	text, err := pyjson.MarshalString(entries)
+	text, err := jsonv.MarshalString(entries)
 	if err != nil {
 		return err
 	}

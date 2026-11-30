@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"time"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -20,7 +20,8 @@ const (
 	renamePoll = 100 * time.Millisecond
 )
 
-// herdrRun entspricht herdr._run samt seinen Fehlermeldungen.
+// herdrRun startet `herdr-app` und übersetzt Startfehler in seine
+// Fehlermeldungen.
 func herdrRun(args []string) (command, error) {
 	result, err := run("herdr-app", args, 10*time.Second)
 	if err != nil {
@@ -46,8 +47,8 @@ func joinArgs(args []string) string {
 	return text
 }
 
-// Spaces entspricht herdr.spaces: alle Spaces des laufenden Fensters.
-func Spaces() ([]pyjson.Value, error) {
+// Spaces liefert alle Spaces des laufenden Fensters.
+func Spaces() ([]jsonv.Value, error) {
 	result, err := herdrRun([]string{"ls"})
 	if err != nil {
 		return nil, err
@@ -59,13 +60,13 @@ func Spaces() ([]pyjson.Value, error) {
 	if raw == "" {
 		raw = "{}"
 	}
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil {
 		return nil, &HerdrError{Msg: "herdr-app ls liefert kein JSON"}
 	}
-	rows := []pyjson.Value{}
+	rows := []jsonv.Value{}
 	for _, row := range value.Obj.GetOr("spaces").ItemsOrNil() {
-		if !row.IsObject() || !row.Obj.GetOr("id").Truthy() {
+		if !row.IsObject() || !row.Obj.GetOr("id").IsTruthy() {
 			continue
 		}
 		rows = append(rows, row)
@@ -73,7 +74,7 @@ func Spaces() ([]pyjson.Value, error) {
 	return rows, nil
 }
 
-// savedSpace entspricht herdr._saved_space.
+// savedSpace liest den zuletzt gespeicherten Space aus der Ablage.
 func savedSpace(db *store.DB) (string, error) {
 	raw, ok, err := db.MetaValue("herdr_space")
 	if err != nil {
@@ -85,8 +86,7 @@ func savedSpace(db *store.DB) (string, error) {
 	return raw, nil
 }
 
-// saveSpace entspricht herdr._save_space: store.meta_set in der laufenden
-// Transaktion.
+// saveSpace schreibt den Space in der laufenden Transaktion in `meta`.
 func saveSpace(tx *store.Tx, space string) error {
 	_, err := tx.Exec(
 		"INSERT INTO meta(key,value) VALUES (?,?) "+
@@ -94,7 +94,7 @@ func saveSpace(tx *store.Tx, space string) error {
 	return err
 }
 
-// newID entspricht herdr._new_id: `prefix + secrets.token_hex(16)`.
+// newID baut `prefix` plus 16 Zufallsbytes als Hex.
 func newID(prefix string) (string, error) {
 	buffer := make([]byte, 16)
 	if _, err := rand.Read(buffer); err != nil {
@@ -110,7 +110,7 @@ type Placement struct {
 	NewSpace bool
 }
 
-// Placement entspricht herdr.placement.
+// PlacementFor wählt Space und Tab für einen neuen Lauf.
 func PlacementFor(db *store.DB, tx *store.Tx) (Placement, error) {
 	listed, err := Spaces()
 	if err != nil {
@@ -133,7 +133,7 @@ func PlacementFor(db *store.DB, tx *store.Tx) (Placement, error) {
 	}
 	for _, row := range listed {
 		name := row.Obj.GetOr("name")
-		if name.Kind == pyjson.StringKind && name.Text == Space {
+		if name.Kind == jsonv.StringKind && name.Text == Space {
 			space := row.Obj.GetOr("id").Text
 			if err := saveSpace(tx, space); err != nil {
 				return Placement{}, err
@@ -156,7 +156,7 @@ func PlacementFor(db *store.DB, tx *store.Tx) (Placement, error) {
 	return Placement{Space: space, Tab: tab, NewSpace: true}, nil
 }
 
-// Labels entspricht herdr.labels.
+// Labels liefert die Herdr-Labels für ein Placement.
 func Labels(placement Placement) [][2]string {
 	return [][2]string{
 		{"herdr.space", placement.Space},
@@ -164,8 +164,7 @@ func Labels(placement Placement) [][2]string {
 	}
 }
 
-// Finish entspricht herdr.finish: Space und Tab nach der Übernahme benennen,
-// kurz auf Herdr warten.
+// Finish benennt Space und Tab nach der Übernahme und wartet kurz auf Herdr.
 func Finish(placement Placement, tabName string) error {
 	var first error
 	if placement.NewSpace {
@@ -181,7 +180,7 @@ func Finish(placement Placement, tabName string) error {
 	return first
 }
 
-// rename entspricht herdr._rename: bis zu zwei Sekunden erneut versuchen.
+// rename versucht die Umbenennung bis zu zwei Sekunden erneut.
 func rename(command, target, name string) error {
 	args := []string{"do", command, "--id", target, "--name", name}
 	deadline := time.Now().Add(renameWait)

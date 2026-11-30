@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
@@ -20,7 +20,7 @@ func init() {
 	register("verdict", cmdVerdict)
 }
 
-// cmdVerdict entspricht cli.cmd_verdict.
+// cmdVerdict trägt das Prüfer-Urteil samt HEAD am Ticket ein.
 func cmdVerdict(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from", "--head"}})
 	if err != nil || len(p.rest) != 3 {
@@ -77,7 +77,7 @@ func cmdVerdict(args []string, env Env) error {
 		if err != nil {
 			return err
 		}
-		ticket.Set("verdict", pyjson.New().
+		ticket.Set("verdict", jsonv.New().
 			Set("state", state).
 			Set("by", actor).
 			Set("head", head).
@@ -157,8 +157,7 @@ func cmdVerdict(args []string, env Env) error {
 	return nil
 }
 
-// verdictHead entspricht dem HEAD-Teil von cmd_verdict: Worktree-HEAD lesen
-// und den optionalen --head dagegen prüfen.
+// verdictHead liest den Worktree-HEAD und prüft den optionalen --head dagegen.
 func verdictHead(shell *ticketShell, givenArg string) (string, error) {
 	head := reports.Head(shell.worktree)
 	if head == "" {
@@ -187,8 +186,7 @@ func verdictHead(shell *ticketShell, givenArg string) (string, error) {
 	return resolved, nil
 }
 
-// gitQuiet entspricht git.git ohne Fehlerbehandlung: Ausgabe getrimmt, Exit
-// 0 liefert Text, sonst "".
+// gitQuiet liefert getrimmte git-Ausgabe bei Exit 0, sonst "".
 func gitQuiet(cwd string, args ...string) (string, error) {
 	cmd := proc.Command("git", args...)
 	cmd.Dir = cwd

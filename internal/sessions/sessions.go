@@ -1,6 +1,6 @@
-// Beendete Agenten-Sessions erkennen und je Session genau einmal melden – wie
-// fablib/sessions.py. Gelesen wird `hc ls --all --json` plus `hc get` und
-// `hc read`; ein Vermerk am Session-Eintrag macht die Meldung idempotent.
+// Beendete Agenten-Sessions erkennen und je Session genau einmal melden.
+// Gelesen wird `hc ls --all --json` plus `hc get` und `hc read`; ein Vermerk am
+// Session-Eintrag macht die Meldung idempotent.
 package sessions
 
 import (
@@ -13,7 +13,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/hc"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -28,13 +28,13 @@ var openStatuses = []string{"todo", "doing"}
 
 // Item ist eine beendete Session samt Meldung.
 type Item struct {
-	Session *pyjson.Object
+	Session *jsonv.Object
 	Summary string
 	Line    string
 }
 
-// Event ist ein noch nicht geschriebenes `session_ended`-Ereignis. Python
-// sammelt es in `store.deferred_events()`, damit ein CAS-Konflikt es verwirft.
+// Event ist ein noch nicht geschriebenes `session_ended`-Ereignis. Es wird
+// gesammelt, damit ein CAS-Konflikt es verwirft.
 type Event struct {
 	Kind   string
 	Ticket string
@@ -44,9 +44,9 @@ type Event struct {
 	Reason string
 }
 
-// Report entspricht sessions.report: (ende je Ticket, geänderte Ticket-IDs).
+// Report meldet beendete Sessions: Ende je Ticket und geänderte Ticket-IDs.
 // `lines` nimmt lesbare Zeilen auf; im Trockenlauf wird nichts geschrieben.
-func Report(db *store.DB, tx *store.Tx, tickets []*pyjson.Object, live map[string]pyjson.Value,
+func Report(db *store.DB, tx *store.Tx, tickets []*jsonv.Object, live map[string]jsonv.Value,
 	lines *[]string, dry bool) (map[string][]Item, map[string]bool, error) {
 	ended, changed, events, err := Collect(tickets, live, lines, dry)
 	if err != nil {
@@ -63,10 +63,10 @@ func Report(db *store.DB, tx *store.Tx, tickets []*pyjson.Object, live map[strin
 	return ended, changed, nil
 }
 
-// Collect entspricht sessions.report ohne Schreibzugriff: Ereignisse kommen
-// zurück, das Ticket wird nur im Speicher geändert. So kann der Aufrufer erst
-// extern arbeiten (hc) und dann zusammen mit dem Ticket committen.
-func Collect(tickets []*pyjson.Object, live map[string]pyjson.Value,
+// Collect liefert die Meldungen ohne Schreibzugriff: Ereignisse kommen zurück,
+// das Ticket wird nur im Speicher geändert. So kann der Aufrufer erst extern
+// arbeiten (hc) und dann zusammen mit dem Ticket committen.
+func Collect(tickets []*jsonv.Object, live map[string]jsonv.Value,
 	lines *[]string, dry bool) (map[string][]Item, map[string]bool, []Event, error) {
 	if lines == nil {
 		lines = &[]string{}
@@ -103,21 +103,21 @@ func Collect(tickets []*pyjson.Object, live map[string]pyjson.Value,
 	return ended, changed, events, nil
 }
 
-// indexRows entspricht sessions._index.
-func indexRows(rows []pyjson.Value) (map[string]pyjson.Value, map[string][]pyjson.Value) {
-	byAddress := map[string]pyjson.Value{}
-	byName := map[string][]pyjson.Value{}
+// indexRows indiziert Terminalzeilen nach Adresse und Name.
+func indexRows(rows []jsonv.Value) (map[string]jsonv.Value, map[string][]jsonv.Value) {
+	byAddress := map[string]jsonv.Value{}
+	byName := map[string][]jsonv.Value{}
 	for _, row := range rows {
 		if !row.IsObject() {
 			continue
 		}
-		if address := row.Obj.GetOr("address"); address.Truthy() {
-			if address.Kind == pyjson.StringKind {
+		if address := row.Obj.GetOr("address"); address.IsTruthy() {
+			if address.Kind == jsonv.StringKind {
 				byAddress[address.Text] = row
 			}
 		}
-		if name := row.Obj.GetOr("name"); name.Truthy() {
-			if name.Kind == pyjson.StringKind {
+		if name := row.Obj.GetOr("name"); name.IsTruthy() {
+			if name.Kind == jsonv.StringKind {
 				byName[name.Text] = append(byName[name.Text], row)
 			}
 		}
@@ -125,9 +125,9 @@ func indexRows(rows []pyjson.Value) (map[string]pyjson.Value, map[string][]pyjso
 	return byAddress, byName
 }
 
-// ticketSessions entspricht sessions._ticket: (Treffer, geändert?).
-func ticketSessions(ticket *pyjson.Object, live map[string]pyjson.Value,
-	byAddress map[string]pyjson.Value, byName map[string][]pyjson.Value,
+// ticketSessions prüft die Sessions eines Tickets; dirty meldet Änderungen.
+func ticketSessions(ticket *jsonv.Object, live map[string]jsonv.Value,
+	byAddress map[string]jsonv.Value, byName map[string][]jsonv.Value,
 	lines *[]string, dry bool, events *[]Event) ([]Item, bool, error) {
 	found := []Item{}
 	dirty := false
@@ -137,7 +137,7 @@ func ticketSessions(ticket *pyjson.Object, live map[string]pyjson.Value,
 	}
 	raw, _ := ticket.Get("sessions")
 	for _, value := range arrayOf(raw) {
-		session, ok := value.(*pyjson.Object)
+		session, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -156,14 +156,14 @@ func ticketSessions(ticket *pyjson.Object, live map[string]pyjson.Value,
 			continue
 		}
 		if ended, ok := session.Get("ended"); ok {
-			if _, isObject := ended.(*pyjson.Object); isObject {
+			if _, isObject := ended.(*jsonv.Object); isObject {
 				continue
 			}
 		}
 		row, hasRow := rowOf(session, byAddress, byName)
 		var item *Item
 		if hasRow {
-			if state := row.Obj.GetOr("state"); state.Kind != pyjson.StringKind || state.Text != "finished" {
+			if state := row.Obj.GetOr("state"); state.Kind != jsonv.StringKind || state.Text != "finished" {
 				continue
 			}
 			item, err = finished(ticket, id, session, name, row, lines, dry, events)
@@ -183,15 +183,15 @@ func ticketSessions(ticket *pyjson.Object, live map[string]pyjson.Value,
 	return found, dirty, nil
 }
 
-// alreadyTrue meldet `session.get(key)` als wahr.
-func alreadyTrue(session *pyjson.Object, key string) bool {
+// alreadyTrue meldet, ob das Feld der Session wahr ist.
+func alreadyTrue(session *jsonv.Object, key string) bool {
 	value, ok := session.Get(key)
-	return ok && truthy(value)
+	return ok && isTruthy(value)
 }
 
-// rowOf entspricht sessions._row.
-func rowOf(session *pyjson.Object, byAddress map[string]pyjson.Value,
-	byName map[string][]pyjson.Value) (pyjson.Value, bool) {
+// rowOf findet die Terminalzeile einer Session über Adresse oder Namen.
+func rowOf(session *jsonv.Object, byAddress map[string]jsonv.Value,
+	byName map[string][]jsonv.Value) (jsonv.Value, bool) {
 	terminalValue, _ := session.Get("terminal")
 	if terminal, ok := terminalValue.(string); ok && terminal != "" {
 		if row, found := byAddress[terminal]; found {
@@ -202,22 +202,22 @@ func rowOf(session *pyjson.Object, byAddress map[string]pyjson.Value,
 	name, _ := nameValue.(string)
 	rows := byName[name]
 	if len(rows) == 0 {
-		return pyjson.Nil(), false
+		return jsonv.Nil(), false
 	}
 	return rows[len(rows)-1], true
 }
 
-// finished entspricht sessions._finished.
-func finished(ticket *pyjson.Object, id string, session *pyjson.Object,
-	name string, row pyjson.Value, lines *[]string, dry bool, events *[]Event) (*Item, error) {
+// finished verarbeitet eine beendete Session und schreibt die Meldung.
+func finished(ticket *jsonv.Object, id string, session *jsonv.Object,
+	name string, row jsonv.Value, lines *[]string, dry bool, events *[]Event) (*Item, error) {
 	address := row.Obj.GetOr("address")
 	terminal := ""
-	if address.Kind == pyjson.StringKind {
+	if address.Kind == jsonv.StringKind {
 		terminal = address.Text
 	} else if value, ok := session.Get("terminal"); ok {
 		terminal, _ = value.(string)
 	}
-	detail := pyjson.Nil()
+	detail := jsonv.Nil()
 	tail := ""
 	if !dry {
 		if fetched, err := hc.Get(terminal); err == nil {
@@ -225,7 +225,7 @@ func finished(ticket *pyjson.Object, id string, session *pyjson.Object,
 		}
 		tail = hc.Read(terminal)
 	}
-	code := pyjson.Nil()
+	code := jsonv.Nil()
 	codeSet := false
 	if detail.IsObject() {
 		if value, ok := detail.Obj.Get("exit_code"); ok {
@@ -237,7 +237,7 @@ func finished(ticket *pyjson.Object, id string, session *pyjson.Object,
 			code = value
 		}
 	}
-	finishedValue := pyjson.Nil()
+	finishedValue := jsonv.Nil()
 	if detail.IsObject() {
 		if value, ok := detail.Obj.Get("finished_ms"); ok {
 			finishedValue = value
@@ -245,16 +245,16 @@ func finished(ticket *pyjson.Object, id string, session *pyjson.Object,
 	}
 	reason := ""
 	if detail.IsObject() {
-		if value, ok := detail.Obj.Get("reason"); ok && value.Truthy() {
+		if value, ok := detail.Obj.Get("reason"); ok && value.IsTruthy() {
 			reason = valueText(value)
 		}
 	}
 	if reason == "" {
-		if value, ok := row.Obj.Get("reason"); ok && value.Truthy() {
+		if value, ok := row.Obj.Get("reason"); ok && value.IsTruthy() {
 			reason = valueText(value)
 		}
 	}
-	reason = strings.TrimFunc(reason, pythonSpace)
+	reason = strings.TrimFunc(reason, isSpaceRune)
 	summary := summaryText(code, finishedValue, reason)
 	if dry {
 		*lines = append(*lines, id+": geplant: session_ended für "+name+" – "+summary)
@@ -264,14 +264,14 @@ func finished(ticket *pyjson.Object, id string, session *pyjson.Object,
 	*events = append(*events, Event{Kind: "session_ended", Ticket: id, Actor: "heddle",
 		Target: name, Text: text, Reason: summary})
 	at := finishedValue
-	if !at.Truthy() {
+	if !at.IsTruthy() {
 		now, err := clock.NowMS()
 		if err != nil {
 			return nil, err
 		}
-		at = pyjson.Value{Kind: pyjson.NumberKind, Text: strconv.FormatInt(now, 10)}
+		at = jsonv.Value{Kind: jsonv.NumberKind, Text: strconv.FormatInt(now, 10)}
 	}
-	session.Set("ended", pyjson.New().
+	session.Set("ended", jsonv.New().
 		Set("at", valueAny(at)).
 		Set("code", valueAny(code)).
 		Set("reason", reason).
@@ -281,22 +281,22 @@ func finished(ticket *pyjson.Object, id string, session *pyjson.Object,
 	return &Item{Session: session, Summary: summary, Line: line}, nil
 }
 
-// missing entspricht sessions._missing.
-func missing(id string, session *pyjson.Object,
+// missing meldet eine Session, die nie sichtbar war.
+func missing(id string, session *jsonv.Object,
 	name string, lines *[]string, dry bool, events *[]Event) (*Item, error) {
 	summary := "Fehlstart: Session nie sichtbar"
 	return markEnded(id, session, name, summary, lines, dry, true, events)
 }
 
-// vanished entspricht sessions._vanished.
-func vanished(id string, session *pyjson.Object,
+// vanished meldet eine Session, die ohne Abschlusszeile verschwand.
+func vanished(id string, session *jsonv.Object,
 	name string, lines *[]string, dry bool, events *[]Event) (*Item, error) {
 	summary := "Verschwunden ohne Abschlusszeile"
 	return markEnded(id, session, name, summary, lines, dry, false, events)
 }
 
 // markEnded schreibt das session_ended-Ereignis und den Vermerk.
-func markEnded(id string, session *pyjson.Object, name, summary string,
+func markEnded(id string, session *jsonv.Object, name, summary string,
 	lines *[]string, dry, missing bool, events *[]Event) (*Item, error) {
 	if dry {
 		*lines = append(*lines, id+": geplant: session_ended für "+name+" – "+summary)
@@ -309,7 +309,7 @@ func markEnded(id string, session *pyjson.Object, name, summary string,
 		return nil, err
 	}
 	terminalValue, _ := session.Get("terminal")
-	session.Set("ended", pyjson.New().
+	session.Set("ended", jsonv.New().
 		Set("at", now).
 		Set("code", nil).
 		Set("reason", summary).
@@ -322,14 +322,14 @@ func markEnded(id string, session *pyjson.Object, name, summary string,
 	return &Item{Session: session, Summary: summary, Line: line}, nil
 }
 
-// Ended entspricht sessions.ended: die zuletzt beendete Session als Meldung.
-func Ended(ticket *pyjson.Object) ([]Item, error) {
-	var best *pyjson.Object
+// Ended liefert die zuletzt beendete Session als Meldung.
+func Ended(ticket *jsonv.Object) ([]Item, error) {
+	var best *jsonv.Object
 	bestAt := int64(0)
 	found := false
 	raw, _ := ticket.Get("sessions")
 	for _, value := range arrayOf(raw) {
-		session, ok := value.(*pyjson.Object)
+		session, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -337,7 +337,7 @@ func Ended(ticket *pyjson.Object) ([]Item, error) {
 		if !ok {
 			continue
 		}
-		marker, ok := markerValue.(*pyjson.Object)
+		marker, ok := markerValue.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -356,24 +356,24 @@ func Ended(ticket *pyjson.Object) ([]Item, error) {
 		return nil, nil
 	}
 	markerValue, _ := best.Get("ended")
-	marker, _ := markerValue.(*pyjson.Object)
+	marker, _ := markerValue.(*jsonv.Object)
 	codeValue, _ := marker.Get("code")
 	reasonValue, _ := marker.Get("reason")
 	reason := ""
 	if text, ok := reasonValue.(string); ok {
-		reason = strings.TrimFunc(text, pythonSpace)
+		reason = strings.TrimFunc(text, isSpaceRune)
 	}
-	summary := summaryText(pyjsonValue(codeValue), pyjsonValue(bestAt), reason)
+	summary := summaryText(jsonvValue(codeValue), jsonvValue(bestAt), reason)
 	return []Item{{Session: best, Summary: summary}}, nil
 }
 
-// summaryText entspricht sessions._summary.
-func summaryText(code, finished pyjson.Value, reason string) string {
+// summaryText baut die Zusammenfassung aus Exit, Ende und Grund.
+func summaryText(code, finished jsonv.Value, reason string) string {
 	parts := []string{"Exit unbekannt"}
-	if code.Kind != pyjson.NullKind {
+	if code.Kind != jsonv.NullKind {
 		parts = []string{"Exit " + valueText(code)}
 	}
-	if finished.Truthy() {
+	if finished.IsTruthy() {
 		if number, err := intOrZeroValue(finished); err == nil && number != 0 {
 			parts = append(parts, "Ende "+when(number))
 		}
@@ -384,22 +384,22 @@ func summaryText(code, finished pyjson.Value, reason string) string {
 	return strings.Join(parts, " · ")
 }
 
-// when entspricht sessions._when.
+// when formatiert einen Zeitpunkt für Meldungen.
 func when(ms int64) string {
 	return time.UnixMilli(ms).Local().Format("2006-01-02 15:04")
 }
 
-// Clip entspricht sessions._clip: letzte Zeilen; der Hinweis nennt die
-// tatsächlich gekürzte Quelle.
+// Clip liefert die letzten Zeilen; der Hinweis nennt die tatsächlich gekürzte
+// Quelle.
 func Clip(text string) string {
 	lines := []string{}
 	for _, line := range splitLines(text) {
-		lines = append(lines, strings.TrimRightFunc(line, pythonSpace))
+		lines = append(lines, strings.TrimRightFunc(line, isSpaceRune))
 	}
-	for len(lines) > 0 && strings.TrimFunc(lines[0], pythonSpace) == "" {
+	for len(lines) > 0 && strings.TrimFunc(lines[0], isSpaceRune) == "" {
 		lines = lines[1:]
 	}
-	for len(lines) > 0 && strings.TrimFunc(lines[len(lines)-1], pythonSpace) == "" {
+	for len(lines) > 0 && strings.TrimFunc(lines[len(lines)-1], isSpaceRune) == "" {
 		lines = lines[:len(lines)-1]
 	}
 	cutLines := len(lines) > lastLines
@@ -430,7 +430,7 @@ func Clip(text string) string {
 	return out
 }
 
-// lastRunes entspricht text[-limit:].
+// lastRunes liefert die letzten `limit` Zeichen.
 func lastRunes(text string, limit int) string {
 	runes := []rune(text)
 	if len(runes) <= limit {
@@ -439,8 +439,8 @@ func lastRunes(text string, limit int) string {
 	return string(runes[len(runes)-limit:])
 }
 
-// ticketID liest `ticket["id"]`.
-func ticketID(ticket *pyjson.Object) (string, error) {
+// ticketID liest die Ticket-ID.
+func ticketID(ticket *jsonv.Object) (string, error) {
 	value, _ := ticket.Get("id")
 	text, ok := value.(string)
 	if !ok {
@@ -449,7 +449,7 @@ func ticketID(ticket *pyjson.Object) (string, error) {
 	return text, nil
 }
 
-// nullableText entspricht `text or None`.
+// nullableText liefert nil für leeren Text, sonst den Text.
 func nullableText(text string) any {
 	if text == "" {
 		return nil
@@ -458,25 +458,25 @@ func nullableText(text string) any {
 }
 
 // valueAny wandelt einen Wert aus dem geordneten Modell in das `any`-Modell.
-func valueAny(value pyjson.Value) any {
+func valueAny(value jsonv.Value) any {
 	switch value.Kind {
-	case pyjson.StringKind:
+	case jsonv.StringKind:
 		return value.Text
-	case pyjson.NumberKind:
+	case jsonv.NumberKind:
 		if number, err := strconv.ParseInt(value.Text, 10, 64); err == nil {
 			return number
 		}
 		return value.Text
-	case pyjson.BoolKind:
+	case jsonv.BoolKind:
 		return value.Flag
-	case pyjson.ArrayKind:
+	case jsonv.ArrayKind:
 		out := make([]any, 0, len(value.Items))
 		for _, item := range value.Items {
 			out = append(out, valueAny(item))
 		}
 		return out
-	case pyjson.ObjectKind:
-		out := pyjson.New()
+	case jsonv.ObjectKind:
+		out := jsonv.New()
 		for _, key := range value.Obj.Keys() {
 			item, _ := value.Obj.Get(key)
 			out.Set(key, valueAny(item))
@@ -486,39 +486,39 @@ func valueAny(value pyjson.Value) any {
 	return nil
 }
 
-// pyjsonValue wandelt einen Wert aus dem `any`-Modell in das geordnete Modell.
-func pyjsonValue(value any) pyjson.Value {
+// jsonvValue wandelt einen Wert aus dem `any`-Modell in das geordnete Modell.
+func jsonvValue(value any) jsonv.Value {
 	switch typed := value.(type) {
 	case nil:
-		return pyjson.Nil()
+		return jsonv.Nil()
 	case string:
-		return pyjson.String(typed)
+		return jsonv.String(typed)
 	case bool:
-		return pyjson.Boolean(typed)
+		return jsonv.Boolean(typed)
 	case int64:
-		return pyjson.Value{Kind: pyjson.NumberKind, Text: strconv.FormatInt(typed, 10)}
+		return jsonv.Value{Kind: jsonv.NumberKind, Text: strconv.FormatInt(typed, 10)}
 	case int:
-		return pyjson.Value{Kind: pyjson.NumberKind, Text: strconv.Itoa(typed)}
+		return jsonv.Value{Kind: jsonv.NumberKind, Text: strconv.Itoa(typed)}
 	case float64:
-		return pyjson.Value{Kind: pyjson.NumberKind, Text: pyjson.Float(typed)}
-	case *pyjson.Object:
-		return pyjson.ObjectValue(toValueObject(typed))
+		return jsonv.Value{Kind: jsonv.NumberKind, Text: jsonv.FormatFloat(typed)}
+	case *jsonv.Object:
+		return jsonv.ObjectValue(toValueObject(typed))
 	}
-	return pyjson.Nil()
+	return jsonv.Nil()
 }
 
 // toValueObject wandelt ein `any`-Objekt in das geordnete Modell.
-func toValueObject(object *pyjson.Object) *pyjson.ValueObject {
-	out := pyjson.NewValueObject()
+func toValueObject(object *jsonv.Object) *jsonv.ValueObject {
+	out := jsonv.NewValueObject()
 	for _, key := range object.Keys() {
 		value, _ := object.Get(key)
-		out.Set(key, pyjsonValue(value))
+		out.Set(key, jsonvValue(value))
 	}
 	return out
 }
 
-// pyStr entspricht `str(value)`.
-func pyStr(value any) string {
+// formatText liefert die Textform eines Werts für Meldungen.
+func formatText(value any) string {
 	switch typed := value.(type) {
 	case nil:
 		return "None"
@@ -534,19 +534,19 @@ func pyStr(value any) string {
 	case int:
 		return strconv.Itoa(typed)
 	case float64:
-		return pyjson.Float(typed)
+		return jsonv.FormatFloat(typed)
 	}
 	return ""
 }
 
-// valueText entspricht der Textform eines geordneten Werts für Meldungen.
-func valueText(value pyjson.Value) string {
+// valueText liefert die Textform eines geordneten Werts für Meldungen.
+func valueText(value jsonv.Value) string {
 	switch value.Kind {
-	case pyjson.StringKind:
+	case jsonv.StringKind:
 		return value.Text
-	case pyjson.NumberKind:
+	case jsonv.NumberKind:
 		return value.Text
-	case pyjson.BoolKind:
+	case jsonv.BoolKind:
 		if value.Flag {
 			return "True"
 		}
@@ -555,7 +555,7 @@ func valueText(value pyjson.Value) string {
 	return "None"
 }
 
-// intOrZero entspricht `int(value or 0)`.
+// intOrZero liest eine Zahl; fehlende Werte ergeben 0.
 func intOrZero(value any) (int64, error) {
 	switch typed := value.(type) {
 	case nil:
@@ -571,16 +571,16 @@ func intOrZero(value any) (int64, error) {
 }
 
 // intOrZeroValue liest eine Zahl aus dem geordneten Modell.
-func intOrZeroValue(value pyjson.Value) (int64, error) {
-	if value.Kind != pyjson.NumberKind {
+func intOrZeroValue(value jsonv.Value) (int64, error) {
+	if value.Kind != jsonv.NumberKind {
 		return 0, nil
 	}
 	return strconv.ParseInt(value.Text, 10, 64)
 }
 
-// arrayOf entspricht `value or []` für Listen.
+// arrayOf liefert den Wert als Liste oder nil.
 func arrayOf(value any) []any {
-	if items, ok := value.(pyjson.Array); ok {
+	if items, ok := value.(jsonv.Array); ok {
 		return items
 	}
 	if items, ok := value.([]any); ok {
@@ -589,8 +589,9 @@ func arrayOf(value any) []any {
 	return nil
 }
 
-// truthy entspricht Pythons Wahrheitswert.
-func truthy(value any) bool {
+// isTruthy meldet, ob ein Wert als wahr gilt: nil, false, 0, leere Texte und
+// leere Listen oder Objekte sind falsch, alles andere ist wahr.
+func isTruthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return false
@@ -604,11 +605,11 @@ func truthy(value any) bool {
 		return typed != 0
 	case float64:
 		return typed != 0
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed) > 0
 	case []any:
 		return len(typed) > 0
-	case *pyjson.Object:
+	case *jsonv.Object:
 		return typed != nil && typed.Len() > 0
 	}
 	return true
@@ -624,8 +625,8 @@ func contains(items []string, wanted string) bool {
 	return false
 }
 
-// pythonSpace ist str.isspace aus Python.
-func pythonSpace(runeValue rune) bool {
+// isSpaceRune meldet, ob ein Zeichen als Leerraum gilt.
+func isSpaceRune(runeValue rune) bool {
 	switch runeValue {
 	case '\t', '\n', '\v', '\f', '\r', ' ', 0x1c, 0x1d, 0x1e, 0x1f, 0x85, 0xa0:
 		return true
@@ -633,7 +634,7 @@ func pythonSpace(runeValue rune) bool {
 	return runeValue > 0x7f && unicode.IsSpace(runeValue)
 }
 
-// splitLines entspricht str.splitlines().
+// splitLines zerlegt Text an den üblichen Zeilengrenzen.
 func splitLines(text string) []string {
 	if text == "" {
 		return nil

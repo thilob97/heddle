@@ -1,5 +1,5 @@
-// Die Projektkarte `.fabric/map.md`: deterministisch aus Git und Dateisystem
-// (fablib/projectmap.py). Keine Zeitstempel, kein absoluter Pfad.
+// Die Projektkarte `.fabric/map.md`: deterministisch aus Git und Dateisystem.
+// Keine Zeitstempel, kein absoluter Pfad.
 package gitflow
 
 import (
@@ -23,14 +23,15 @@ const (
 
 var mapMarkers = []string{"mod.json", "package.json", "pyproject.toml", "__init__.py"}
 
-// MapResult entspricht dem Dict aus projectmap.build.
+// MapResult ist das Ergebnis von BuildMap.
 type MapResult struct {
 	Path      string
 	Changed   bool
 	Committed bool
 }
 
-// tracked entspricht projectmap._tracked: (Modus, Pfad), ohne die Karte selbst.
+// tracked liefert (Modus, Pfad) der versionierten Dateien ohne die Karte
+// selbst.
 func tracked(top string) [][2]string {
 	stdout, _, code, err := Git([]string{"ls-files", "-z", "-s"}, top)
 	if err != nil || code != 0 {
@@ -54,7 +55,7 @@ func tracked(top string) [][2]string {
 	return rows
 }
 
-// structureLines entspricht projectmap._structure.
+// structureLines erzeugt die Strukturübersicht der Karte.
 func structureLines(rows [][2]string) []string {
 	counts := map[string]int{}
 	dirs := map[string]bool{}
@@ -107,7 +108,7 @@ func structureLines(rows [][2]string) []string {
 	return lines
 }
 
-// moduleLines entspricht projectmap._modules.
+// moduleLines erzeugt die Modulübersicht der Karte.
 func moduleLines(rows [][2]string) []string {
 	seen := map[string]map[string]bool{}
 	for _, row := range rows {
@@ -160,7 +161,7 @@ func moduleLines(rows [][2]string) []string {
 	return lines
 }
 
-// joinPackage entspricht projectmap._join.
+// joinPackage verbindet einen Paketpfad mit dem Basisordner.
 func joinPackage(base, value string) (string, bool) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -178,7 +179,7 @@ func joinPackage(base, value string) (string, bool) {
 	return cleaned, true
 }
 
-// packageEntries entspricht projectmap._package_entries.
+// packageEntries liest Einstiegspunkte aus einer package.json.
 func packageEntries(top, folder string) (string, []string, bool) {
 	name := "package.json"
 	if folder != "." {
@@ -225,7 +226,7 @@ func packageEntries(top, folder string) (string, []string, bool) {
 	return name, parts, true
 }
 
-// entrypointLines entspricht projectmap._entrypoints.
+// entrypointLines erzeugt die Einstiegspunkte der Karte.
 func entrypointLines(top string, rows [][2]string) []string {
 	lines := []string{}
 	for _, row := range rows {
@@ -268,7 +269,7 @@ func entrypointLines(top string, rows [][2]string) []string {
 	return lines
 }
 
-// commandLines entspricht projectmap._commands.
+// commandLines erzeugt die Testbefehle der Karte.
 func commandLines(top string) []string {
 	commands := []string{}
 	data, err := os.ReadFile(filepath.Join(top, ".fabric", "pipeline.json"))
@@ -317,8 +318,8 @@ func Render(top string) string {
 	return strings.Join(blocks, "\n\n") + "\n"
 }
 
-// BuildMap entspricht projectmap.build: nur bei Änderung schreiben und
-// committen. Das config-Ereignis schreibt der Aufrufer.
+// BuildMap schreibt die Karte nur bei Änderung und committet sie; das
+// config-Ereignis schreibt der Aufrufer.
 func BuildMap(raw string) (MapResult, error) {
 	top, err := repowrite.Root(raw)
 	if err != nil {

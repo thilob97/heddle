@@ -7,7 +7,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/thilob97/heddle/internal/envconfig"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
 func init() {
@@ -44,20 +44,20 @@ func configShow(args []string, env Env) error {
 		return err
 	}
 	if p.switches["--json"] {
-		rows := pyjson.Array{}
+		rows := jsonv.Array{}
 		for _, value := range values {
-			rows = append(rows, pyjson.New().
+			rows = append(rows, jsonv.New().
 				Set("key", value.Key).
 				Set("env", value.Env).
 				Set("value", value.Value).
 				Set("source", string(value.Source)))
 		}
 		_, statErr := os.Stat(envconfig.Path())
-		payload := pyjson.New().
+		payload := jsonv.New().
 			Set("path", envconfig.Path()).
 			Set("datei", statErr == nil).
 			Set("values", rows)
-		text, err := pyjson.MarshalLine(payload)
+		text, err := jsonv.MarshalLine(payload)
 		if err != nil {
 			return err
 		}

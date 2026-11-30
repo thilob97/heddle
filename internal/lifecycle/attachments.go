@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -42,13 +42,14 @@ func attachmentMime(name string) string {
 	return fallback
 }
 
-// attachmentModels entspricht store.attachment_models samt Materialisierung.
-func attachmentModels(db *store.DB, tid string, materialize bool) (pyjson.Array, error) {
+// attachmentModels liefert die Anhänge eines Tickets als Lesemodell und
+// materialisiert auf Wunsch die Cache-Dateien.
+func attachmentModels(db *store.DB, tid string, materialize bool) (jsonv.Array, error) {
 	rows, err := db.AttachmentBlobRows(tid)
 	if err != nil {
 		return nil, err
 	}
-	models := pyjson.Array{}
+	models := jsonv.Array{}
 	for _, row := range rows {
 		display := "None"
 		if row.Name.Valid {
@@ -70,7 +71,7 @@ func attachmentModels(db *store.DB, tid string, materialize bool) (pyjson.Array,
 				return nil, err
 			}
 		}
-		models = append(models, pyjson.New().
+		models = append(models, jsonv.New().
 			Set("name", nullableString(row.Name)).
 			Set("position", row.Position).
 			Set("path", rel).
@@ -81,8 +82,8 @@ func attachmentModels(db *store.DB, tid string, materialize bool) (pyjson.Array,
 	return models, nil
 }
 
-// materializeAttachment entspricht store._materialize: fehlende Cache-Datei
-// schreiben, sonst steht die vorhandene.
+// materializeAttachment schreibt eine fehlende Cache-Datei und liefert den
+// vorhandenen Pfad.
 func materializeAttachment(db *store.DB, tid string, position int64, name string, data []byte) (string, error) {
 	rel := db.AttachmentCachePath(tid, position, name)
 	if data == nil {
@@ -101,7 +102,7 @@ func materializeAttachment(db *store.DB, tid string, position int64, name string
 	return rel, nil
 }
 
-// nullableString entspricht `row["wert"]` mit NULL als null.
+// nullableString bildet eine NULL-fähige Textspalte als Wert oder null ab.
 func nullableString(value sql.NullString) any {
 	if !value.Valid {
 		return nil
@@ -109,7 +110,7 @@ func nullableString(value sql.NullString) any {
 	return value.String
 }
 
-// nullableInt entspricht einer Spalte, die NULL sein darf.
+// nullableInt bildet eine NULL-fähige Ganzzahlspalte als Wert oder null ab.
 func nullableInt(value sql.NullInt64) any {
 	if !value.Valid {
 		return nil
@@ -117,7 +118,8 @@ func nullableInt(value sql.NullInt64) any {
 	return value.Int64
 }
 
-// attachmentName entspricht cli._attachment_name.
+// attachmentName leitet aus dem Quelldateinamen den Anhangsnamen ab; nur
+// erlaubte Bildendungen sind zulässig.
 func attachmentName(source string) (string, error) {
 	suffix := strings.ToLower(filepath.Ext(source))
 	_, allowed := imageMimeTypes[suffix]
@@ -131,7 +133,7 @@ func attachmentName(source string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// _slug fällt bei leerem Rumpf auf „ticket“ zurück; Anhänge heißen dann „bild“.
+	// Bei leerem Rumpf fällt slugify auf „ticket“ zurück; Anhänge heißen dann „bild“.
 	if slug == "ticket" && strings.ToLower(strings.TrimSpace(stem)) != "ticket" {
 		slug = "bild"
 	}
@@ -172,8 +174,7 @@ func slugify(text string, limit int) (string, error) {
 	return slug, nil
 }
 
-// attachmentAdd entspricht store.attachment_add samt Dedupe und
-// eindeutigem Namen.
+// attachmentAdd speichert einen Anhang mit Dedupe und eindeutigem Namen.
 func attachmentAdd(db *store.DB, tx *store.Tx, tid, source, wanted string, dedupe bool) (string, string, error) {
 	data, err := os.ReadFile(source)
 	if err != nil {
@@ -209,7 +210,7 @@ func attachmentAdd(db *store.DB, tx *store.Tx, tid, source, wanted string, dedup
 	return name, rel, nil
 }
 
-// uniqueAttachmentName entspricht store._unique_name.
+// uniqueAttachmentName wählt einen im Ticket noch freien Namen.
 func uniqueAttachmentName(db *store.DB, tx *store.Tx, tid, wanted string) (string, error) {
 	if wanted == "" {
 		wanted = "bild"
@@ -237,14 +238,14 @@ func splitExtension(name string) (string, string) {
 	return name[:index], name[index:]
 }
 
-// BlankTicket entspricht store.blank_ticket für Aufrufer außerhalb dieses
-// Pakets (Workflow-Engine).
-func BlankTicket(tid, title, body, repo, createdBy string) (*pyjson.Object, error) {
+// BlankTicket baut ein leeres Ticket für Aufrufer außerhalb dieses Pakets
+// (Workflow-Engine).
+func BlankTicket(tid, title, body, repo, createdBy string) (*jsonv.Object, error) {
 	return blankTicket(tid, title, body, repo, createdBy)
 }
 
-// AddAttachment entspricht store.attachment_add samt Cache und Lesemodell:
-// mit `dedupe` wird eine vorhandene Datei mit gleichen Bytes wiederverwendet.
+// AddAttachment speichert einen Anhang samt Cache und Lesemodell: mit
+// `dedupe` wird eine vorhandene Datei mit gleichen Bytes wiederverwendet.
 func AddAttachment(db *store.DB, tid, source, wanted string, dedupe bool) (string, string, error) {
 	name := ""
 	rel := ""

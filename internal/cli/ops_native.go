@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/ops"
-	"github.com/thilob97/heddle/internal/pyjson"
 )
 
 func init() {
@@ -18,7 +18,7 @@ func init() {
 	register("backup", cmdBackup)
 }
 
-// cmdPause entspricht cmd_pause.
+// cmdPause pausiert den Betrieb; die Ausgabe nennt den Weg zurück.
 func cmdPause(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) > 0 {
@@ -44,7 +44,7 @@ func cmdPause(args []string, env Env) error {
 	return nil
 }
 
-// cmdResume entspricht cmd_resume.
+// cmdResume setzt den pausierten Betrieb fort.
 func cmdResume(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) > 0 {
@@ -81,7 +81,7 @@ func cmdTick(args []string, env Env) error {
 	install := p.switches["--install"]
 	uninstall := p.switches["--uninstall"]
 	if install && uninstall {
-		// Beide zugleich lehnt argparse ab.
+		// Beide Optionen zusammen sind nicht erlaubt.
 		return errUsage
 	}
 	if (install || uninstall) && p.switches["--dry-run"] {
@@ -129,7 +129,7 @@ func cmdTick(args []string, env Env) error {
 	return nil
 }
 
-// cmdBackup entspricht cmd_backup.
+// cmdBackup schreibt eine Sicherung und meldet die aufbewahrten Stände.
 func cmdBackup(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) > 0 {
@@ -145,7 +145,7 @@ func cmdBackup(args []string, env Env) error {
 		return UserError{Msg: err.Error()}
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.Marshal(ops.BackupPayload(path, files))
+		text, err := jsonv.Marshal(ops.BackupPayload(path, files))
 		if err != nil {
 			return err
 		}

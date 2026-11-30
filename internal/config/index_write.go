@@ -5,7 +5,7 @@ package config
 
 import "github.com/thilob97/heddle/internal/store"
 
-// RebuildIndex entspricht index.rebuild innerhalb einer laufenden Transaktion.
+// RebuildIndex schreibt das Lesemodell innerhalb einer laufenden Transaktion neu.
 func RebuildIndex(db *store.DB, tx *store.Tx) error {
 	return rebuildIndex(db, tx)
 }

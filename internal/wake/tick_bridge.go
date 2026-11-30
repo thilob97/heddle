@@ -1,9 +1,9 @@
-// Brücke für den Tick: dieselben Weckregeln wie wake.once, dazu die
-// Schwellen der Ping-Pong-Bremse und die Teams in expandierter Form.
+// Brücke für den Tick: die Weckregeln, dazu die Schwellen der Ping-Pong-Bremse
+// und die Teams in expandierter Form.
 package wake
 
 import (
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -17,10 +17,10 @@ const PingWindowMS = pingWindow
 // PingLimit ist die Zahl zugestellter Weckungen, ab der gebremst wird.
 const PingLimit = pingLimit
 
-// Once entspricht wake.once: eine Aktion ohne Ereignis, Kommentar oder Retry.
-// `result` ist der Wecktext ("" entspricht Pythons None), `line` die
+// Once behandelt eine Aktion ohne Ereignis, Kommentar oder Retry.
+// `result` ist der Wecktext (leer heißt: keine Weckung), `line` die
 // Terminalzeile, `address` das erreichte Terminal.
-func Once(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author, text string,
+func Once(db *store.DB, tx *store.Tx, ticket *jsonv.Object, name, author, text string,
 	data *roster.Data) (result, line string, address *string, reason string, err error) {
 	sendText := text
 	result, line, address, reason, err = one(db, tx, ticket, name, author, text,
@@ -28,18 +28,19 @@ func Once(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author, text 
 	return result, line, address, reason, err
 }
 
-// CountWakes entspricht events.count_wakes.
+// CountWakes zählt die zugestellten Weckungen eines Tickets an ein Ziel seit
+// `since`.
 func CountWakes(tx *store.Tx, ticket, target string, since int64) (int, error) {
 	return countWakes(tx, ticket, target, since, delivered)
 }
 
-// Message entspricht wake.message.
-func Message(ticket *pyjson.Object, author, name, text string) (string, error) {
+// Message baut den Wecktext für eine Erwähnung in einem Ticket.
+func Message(ticket *jsonv.Object, author, name, text string) (string, error) {
 	return message(ticket, author, name, text)
 }
 
-// Teams liefert alle Teams in der expandierten Form von team_rows; ohne
-// Roster bleibt die Liste leer (teams.first_team(None) ergibt dort nichts).
+// Teams liefert alle Teams in expandierter Form; ohne Roster bleibt die Liste
+// leer.
 func Teams(data *roster.Data) ([]Team, error) {
 	if data == nil {
 		return nil, nil

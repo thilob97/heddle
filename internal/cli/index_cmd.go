@@ -1,11 +1,11 @@
-// `index`: Lesemodelle in heddle.db neu erzeugen – wie cli.cmd_index.
+// `index`: Lesemodelle in heddle.db neu erzeugen.
 package cli
 
 import (
 	"fmt"
 
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -24,14 +24,14 @@ func cmdIndex(args []string, env Env) error {
 	}
 	defer db.Close()
 
-	var payload *pyjson.Object
+	var payload *jsonv.Object
 	err = db.Locked(func(tx *store.Tx) error {
 		built, err := index.Build(db)
 		if err != nil {
 			return err
 		}
 		payload = built
-		text, err := pyjson.MarshalLine(payload)
+		text, err := jsonv.MarshalLine(payload)
 		if err != nil {
 			return err
 		}
@@ -55,10 +55,10 @@ func cmdIndex(args []string, env Env) error {
 	return nil
 }
 
-func payloadLen(payload *pyjson.Object, key string) int {
+func payloadLen(payload *jsonv.Object, key string) int {
 	value, _ := payload.Get(key)
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed)
 	case []any:
 		return len(typed)

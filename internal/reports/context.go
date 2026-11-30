@@ -1,5 +1,5 @@
 // Prompt-Kontext aus Projekt-Steckbrief, Entscheidungen, Wissensordner,
-// Projektkarte und Team-Brief – wie fablib.context.
+// Projektkarte und Team-Brief.
 package reports
 
 import (
@@ -27,18 +27,18 @@ const (
 // minLimit ist die Länge des kürzesten vollständigen Hinweises.
 var minLimit = utf8.RuneCountInString(shortHint)
 
-// runeLen entspricht Pythons len() für Text.
+// runeLen zählt die Zeichen (Runen) eines Textes.
 func runeLen(text string) int { return utf8.RuneCountInString(text) }
 
-// pystrip entspricht str.strip() ohne Argument.
-func pystrip(text string) string {
+// trimSpace entfernt Leerraum an beiden Enden.
+func trimSpace(text string) string {
 	return strings.TrimFunc(text, unicode.IsSpace)
 }
 
-// Limit entspricht context.limit für die Ausgabe von `context --json`.
+// Limit liefert das Kontextlimit für die Ausgabe von `context --json`.
 func Limit(data *roster.Data) int { return contextLimit(data) }
 
-// contextLimit entspricht context.limit; ohne Roster gilt der Standard.
+// contextLimit liefert das Kontextlimit; ohne Roster gilt der Standard.
 func contextLimit(data *roster.Data) int {
 	if data == nil {
 		return defaultContextLimit
@@ -50,11 +50,11 @@ func contextLimit(data *roster.Data) int {
 	return expansion.ContextLimit
 }
 
-// compose entspricht context.compose.
+// compose verbindet die nicht-leeren Abschnitte mit ihrer Überschrift.
 func compose(sections [][2]string) string {
 	var parts []string
 	for _, section := range sections {
-		text := pystrip(section[1])
+		text := trimSpace(section[1])
 		if text != "" {
 			parts = append(parts, "## "+section[0]+"\n\n"+text)
 		}
@@ -62,7 +62,7 @@ func compose(sections [][2]string) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// clip entspricht context.clip mit report=true.
+// clip kürzt Text auf maximum Zeichen und ergänzt bei Bedarf einen Hinweis.
 func clip(text string, maximum int, source string) (string, bool) {
 	if maximum == 0 {
 		return "", false
@@ -81,11 +81,11 @@ func clip(text string, maximum int, source string) (string, bool) {
 	if room < 1 {
 		return marker, true
 	}
-	return pystripRight(prefixRunes(text, room)) + marker, true
+	return trimSpaceRight(prefixRunes(text, room)) + marker, true
 }
 
-// pystripRight entspricht str.rstrip().
-func pystripRight(text string) string {
+// trimSpaceRight entfernt Leerraum am Ende.
+func trimSpaceRight(text string) string {
 	return strings.TrimRightFunc(text, unicode.IsSpace)
 }
 
@@ -104,7 +104,7 @@ func prefixRunes(text string, limit int) string {
 	return text
 }
 
-// fitBlock entspricht context._fit_block.
+// fitBlock passt einen Text in den freien Platz ein und kürzt ihn sonst.
 func fitBlock(text string, room int, source string) (string, bool) {
 	if text == "" {
 		return "", false
@@ -118,7 +118,7 @@ func fitBlock(text string, room int, source string) (string, bool) {
 	return clip(text, room, source)
 }
 
-// minimumBlock entspricht context._minimum_block.
+// minimumBlock liefert die ersten Abschnitte samt Kürzungshinweis.
 func minimumBlock(text, source string, prefixParts int) string {
 	parts := strings.Split(text, "\n\n")
 	if prefixParts < len(parts) {
@@ -131,7 +131,7 @@ func minimumBlock(text, source string, prefixParts int) string {
 	return strings.Join(parts, "\n\n") + "\n\n" + marker
 }
 
-// reserveBlock entspricht context._reserve.
+// reserveBlock berechnet den Platzbedarf des Mindestblocks.
 func reserveBlock(text, source string, prefixParts int) int {
 	minimum := runeLen(minimumBlock(text, source, prefixParts))
 	if runeLen(text) < minimum {
@@ -140,7 +140,7 @@ func reserveBlock(text, source string, prefixParts int) int {
 	return minimum
 }
 
-// repoLabel entspricht `os.path.basename(top or abspath(expanduser(raw)))`.
+// repoLabel liefert den Basisnamen des obersten oder des absoluten Pfads.
 func repoLabel(top, raw string) string {
 	if top != "" {
 		return filepath.Base(top)
@@ -163,7 +163,7 @@ type ContextResult struct {
 	Clipped bool
 }
 
-// BuildContext entspricht context.build_paths mit report=True.
+// BuildContext baut den Prompt-Kontext aus den übergebenen Pfaden.
 func BuildContext(options ContextOptions) (ContextResult, error) {
 	maximum := contextLimit(options.Roster)
 	paths := options.Repos
@@ -197,7 +197,7 @@ func BuildContext(options ContextOptions) (ContextResult, error) {
 		}
 	}
 	projectText := compose(sections)
-	briefText := pystrip(options.Brief)
+	briefText := trimSpace(options.Brief)
 	briefBlock := ""
 	if briefText != "" {
 		briefBlock = compose([][2]string{{briefTitle, briefText}})
@@ -426,7 +426,7 @@ func BuildContext(options ContextOptions) (ContextResult, error) {
 	return ContextResult{Text: strings.Join(parts, "\n\n"), Clipped: clipped}, nil
 }
 
-// fallbackSource entspricht `roster.get("path") or ""`.
+// fallbackSource liefert die Quellangabe für Roster-Daten.
 func fallbackSource(data *roster.Data) string {
 	if data == nil {
 		return ""
@@ -434,7 +434,7 @@ func fallbackSource(data *roster.Data) string {
 	return "heddle.db/config.roster"
 }
 
-// decisionBlock entspricht context._decision_block.
+// decisionBlock formatiert die Entscheidungen als Aufzählung.
 func decisionBlock(lines []string) string {
 	if len(lines) == 0 {
 		return ""
@@ -446,7 +446,7 @@ func decisionBlock(lines []string) string {
 	return compose([][2]string{{decisionTitle, strings.Join(marked, "\n")}})
 }
 
-// clipDecisions entspricht context._clip_decisions.
+// clipDecisions kürzt die Entscheidungsliste auf das Zeichenlimit.
 func clipDecisions(lines []string, maximum int, source string) (string, bool) {
 	text := decisionBlock(lines)
 	if runeLen(text) <= maximum {

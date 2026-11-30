@@ -2,40 +2,40 @@
 // normalisiert ihn (Fabrics, Blaupausen, Teams, Agenten).
 //
 // Die geordneten JSON-Werte (Einfügereihenfolge, rohe Zahlenform) leben in
-// internal/pyjson; hier bleiben die Namen, mit denen der Roster arbeitet.
+// internal/jsonv; hier bleiben die Namen, mit denen der Roster arbeitet.
 package roster
 
-import "github.com/thilob97/heddle/internal/pyjson"
+import "github.com/thilob97/heddle/internal/jsonv"
 
-// Kind, Value und Object sind die geordneten JSON-Werte aus pyjson.
+// Kind, Value und Object sind die geordneten JSON-Werte aus jsonv.
 type (
-	Kind   = pyjson.Kind
-	Value  = pyjson.Value
-	Object = pyjson.ValueObject
+	Kind   = jsonv.Kind
+	Value  = jsonv.Value
+	Object = jsonv.ValueObject
 )
 
-// Die Wertarten wie in json.loads.
+// Die Wertarten eines JSON-Dokuments.
 const (
-	NullKind   = pyjson.NullKind
-	BoolKind   = pyjson.BoolKind
-	NumberKind = pyjson.NumberKind
-	StringKind = pyjson.StringKind
-	ArrayKind  = pyjson.ArrayKind
-	ObjectKind = pyjson.ObjectKind
+	NullKind   = jsonv.NullKind
+	BoolKind   = jsonv.BoolKind
+	NumberKind = jsonv.NumberKind
+	StringKind = jsonv.StringKind
+	ArrayKind  = jsonv.ArrayKind
+	ObjectKind = jsonv.ObjectKind
 )
 
-// Konstruktoren und Kodierung; die Umsetzung steht in internal/pyjson.
+// Konstruktoren und Kodierung; die Umsetzung steht in internal/jsonv.
 var (
-	NewObject   = pyjson.NewValueObject
-	String      = pyjson.String
-	Integer     = pyjson.Integer
-	Boolean     = pyjson.Boolean
-	Nil         = pyjson.Nil
-	List        = pyjson.List
-	ObjectValue = pyjson.ObjectValue
-	Fields      = pyjson.Fields
-	StringList  = pyjson.StringList
-	Decode      = pyjson.Decode
-	Dump        = pyjson.Dump
-	WriteJSON   = pyjson.WriteJSON
+	NewObject   = jsonv.NewValueObject
+	String      = jsonv.String
+	Integer     = jsonv.Integer
+	Boolean     = jsonv.Boolean
+	Nil         = jsonv.Nil
+	List        = jsonv.List
+	ObjectValue = jsonv.ObjectValue
+	Fields      = jsonv.Fields
+	StringList  = jsonv.StringList
+	Decode      = jsonv.Decode
+	Dump        = jsonv.Dump
+	WriteJSON   = jsonv.WriteJSON
 )

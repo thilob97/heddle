@@ -1,5 +1,4 @@
-// Roster-Lesen nur für den Prüfernamen: index._reviewer und cli._reviewer
-// brauchen ihn für die Beschriftung der Liegezeiten.
+// Roster-Lesen nur für den Prüfernamen: er beschriftet die Liegezeiten.
 package index
 
 import (

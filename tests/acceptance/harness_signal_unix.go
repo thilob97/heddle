@@ -8,8 +8,7 @@ import (
 )
 
 // exitSignal liefert die Signalnummer, wenn der Prozess durch ein Signal
-// endete; sonst 0. Python meldet für denselben Fall einen negativen
-// Returncode (-SIGTERM).
+// endete; sonst 0.
 func exitSignal(state *os.ProcessState) int {
 	if state == nil {
 		return 0

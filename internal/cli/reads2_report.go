@@ -1,7 +1,7 @@
 package cli
 
 // `report`: Statistik über Durchsatz, Kosten, Prüfungen, Läufe und
-// Liegezeiten wie cli.cmd_report.
+// Liegezeiten.
 
 import (
 	"fmt"
@@ -11,7 +11,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
@@ -28,13 +28,13 @@ func cmdReport(args []string, env Env) error {
 	team, hasTeam := p.values["--team"]
 	fabric, hasFabric := p.values["--fabric"]
 	if hasTeam && hasFabric {
-		return errUsage // argparse: nicht beides
+		return errUsage // Team und Fabric schließen sich aus
 	}
 	days := 14
 	if raw, ok := p.values["--days"]; ok {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil {
-			return errUsage // argparse meldet den ungültigen Wert
+			return errUsage // ungültige Zahl
 		}
 		days = parsed
 	}
@@ -105,7 +105,7 @@ func cmdReport(args []string, env Env) error {
 		return reportsUserError(err)
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.MarshalString(payload)
+		text, err := jsonv.MarshalString(payload)
 		if err != nil {
 			return err
 		}
@@ -133,7 +133,7 @@ func checkFabric(db *store.DB, name string) error {
 	return UserError{fmt.Sprintf("Unbekanntes Fabric: %s (vorhanden: %s)", name, known)}
 }
 
-// reviewerName entspricht cli._reviewer.
+// reviewerName liefert den Prüfer aus dem Roster, ohne Roster "ada".
 func reviewerName(data *roster.Data) (string, error) {
 	if data == nil {
 		return "ada", nil
@@ -148,7 +148,7 @@ func reviewerName(data *roster.Data) (string, error) {
 	return expansion.Reviewer, nil
 }
 
-func reportText(env Env, payload *pyjson.Object, team string, hasTeam bool,
+func reportText(env Env, payload *jsonv.Object, team string, hasTeam bool,
 	fabric string, hasFabric bool) error {
 	days := intField(payload, "days")
 	scope := "Fabric"
@@ -159,9 +159,9 @@ func reportText(env Env, payload *pyjson.Object, team string, hasTeam bool,
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "Statistik %s, letzte %d Tage\n", scope, days)
-	if rows, ok := fieldValue(payload, "teams").(pyjson.Array); ok {
+	if rows, ok := fieldValue(payload, "teams").(jsonv.Array); ok {
 		for _, value := range rows {
-			row, ok := value.(*pyjson.Object)
+			row, ok := value.(*jsonv.Object)
 			if !ok {
 				continue
 			}
@@ -175,17 +175,17 @@ func reportText(env Env, payload *pyjson.Object, team string, hasTeam bool,
 				intField(row, "created"), intField(row, "done"), intField(row, "open"))
 		}
 	}
-	overview, _ := fieldValue(payload, "overview").(*pyjson.Object)
+	overview, _ := fieldValue(payload, "overview").(*jsonv.Object)
 	fmt.Fprintf(&out, "  Tickets: %d neu, %d fertig, Durchlauf Median %s\n",
 		intField(overview, "created"), intField(overview, "done"),
 		durationText(intField(overview, "cycle_median_ms")))
 	fmt.Fprintf(&out, "  Kosten: %s (gesamt %s)\n",
 		index.FormatCost(floatField(overview, "cost_range")),
 		index.FormatCost(floatField(overview, "cost_total")))
-	costs, _ := fieldValue(payload, "costs").(*pyjson.Object)
-	if agentValues, ok := fieldValue(costs, "agents").(pyjson.Array); ok {
+	costs, _ := fieldValue(payload, "costs").(*jsonv.Object)
+	if agentValues, ok := fieldValue(costs, "agents").(jsonv.Array); ok {
 		for _, value := range agentValues {
-			agent, ok := value.(*pyjson.Object)
+			agent, ok := value.(*jsonv.Object)
 			if !ok {
 				continue
 			}
@@ -201,25 +201,25 @@ func reportText(env Env, payload *pyjson.Object, team string, hasTeam bool,
 				intField(agent, "sessions"))
 		}
 	}
-	reviews, _ := fieldValue(payload, "reviews").(*pyjson.Object)
-	verdicts, _ := fieldValue(reviews, "verdicts").(*pyjson.Object)
+	reviews, _ := fieldValue(payload, "reviews").(*jsonv.Object)
+	verdicts, _ := fieldValue(reviews, "verdicts").(*jsonv.Object)
 	fmt.Fprintf(&out, "  Prüfungen: %d pass, %d fail, %s je Ticket, %d verworfen\n",
 		intField(verdicts, "pass"), intField(verdicts, "fail"),
-		pyjson.Float(floatField(reviews, "rounds_avg")), intField(reviews, "stale_verdicts"))
-	pipelines, _ := fieldValue(payload, "pipelines").(*pyjson.Object)
-	counts, _ := fieldValue(pipelines, "counts").(*pyjson.Object)
+		jsonv.FormatFloat(floatField(reviews, "rounds_avg")), intField(reviews, "stale_verdicts"))
+	pipelines, _ := fieldValue(payload, "pipelines").(*jsonv.Object)
+	counts, _ := fieldValue(pipelines, "counts").(*jsonv.Object)
 	line := fmt.Sprintf("  Läufe: %d grün, %d rot, %d abgebrochen",
 		intField(counts, "pass"), intField(counts, "fail"), intField(counts, "aborted"))
 	if rate := fieldValue(overview, "pass_rate"); rate != nil {
 		line += fmt.Sprintf(", %d %% grün", roundEven(floatValue(rate)*100))
 	}
 	out.WriteString(line + "\n")
-	waits, _ := fieldValue(payload, "waits").(*pyjson.Object)
+	waits, _ := fieldValue(payload, "waits").(*jsonv.Object)
 	if intField(waits, "tickets") != 0 {
 		var stages []string
-		if stageValues, ok := fieldValue(waits, "stages").(pyjson.Array); ok {
+		if stageValues, ok := fieldValue(waits, "stages").(jsonv.Array); ok {
 			for _, value := range stageValues {
-				stage, ok := value.(*pyjson.Object)
+				stage, ok := value.(*jsonv.Object)
 				if !ok {
 					continue
 				}
@@ -234,7 +234,7 @@ func reportText(env Env, payload *pyjson.Object, team string, hasTeam bool,
 	return err
 }
 
-// durationText entspricht cli._duration.
+// durationText formatiert Millisekunden als Minuten, Stunden oder Tage.
 func durationText(ms int64) string {
 	minutes := ms / 60000
 	if minutes < 60 {
@@ -251,7 +251,7 @@ func durationText(ms int64) string {
 	return fmt.Sprintf("%d d %d h", hours/24, hours%24)
 }
 
-func fieldValue(object *pyjson.Object, key string) any {
+func fieldValue(object *jsonv.Object, key string) any {
 	if object == nil {
 		return nil
 	}

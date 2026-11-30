@@ -18,7 +18,7 @@ func TestParseKenntNurExakteOptionen(t *testing.T) {
 	if err != nil || p.values["--status"] != "review" {
 		t.Fatalf("--status=… = %+v, %v", p, err)
 	}
-	// Abkürzungen, Hilfe, fehlende Werte und Unbekanntes gehen an Python.
+	// Abkürzungen, Hilfe, fehlende Werte und Unbekanntes scheitern mit errUsage.
 	for _, args := range [][]string{{"--stat", "x"}, {"-h"}, {"--status"}, {"--json"}, {"--tree=1"}} {
 		if _, err := parse(args, s); !errors.Is(err, errUsage) {
 			t.Errorf("parse(%q) = %v, will Weitergabe", args, err)

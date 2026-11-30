@@ -4,7 +4,7 @@ package cli
 import (
 	"fmt"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/repowrite"
 )
@@ -36,14 +36,14 @@ func cmdKnowledge(args []string, env Env) error {
 			return reportsUserError(err)
 		}
 		if p.switches["--json"] {
-			array := pyjson.Array{}
+			array := jsonv.Array{}
 			for _, row := range rows {
-				array = append(array, pyjson.New().
+				array = append(array, jsonv.New().
 					Set("name", row.Name).
 					Set("size", row.Size).
 					Set("kind", row.Kind))
 			}
-			text, err := pyjson.MarshalString(array)
+			text, err := jsonv.MarshalString(array)
 			if err != nil {
 				return err
 			}

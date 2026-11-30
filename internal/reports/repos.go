@@ -1,5 +1,5 @@
-// Repo-Dateien und bekannte Repos wie fablib.repos: `.fabric/verify.sh`,
-// `lessons.md`, `project.md`, `decisions.md`, `map.md` und der Wissensordner.
+// Repo-Dateien und bekannte Repos: `.fabric/verify.sh`, `lessons.md`,
+// `project.md`, `decisions.md`, `map.md` und der Wissensordner.
 package reports
 
 import (
@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -46,7 +46,7 @@ Was niemand anfassen oder ändern darf.
 Issues, Doku, Vorschauen.
 `
 
-// expandUser entspricht os.path.expanduser für `~` und `~/…`.
+// expandUser ersetzt `~` und `~/…` durch das Benutzerverzeichnis.
 func expandUser(path string) string {
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -56,8 +56,8 @@ func expandUser(path string) string {
 	return path
 }
 
-// absPath entspricht os.path.abspath: absolut und normalisiert, ohne
-// Symlinks aufzulösen.
+// absPath liefert den absoluten, normalisierten Pfad ohne aufgelöste
+// Symlinks.
 func absPath(path string) string {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -66,7 +66,7 @@ func absPath(path string) string {
 	return absolute
 }
 
-// realPath entspricht os.path.realpath: Symlinks aufgelöst, sonst absolut.
+// realPath löst Symlinks auf und liefert sonst den absoluten Pfad.
 func realPath(path string) string {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -78,9 +78,9 @@ func realPath(path string) string {
 	return resolved
 }
 
-// GitCheckout entspricht repos._checkout: die Git-Wurzel, ein verlinkter
-// Worktree wird auf den Haupt-Checkout abgebildet. ok ist falsch, wenn der
-// Pfad in keinem Repo liegt.
+// GitCheckout liefert die Git-Wurzel und bildet einen verlinkten Worktree
+// auf den Haupt-Checkout ab. ok ist falsch, wenn der Pfad in keinem Repo
+// liegt.
 func GitCheckout(path string) (string, bool) {
 	top := Toplevel(path)
 	if top == "" {
@@ -112,13 +112,13 @@ func GitCheckout(path string) (string, bool) {
 	return top, true
 }
 
-// RepoPaths entspricht repos._paths: Prüfskript, Lernnotizen und Ordner.
+// RepoPaths liefert Prüfskript, Lernnotizen und Ordner.
 func RepoPaths(top string) (script, lessons, folder string) {
 	folder = filepath.Join(top, ".fabric")
 	return filepath.Join(folder, verifyFile), filepath.Join(folder, lessonsFile), folder
 }
 
-// RepoRoot entspricht repos._root: geprüfte Git-Wurzel eines Ordners.
+// RepoRoot liefert die geprüfte Git-Wurzel eines Ordners.
 func RepoRoot(raw string) (string, error) {
 	path := absPath(expandUser(raw))
 	if !isDir(path) {
@@ -132,7 +132,7 @@ func RepoRoot(raw string) (string, error) {
 	return top, nil
 }
 
-// readText entspricht repos._read: fehlende Datei ist kein Fehler.
+// readText liest eine Datei; eine fehlende Datei ist kein Fehler.
 func readText(path string) (string, bool, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -144,8 +144,7 @@ func readText(path string) (string, bool, error) {
 	return string(data), true, nil
 }
 
-// RepoFile entspricht repos._repo_file: (Wurzel, Datei) eines vorhandenen
-// Repos, sonst ok=false.
+// RepoFile liefert Wurzel und Datei eines vorhandenen Repos, sonst ok=false.
 func RepoFile(raw, name string) (top, file string, ok bool) {
 	if raw == "" {
 		return "", "", false
@@ -162,27 +161,27 @@ func RepoFile(raw, name string) (top, file string, ok bool) {
 	return checkout, filepath.Join(folder, name), true
 }
 
-// DecisionPath entspricht repos.decision_path.
+// DecisionPath liefert die Entscheidungsdatei des Repos.
 func DecisionPath(raw string) (string, string, bool) {
 	return RepoFile(raw, decisionStr)
 }
 
-// ProjectPath entspricht repos.project_path.
+// ProjectPath liefert die Projektdatei des Repos.
 func ProjectPath(raw string) (string, string, bool) {
 	return RepoFile(raw, projectFile)
 }
 
-// KnowledgePath entspricht repos.knowledge_path.
+// KnowledgePath liefert den Wissensordner des Repos.
 func KnowledgePath(raw string) (string, string, bool) {
 	return RepoFile(raw, knowledge)
 }
 
-// MapPath entspricht projectmap.path.
+// MapPath liefert die Projektkarte des Repos.
 func MapPath(raw string) (string, string, bool) {
 	return RepoFile(raw, mapFile)
 }
 
-// lessonLines entspricht repos._lesson_lines: ohne Leerzeilen, Überschriften
+// lessonLines liefert die Zeilen ohne Leerzeilen, Überschriften
 // und Aufzählungszeichen.
 func lessonLines(text string) []string {
 	var lines []string
@@ -199,7 +198,7 @@ func lessonLines(text string) []string {
 	return lines
 }
 
-// stripLessonMarker entspricht `^(?:[-*+]|\d+\.)\s+`.
+// stripLessonMarker entfernt ein führendes Aufzählungszeichen.
 func stripLessonMarker(line string) string {
 	if line == "" {
 		return line
@@ -224,7 +223,7 @@ func stripLessonMarker(line string) string {
 	return strings.TrimSpace(line)
 }
 
-// Decisions entspricht repos.decisions: die letzten `limit` Sätze.
+// Decisions liefert die letzten limit Sätze.
 func Decisions(raw string, limit int) []string {
 	_, target, ok := DecisionPath(raw)
 	if !ok {
@@ -243,7 +242,7 @@ func Decisions(raw string, limit int) []string {
 	return lines
 }
 
-// DecisionPaths entspricht repos.decision_paths.
+// DecisionPaths liefert die vorhandenen Entscheidungsdateien.
 func DecisionPaths(paths []string) []string {
 	var found []string
 	for _, raw := range paths {
@@ -255,7 +254,7 @@ func DecisionPaths(paths []string) []string {
 	return found
 }
 
-// DecisionsMany entspricht repos.decisions_many.
+// DecisionsMany sammelt Entscheidungen aus mehreren Repos.
 func DecisionsMany(paths []string, limit int) []string {
 	type group struct {
 		name  string
@@ -291,7 +290,7 @@ func DecisionsMany(paths []string, limit int) []string {
 	return flattened
 }
 
-// ProjectText entspricht repos.project_text.
+// ProjectText liefert den Inhalt der Projektdatei.
 func ProjectText(raw string) string {
 	_, target, ok := ProjectPath(raw)
 	if !ok {
@@ -311,7 +310,7 @@ type KnowledgeFile struct {
 	Kind string
 }
 
-// knowledgeKind entspricht repos._knowledge_kind.
+// knowledgeKind bestimmt die Art einer Datei im Wissensordner.
 func knowledgeKind(name string) string {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".pdf":
@@ -324,8 +323,7 @@ func knowledgeKind(name string) string {
 	return "Datei"
 }
 
-// KnowledgeFiles entspricht repos.knowledge_files: reguläre Dateien nach
-// Name, ohne Verstecktes.
+// KnowledgeFiles liefert die regulären Dateien nach Name, ohne Verstecktes.
 func KnowledgeFiles(raw string) ([]KnowledgeFile, error) {
 	_, folder, ok := KnowledgePath(raw)
 	if !ok || !isDir(folder) {
@@ -368,8 +366,8 @@ type RepoRow struct {
 	ProjectExists bool
 }
 
-// Known entspricht repos.known: Repos aus Tickets, den Team-Repos im Roster
-// und `extra`; jeder Pfad wird nur einmal aufgelöst.
+// Known liefert Repos aus Tickets, den Team-Repos im Roster und extra;
+// jeder Pfad wird nur einmal aufgelöst.
 func Known(db *store.DB, extra []string) ([]RepoRow, error) {
 	checkouts := map[string]string{}
 	checkout := func(raw string) string {
@@ -439,9 +437,9 @@ func Known(db *store.DB, extra []string) ([]RepoRow, error) {
 	return rows, nil
 }
 
-// ShowRepo liefert die Repo-Dateien wie repos.show; das Objekt hält die
-// Schlüsselreihenfolge der Python-CLI.
-func ShowRepo(raw string) (*pyjson.Object, error) {
+// ShowRepo liefert die Repo-Dateien; das Objekt hält die feste
+// Schlüsselreihenfolge.
+func ShowRepo(raw string) (*jsonv.Object, error) {
 	top, err := RepoRoot(raw)
 	if err != nil {
 		return nil, err
@@ -464,34 +462,34 @@ func ShowRepo(raw string) (*pyjson.Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	fileRows := pyjson.Array{}
+	fileRows := jsonv.Array{}
 	for _, file := range files {
-		fileRows = append(fileRows, pyjson.New().
+		fileRows = append(fileRows, jsonv.New().
 			Set("name", file.Name).
 			Set("size", file.Size).
 			Set("kind", file.Kind))
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("path", top).
 		Set("branch", Branch(top)).
 		Set("verify", textEntry(verify, verifyExists)).
 		Set("lessons", textEntry(lessonsText, lessonsExists)).
 		Set("project", textEntry(projectText, projectExists)).
 		Set("project_template", ProjectTemplate).
-		Set("knowledge", pyjson.New().
+		Set("knowledge", jsonv.New().
 			Set("exists", isDir(filepath.Join(folder, knowledge))).
 			Set("files", fileRows)), nil
 }
 
-func textEntry(text string, exists bool) *pyjson.Object {
+func textEntry(text string, exists bool) *jsonv.Object {
 	var value any
 	if exists {
 		value = text
 	}
-	return pyjson.New().Set("exists", exists).Set("text", value)
+	return jsonv.New().Set("exists", exists).Set("text", value)
 }
 
-// isFile entspricht os.path.isfile.
+// isFile prüft, ob der Pfad auf eine reguläre Datei verweist.
 func isFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()

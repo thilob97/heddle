@@ -1,14 +1,14 @@
 // Exporte der Wecktexte für die Git-Abläufe.
 package wake
 
-import "github.com/thilob97/heddle/internal/pyjson"
+import "github.com/thilob97/heddle/internal/jsonv"
 
-// ConflictText entspricht wake.conflict_text.
-func ConflictText(ticket *pyjson.Object, base string, files []string) (string, error) {
+// ConflictText liefert den Konflikttext für ein Ticket.
+func ConflictText(ticket *jsonv.Object, base string, files []string) (string, error) {
 	return conflictText(ticket, base, files)
 }
 
-// ConflictWakeText entspricht wake.conflict_wake_text.
-func ConflictWakeText(ticket *pyjson.Object, base string, files []string) (string, error) {
+// ConflictWakeText liefert den Wecktext für einen Merge-Konflikt.
+func ConflictWakeText(ticket *jsonv.Object, base string, files []string) (string, error) {
 	return conflictWakeText(ticket, base, files)
 }

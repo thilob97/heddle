@@ -1,11 +1,11 @@
-// Stillstands-Wächter `heddle tick` – Regeln 1–6 aus Abschnitt 4 des Vertrags,
-// wie fablib/tick.py. Ein Lauf prüft jedes offene Ticket und führt höchstens
+// Stillstands-Wächter `heddle tick` – Regeln 1–6 aus Abschnitt 4 des Vertrags.
+// Ein Lauf prüft jedes offene Ticket und führt höchstens
 // eine Regel aus; jede Aktion schreibt ein `tick`-Ereignis, zugestellte
 // Aktionen zusätzlich ein `wake`-Ereignis.
 //
 // Danach folgen die Team-Orchestratoren und die Workflows (flows.TickTxState);
 // alles läuft in derselben Transaktion unter der Store-Sperre, damit Index und
-// `meta.rev` wie in der Python-CLI genau einmal fortgeschrieben werden.
+// `meta.rev` genau einmal fortgeschrieben werden.
 package tick
 
 import (
@@ -17,7 +17,7 @@ import (
 	"github.com/thilob97/heddle/internal/flows"
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/sessions"
 	"github.com/thilob97/heddle/internal/store"
@@ -28,7 +28,7 @@ const (
 	minute     = 60 * 1000
 	maxMinutes = 1440
 
-	// tickAlarmMS entspricht store.TICK_ALARM_MS.
+	// tickAlarmMS ist die Frist, nach der ein ausgebliebener Tick Alarm auslöst.
 	tickAlarmMS = 5 * 60 * 1000
 )
 
@@ -72,8 +72,7 @@ var frozen = []string{"draft", "review", "done", "dropped"}
 
 // Result ist die Ausgabe eines Laufs; Changed sagt, ob etwa zu schreiben
 // war, IndexDirty, ob ohne Ticketänderung schon Ereignisse den Index
-// schmutzig gemacht haben (Python `_index_dirty`). IDs nennt die geänderten
-// Tickets fürs Lesemodell.
+// schmutzig gemacht haben. IDs nennt die geänderten Tickets fürs Lesemodell.
 type Result struct {
 	Lines      []string
 	Changed    bool
@@ -83,18 +82,18 @@ type Result struct {
 
 func (r *Result) add(line string) { r.Lines = append(r.Lines, line) }
 
-// settings entspricht tick.settings über den expandierten Roster von
-// agents.load: die `tick_*`-Schwellen stehen dort auf oberster Ebene.
+// settings liefert die `tick_*`-Schwellen aus dem expandierten Roster; ohne
+// Roster gelten die Vorgaben.
 func settings(data *roster.Data) map[string]int {
 	values := map[string]int{}
-	root := pyjson.Nil()
+	root := jsonv.Nil()
 	if data != nil {
-		root = pyjson.ObjectValue(data.Root())
+		root = jsonv.ObjectValue(data.Root())
 	}
 	for rule, fallback := range settingDefaults {
 		number := fallback
 		if root.IsObject() {
-			if parsed, ok := pyIntValue(root.Obj.GetOr(settingKeys[rule])); ok {
+			if parsed, ok := intFromValue(root.Obj.GetOr(settingKeys[rule])); ok {
 				number = parsed
 			}
 		}
@@ -109,11 +108,11 @@ func settings(data *roster.Data) map[string]int {
 	return values
 }
 
-// pyIntValue entspricht `int(str(value).strip())` samt Rückfall bei Fehlern.
-func pyIntValue(value pyjson.Value) (int, bool) {
+// intFromValue liest eine Zahl aus Zahl oder Text, sonst false.
+func intFromValue(value jsonv.Value) (int, bool) {
 	var text string
 	switch value.Kind {
-	case pyjson.NumberKind, pyjson.StringKind:
+	case jsonv.NumberKind, jsonv.StringKind:
 		text = value.Text
 	default:
 		return 0, false
@@ -125,8 +124,9 @@ func pyIntValue(value pyjson.Value) (int, bool) {
 	return number, true
 }
 
-// Run entspricht tick.run. Unter der Store-Sperre aufrufen; mit dry werden
-// nur lesende Aufrufe benutzt und nichts geschrieben.
+// Run prüft alle offenen Tickets und führt je Ticket höchstens eine Regel aus.
+// Unter der Store-Sperre aufrufen; mit dry werden nur lesende Aufrufe benutzt
+// und nichts geschrieben.
 func Run(db *store.DB, tx *store.Tx, data *roster.Data, dry bool) (Result, error) {
 	result := Result{}
 	cfg := settings(data)
@@ -135,7 +135,7 @@ func Run(db *store.DB, tx *store.Tx, data *roster.Data, dry bool) (Result, error
 	if err != nil {
 		return result, err
 	}
-	byID := map[string]*pyjson.Object{}
+	byID := map[string]*jsonv.Object{}
 	for _, ticket := range all {
 		byID[ticketText(ticket, "id")] = ticket
 	}
@@ -236,13 +236,13 @@ func Run(db *store.DB, tx *store.Tx, data *roster.Data, dry bool) (Result, error
 	return result, nil
 }
 
-// loadTickets entspricht store.all_tickets: Objekte mit Vorgabewerten.
-func loadTickets(db *store.DB) ([]*pyjson.Object, error) {
+// loadTickets lädt alle Tickets als Objekte mit Vorgabewerten.
+func loadTickets(db *store.DB) ([]*jsonv.Object, error) {
 	rows, err := db.AllTicketData()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*pyjson.Object, 0, len(rows))
+	out := make([]*jsonv.Object, 0, len(rows))
 	for _, row := range rows {
 		ticket, err := index.Ticket(row)
 		if err != nil {
@@ -253,9 +253,10 @@ func loadTickets(db *store.DB) ([]*pyjson.Object, error) {
 	return out, nil
 }
 
-// openOnly entspricht `status NOT IN ('done','dropped')` in Ticketreihenfolge.
-func openOnly(tickets []*pyjson.Object) []*pyjson.Object {
-	out := make([]*pyjson.Object, 0, len(tickets))
+// openOnly liefert die Tickets, die weder done noch dropped sind, in
+// Ticketreihenfolge.
+func openOnly(tickets []*jsonv.Object) []*jsonv.Object {
+	out := make([]*jsonv.Object, 0, len(tickets))
 	for _, ticket := range tickets {
 		status := ticketText(ticket, "status")
 		if status == "done" || status == "dropped" {
@@ -266,28 +267,28 @@ func openOnly(tickets []*pyjson.Object) []*pyjson.Object {
 	return out
 }
 
-// liveState entspricht hc.live samt Einfügereihenfolge (die Python-CLI
-// iteriert die Terminals in der Reihenfolge von `hc ls`).
-func liveState() (map[string]pyjson.Value, []string) {
+// liveState liefert die laufenden Terminals samt Einfügereihenfolge aus
+// `hc ls`.
+func liveState() (map[string]jsonv.Value, []string) {
 	rows, err := hc.Ls(false)
 	if err != nil {
-		return map[string]pyjson.Value{}, nil
+		return map[string]jsonv.Value{}, nil
 	}
-	live := map[string]pyjson.Value{}
+	live := map[string]jsonv.Value{}
 	order := []string{}
 	for _, row := range rows {
 		if !row.IsObject() {
 			continue
 		}
 		name := row.Obj.GetOr("name")
-		if !name.Truthy() {
+		if !name.IsTruthy() {
 			continue
 		}
-		if row.Obj.GetOr("state").Kind != pyjson.StringKind ||
+		if row.Obj.GetOr("state").Kind != jsonv.StringKind ||
 			row.Obj.GetOr("state").Text != "live" {
 			continue
 		}
-		text, err := name.PyStr()
+		text, err := name.ScalarText()
 		if err != nil {
 			continue
 		}
@@ -299,17 +300,18 @@ func liveState() (map[string]pyjson.Value, []string) {
 	return live, order
 }
 
-// ticketTeam entspricht tick._team (agents.ticket_team) ohne Fehler.
-func ticketTeam(data *roster.Data, ticket *pyjson.Object) (wake.Team, bool, error) {
+// ticketTeam liefert das Team des Tickets; ohne Roster kein Team und kein
+// Fehler.
+func ticketTeam(data *roster.Data, ticket *jsonv.Object) (wake.Team, bool, error) {
 	if data == nil {
 		return wake.Team{}, false, nil
 	}
 	return wake.TeamForTicket(data, ticket)
 }
 
-// tickTicket entspricht tick._tick_ticket: ein Ticket, geändert ja/nein.
-func tickTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object, data *roster.Data,
-	live map[string]pyjson.Value, cfg map[string]int, byID map[string]*pyjson.Object,
+// tickTicket prüft ein Ticket und meldet, ob es geändert wurde.
+func tickTicket(db *store.DB, tx *store.Tx, ticket *jsonv.Object, data *roster.Data,
+	live map[string]jsonv.Value, cfg map[string]int, byID map[string]*jsonv.Object,
 	result *Result, dry bool, ended []sessions.Item) (bool, error) {
 	status := ticketText(ticket, "status")
 	if contains(frozen, status) || (status != "todo" && status != "doing") {
@@ -594,11 +596,11 @@ func tickTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object, data *roster.
 	return changed, nil
 }
 
-// costLimit entspricht tick._cost_limit: (blockiert, geändert).
-func costLimit(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
+// costLimit prüft das Kostenlimit und liefert (blockiert, geändert).
+func costLimit(db *store.DB, tx *store.Tx, ticket *jsonv.Object,
 	lines *[]string, dry bool) (bool, bool, error) {
 	raw, _ := ticket.Get("max_cost")
-	limit, ok := pyFloat(raw)
+	limit, ok := toFloat(raw)
 	if !ok {
 		return false, false, nil
 	}
@@ -607,7 +609,7 @@ func costLimit(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
 		return false, false, err
 	}
 	totalValue, _ := index.Collect(ticket, now).Get("total")
-	total, _ := pyFloat(totalValue)
+	total, _ := toFloat(totalValue)
 	if total <= limit {
 		return false, false, nil
 	}
@@ -619,7 +621,7 @@ func costLimit(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
 	}
 	rawSessions, _ := ticket.Get("sessions")
 	for _, value := range arrayOf(rawSessions) {
-		session, ok := value.(*pyjson.Object)
+		session, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -640,7 +642,7 @@ func costLimit(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
 	waitingList := waiting(ticket)
 	if !containsString(waitingList, "mensch") {
 		waitingList = append(waitingList, "mensch")
-		values := make(pyjson.Array, 0, len(waitingList))
+		values := make(jsonv.Array, 0, len(waitingList))
 		for _, item := range waitingList {
 			values = append(values, item)
 		}
@@ -667,8 +669,8 @@ type planPayload struct {
 	text     string
 }
 
-// plan entspricht tick._plan: (agent, reason, wecktext, alter in ms).
-func plan(ticket *pyjson.Object, rule string, payload planPayload, now int64) (
+// plan liefert (agent, reason, wecktext, alter in ms) für eine Regel.
+func plan(ticket *jsonv.Object, rule string, payload planPayload, now int64) (
 	string, string, string, int64, error) {
 	title := ticketText(ticket, "title")
 	id := ticketText(ticket, "id")
@@ -718,10 +720,10 @@ func plan(ticket *pyjson.Object, rule string, payload planPayload, now int64) (
 	return "orchestrator", reason, text, 0, nil
 }
 
-// plannedSuppression entspricht tick._planned_suppression: was ein echter
-// Lauf voraussichtlich unterdrückt (nur für `--dry-run`).
-func plannedSuppression(db *store.DB, tx *store.Tx, ticket *pyjson.Object, rule, agent string,
-	data *roster.Data, live map[string]pyjson.Value, now int64) (string, error) {
+// plannedSuppression sagt, was ein echter Lauf voraussichtlich unterdrückt
+// (nur für `--dry-run`).
+func plannedSuppression(db *store.DB, tx *store.Tx, ticket *jsonv.Object, rule, agent string,
+	data *roster.Data, live map[string]jsonv.Value, now int64) (string, error) {
 	if rule == "todo" {
 		team, ok, err := ticketTeam(data, ticket)
 		if err != nil {
@@ -759,9 +761,9 @@ func plannedSuppression(db *store.DB, tx *store.Tx, ticket *pyjson.Object, rule,
 	return "", nil
 }
 
-// deliver entspricht tick._deliver: (ergebnis, zeile, adresse, grund).
-func deliver(db *store.DB, tx *store.Tx, ticket *pyjson.Object, rule, agent, text string,
-	data *roster.Data, live map[string]pyjson.Value) (string, string, *string, string, error) {
+// deliver weckt den Agenten und liefert (ergebnis, zeile, adresse, grund).
+func deliver(db *store.DB, tx *store.Tx, ticket *jsonv.Object, rule, agent, text string,
+	data *roster.Data, live map[string]jsonv.Value) (string, string, *string, string, error) {
 	if rule == "todo" {
 		team, ok, err := ticketTeam(data, ticket)
 		if err != nil {
@@ -793,15 +795,15 @@ func deliver(db *store.DB, tx *store.Tx, ticket *pyjson.Object, rule, agent, tex
 	return result, lineText, address, reason, err
 }
 
-// attention entspricht tick._attention: `attention` setzen (kein Wecken).
-func attention(db *store.DB, tx *store.Tx, ticket *pyjson.Object, rule, agent,
+// attention setzt `attention`, ohne zu wecken.
+func attention(db *store.DB, tx *store.Tx, ticket *jsonv.Object, rule, agent,
 	reason string, lines *[]string, dry bool, number int, since *int64) (bool, error) {
 	if number == 0 {
 		number = ruleNumbers[rule]
 	}
 	stall := stallOf(ticket)
 	if stall != nil && stallText(stall, "rule") == rule &&
-		pyTruthy(objectValue(stall, "attention")) {
+		isTruthy(objectValue(stall, "attention")) {
 		return false, nil
 	}
 	if dry {
@@ -817,7 +819,7 @@ func attention(db *store.DB, tx *store.Tx, ticket *pyjson.Object, rule, agent,
 		start = *since
 	}
 	if stall == nil || stallText(stall, "rule") != rule {
-		stall = pyjson.New().
+		stall = jsonv.New().
 			Set("rule", rule).
 			Set("since", start).
 			Set("attempts", int64(0)).
@@ -840,8 +842,8 @@ func attention(db *store.DB, tx *store.Tx, ticket *pyjson.Object, rule, agent,
 	return true, nil
 }
 
-// dissolve entspricht tick._dissolve: `stall` entfernen, einmal `gelöst`.
-func dissolve(db *store.DB, tx *store.Tx, ticket *pyjson.Object, lines *[]string,
+// dissolve entfernt `stall` und schreibt einmal `gelöst`.
+func dissolve(db *store.DB, tx *store.Tx, ticket *jsonv.Object, lines *[]string,
 	dry bool) (bool, error) {
 	stall := stallOf(ticket)
 	if stall == nil {
@@ -871,13 +873,13 @@ func dissolve(db *store.DB, tx *store.Tx, ticket *pyjson.Object, lines *[]string
 	return true, nil
 }
 
-// stallFor entspricht tick._stall_for.
-func stallFor(ticket *pyjson.Object, rule, agent string, now int64) *pyjson.Object {
+// stallFor liefert den Stillstand der Regel oder legt ihn neu an.
+func stallFor(ticket *jsonv.Object, rule, agent string, now int64) *jsonv.Object {
 	stall := stallOf(ticket)
 	if stall != nil && stallText(stall, "rule") == rule {
 		return stall
 	}
-	stall = pyjson.New().
+	stall = jsonv.New().
 		Set("rule", rule).
 		Set("since", now).
 		Set("attempts", int64(0)).

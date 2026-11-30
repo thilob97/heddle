@@ -8,7 +8,7 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// AddBlueprint entspricht config.add_blueprint.
+// AddBlueprint legt eine Blaupause an.
 func AddBlueprint(db *store.DB, actor, name, role string, color *string, argvJSON string, promptText *string) (roster.Value, error) {
 	var entry roster.Value
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -25,7 +25,7 @@ func AddBlueprint(db *store.DB, actor, name, role string, color *string, argvJSO
 	return entry, err
 }
 
-// EditBlueprint entspricht config.edit_blueprint.
+// EditBlueprint ändert eine Blaupause.
 func EditBlueprint(db *store.DB, actor, name string, rename, role, color, argvJSON, promptText *string) (string, error) {
 	message := ""
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -42,7 +42,7 @@ func EditBlueprint(db *store.DB, actor, name string, rename, role, color, argvJS
 	return message, err
 }
 
-// RemoveBlueprint entspricht config.remove_blueprint.
+// RemoveBlueprint entfernt eine Blaupause.
 func RemoveBlueprint(db *store.DB, actor, name string) (string, error) {
 	rel := ""
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -75,8 +75,7 @@ func RemoveBlueprint(db *store.DB, actor, name string) (string, error) {
 	return rel, err
 }
 
-// AddAgent entspricht config.add: eine Blaupause plus Mitgliedschaft im
-// ersten Team.
+// AddAgent legt eine Blaupause an und trägt sie ins erste Team ein.
 func AddAgent(db *store.DB, actor, name, role string, color *string, argvJSON string, promptText *string) (roster.Value, error) {
 	var entry roster.Value
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -104,7 +103,7 @@ func AddAgent(db *store.DB, actor, name, role string, color *string, argvJSON st
 	return entry, err
 }
 
-// EditAgent entspricht config.edit.
+// EditAgent ändert eine Blaupause und ihre Teammitgliedschaften.
 func EditAgent(db *store.DB, actor, name string, rename, role, color, argvJSON, promptText *string) (string, error) {
 	message := ""
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -121,7 +120,7 @@ func EditAgent(db *store.DB, actor, name string, rename, role, color, argvJSON, 
 	return message, err
 }
 
-// RemoveAgent entspricht config.remove.
+// RemoveAgent entfernt eine Blaupause und ihre Mitgliedschaften.
 func RemoveAgent(db *store.DB, actor, name string) (string, error) {
 	rel := ""
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -202,7 +201,7 @@ func RemoveAgent(db *store.DB, actor, name string) (string, error) {
 	return rel, err
 }
 
-// addBlueprint entspricht config._add_blueprint.
+// addBlueprint prüft den Namen und legt den Eintrag in der Transaktion an.
 func addBlueprint(db *store.DB, tx *store.Tx, data *roster.Data, name, role string, color *string, argvJSON string, promptText *string) (roster.Value, error) {
 	checked, err := roster.CheckName(name)
 	if err != nil {
@@ -223,10 +222,10 @@ func addBlueprint(db *store.DB, tx *store.Tx, data *roster.Data, name, role stri
 	}
 	known := []string{}
 	for _, entry := range entries {
-		if !entry.IsObject() || !entry.Obj.GetOr("name").Truthy() {
+		if !entry.IsObject() || !entry.Obj.GetOr("name").IsTruthy() {
 			continue
 		}
-		text, err := entry.Obj.GetOr("name").PyStr()
+		text, err := entry.Obj.GetOr("name").ScalarText()
 		if err != nil {
 			return roster.Value{}, err
 		}
@@ -278,7 +277,7 @@ func addBlueprint(db *store.DB, tx *store.Tx, data *roster.Data, name, role stri
 	return entry, nil
 }
 
-// editBlueprint entspricht config._edit_blueprint.
+// editBlueprint prüft die Änderungen und schreibt sie in der Transaktion.
 func editBlueprint(db *store.DB, tx *store.Tx, data *roster.Data, name string, rename, role, color, argvJSON, promptText *string) ([]string, string, error) {
 	entries, err := blueprints(data)
 	if err != nil {
@@ -477,13 +476,13 @@ func describeAdded(label string, entry roster.Value) (string, error) {
 	return label + " " + name + " angelegt: Rolle " + role + ", Farbe " + color + ", Programm " + program, nil
 }
 
-// promptPathOf entspricht `str(entry.get("prompt") or f"prompts/{name}.md")`.
+// promptPathOf liefert das Prompt-Feld; fehlt es, gilt der Standardpfad.
 func promptPathOf(entry *roster.Object, name string) (string, error) {
 	value := entry.GetOr("prompt")
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "prompts/" + name + ".md", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }
 
 // removeEntry entfernt das Objekt aus seiner Liste.
@@ -519,8 +518,8 @@ func sameStringList(value roster.Value, items []string) bool {
 
 // displayValue entspricht `wert or '—'` in einer Meldung.
 func displayValue(value roster.Value) (string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "—", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }

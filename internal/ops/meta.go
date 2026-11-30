@@ -9,17 +9,16 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// revKeys sind die Meta-Schlüssel aus store.REV_KEYS: Ihr Schreiben zählt
-// `meta.rev` hoch und schreibt das Lesemodell neu.
+// revKeys sind die Meta-Schlüssel, deren Schreiben `meta.rev` hochzählt und
+// das Lesemodell neu schreibt.
 var revKeys = map[string]bool{
 	"autopilot":       true,
 	"autopilot_pause": true,
 	"tick_off":        true,
 }
 
-// metaSet entspricht store.meta_set: Wert schreiben; ein Revisionsschlüssel
-// zählt `meta.rev` hoch und schreibt den Index, wie es der Flush am Ende der
-// Transaktion tut.
+// metaSet schreibt einen Wert; ein Revisionsschlüssel zählt `meta.rev` hoch
+// und schreibt den Index, wie es der Flush am Ende der Transaktion tut.
 func metaSet(db *store.DB, key, value string) error {
 	return db.Locked(func(tx *store.Tx) error {
 		if _, err := tx.Exec(
@@ -38,7 +37,7 @@ func metaSet(db *store.DB, key, value string) error {
 	})
 }
 
-// metaDelete entspricht store.meta_delete samt Revisionszähler.
+// metaDelete löscht einen Wert samt Revisionszähler.
 func metaDelete(db *store.DB, key string) error {
 	return db.Locked(func(tx *store.Tx) error {
 		if _, err := tx.Exec("DELETE FROM meta WHERE key=?", key); err != nil {
@@ -54,8 +53,8 @@ func metaDelete(db *store.DB, key string) error {
 	})
 }
 
-// appendEvent entspricht events.append außerhalb einer laufenden Transaktion:
-// Zeile schreiben und den Index neu bauen (ein Schritt `meta.rev`).
+// appendEvent schreibt ein Ereignis außerhalb einer laufenden Transaktion und
+// baut den Index neu (ein Schritt `meta.rev`).
 func appendEvent(db *store.DB, kind, ticket, actor, target, text, reason string) error {
 	return db.Locked(func(tx *store.Tx) error {
 		if err := db.AppendEvent(tx, kind, ticket, actor, target, text, reason); err != nil {
@@ -65,7 +64,7 @@ func appendEvent(db *store.DB, kind, ticket, actor, target, text, reason string)
 	})
 }
 
-// hasMeta entspricht `store.meta_get(key) is not None`.
+// hasMeta meldet, ob ein `meta`-Schlüssel gesetzt ist.
 func hasMeta(db *store.DB, key string) (bool, error) {
 	_, ok, err := db.MetaValue(key)
 	return ok, err

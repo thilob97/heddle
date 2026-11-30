@@ -9,11 +9,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Knoten- und Auslöserarten aus fablib/flows.py.
+// Knoten- und Auslöserarten.
 var (
 	nodeTypes    = []string{"trigger", "agent", "action", "condition", "approval", "end"}
 	triggerTypes = []string{"manual", "cron", "ticket_done", "github_issue", "main_red"}
@@ -29,18 +29,18 @@ func contains(items []string, wanted string) bool {
 	return false
 }
 
-// readFile entspricht flows._read_file.
-func readFile(path string) (*pyjson.Object, error) {
+// readFile liest eine Workflow-Datei als JSON-Objekt.
+func readFile(path string) (*jsonv.Object, error) {
 	expanded := expandUser(path)
 	data, err := os.ReadFile(expanded)
 	if err != nil {
 		return nil, failf("Workflow-Datei %s nicht lesbar: %v", path, err)
 	}
-	parsed, err := pyjson.Parse(data)
+	parsed, err := jsonv.Parse(data)
 	if err != nil {
 		return nil, failf("Workflow-Datei %s ist kein gültiges JSON: %s", path, err.Error())
 	}
-	if object, ok := parsed.(*pyjson.Object); ok {
+	if object, ok := parsed.(*jsonv.Object); ok {
 		return object, nil
 	}
 	return nil, failf("Workflow-Definition ist kein JSON-Objekt")
@@ -55,8 +55,8 @@ func expandUser(path string) string {
 	return path
 }
 
-// Validate entspricht flows.validate: geprüfte, normalisierte Kopie.
-func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
+// Validate liefert eine geprüfte, normalisierte Kopie der Definition.
+func Validate(definition *jsonv.Object) (*jsonv.Object, error) {
 	if definition == nil {
 		return nil, failf("Workflow-Definition ist kein JSON-Objekt")
 	}
@@ -67,19 +67,19 @@ func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
 	}
 	rawNodes, _ := definition.Get("nodes")
 	rawEdges, _ := definition.Get("edges")
-	nodeItems, nodesOK := rawNodes.(pyjson.Array)
+	nodeItems, nodesOK := rawNodes.(jsonv.Array)
 	if !nodesOK || len(nodeItems) == 0 {
 		return nil, failf("%s: Knoten fehlen", name)
 	}
-	edgeItems, edgesOK := rawEdges.(pyjson.Array)
+	edgeItems, edgesOK := rawEdges.(jsonv.Array)
 	if !edgesOK {
 		return nil, failf("%s: Kanten fehlen", name)
 	}
 
-	nodes := pyjson.Array{}
+	nodes := jsonv.Array{}
 	byID := map[string]bool{}
 	for _, raw := range nodeItems {
-		object, ok := raw.(*pyjson.Object)
+		object, ok := raw.(*jsonv.Object)
 		if !ok {
 			return nil, failf("%s: Knoten ist kein JSON-Objekt", name)
 		}
@@ -112,7 +112,7 @@ func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
 			if trigger == "cron" {
 				everyValue, _ := node.Get("every_minutes")
 				every := int64(0)
-				if truthy(everyValue) {
+				if isTruthy(everyValue) {
 					if parsed, ok := intValue(everyValue); ok {
 						every = parsed
 					}
@@ -150,7 +150,7 @@ func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
 	hasTrigger := false
 	hasEnd := false
 	for _, value := range nodes {
-		kind, _ := value.(*pyjson.Object).Get("type")
+		kind, _ := value.(*jsonv.Object).Get("type")
 		switch kind {
 		case "trigger":
 			hasTrigger = true
@@ -165,9 +165,9 @@ func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
 		return nil, failf("%s: Ende fehlt", name)
 	}
 
-	edges := pyjson.Array{}
+	edges := jsonv.Array{}
 	for _, raw := range edgeItems {
-		object, ok := raw.(*pyjson.Object)
+		object, ok := raw.(*jsonv.Object)
 		if !ok {
 			return nil, failf("%s: Kante ist kein JSON-Objekt", name)
 		}
@@ -203,8 +203,8 @@ func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
 	for _, cycle := range cycles(edges) {
 		limited := false
 		for _, index := range cycle {
-			edge := edges[index].(*pyjson.Object)
-			if value, ok := edge.Get("max_loops"); ok && truthy(value) {
+			edge := edges[index].(*jsonv.Object)
+			if value, ok := edge.Get("max_loops"); ok && isTruthy(value) {
 				limited = true
 			}
 		}
@@ -213,18 +213,18 @@ func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
 		}
 		parts := make([]string, 0, len(cycle)+1)
 		for _, index := range cycle {
-			edge := edges[index].(*pyjson.Object)
+			edge := edges[index].(*jsonv.Object)
 			source, _ := edge.Get("from")
 			parts = append(parts, textOr(source))
 		}
-		last := edges[cycle[len(cycle)-1]].(*pyjson.Object)
+		last := edges[cycle[len(cycle)-1]].(*jsonv.Object)
 		target, _ := last.Get("to")
 		parts = append(parts, textOr(target))
 		return nil, failf("%s: Zyklus ohne Schleifenlimit: %s", name, strings.Join(parts, " → "))
 	}
 
 	limitsValue, hasLimits := definition.Get("limits")
-	cleanedLimits := pyjson.New()
+	cleanedLimits := jsonv.New()
 	if hasLimits && limitsValue != nil {
 		limits := objectOf(limitsValue)
 		if limits == nil {
@@ -253,7 +253,7 @@ func Validate(definition *pyjson.Object) (*pyjson.Object, error) {
 	return result, nil
 }
 
-// orDash entspricht `value or '—'`.
+// orDash liefert den Text oder einen Gedankenstrich.
 func orDash(text string) string {
 	if text == "" {
 		return "—"
@@ -261,12 +261,12 @@ func orDash(text string) string {
 	return text
 }
 
-// cycles entspricht flows._cycles: einfache Zyklen als Kantenindizes.
-func cycles(edges pyjson.Array) [][]int {
+// cycles liefert einfache Zyklen als Kantenindizes.
+func cycles(edges jsonv.Array) [][]int {
 	adjacency := map[string][]int{}
 	var order []string
 	for index, value := range edges {
-		edge := value.(*pyjson.Object)
+		edge := value.(*jsonv.Object)
 		source, _ := edge.Get("from")
 		key := textOr(source)
 		if _, seen := adjacency[key]; !seen {
@@ -279,7 +279,7 @@ func cycles(edges pyjson.Array) [][]int {
 	var walk func(start, node string, pathNodes map[string]bool, pathEdges []int)
 	walk = func(start, node string, pathNodes map[string]bool, pathEdges []int) {
 		for _, index := range adjacency[node] {
-			edge := edges[index].(*pyjson.Object)
+			edge := edges[index].(*jsonv.Object)
 			targetValue, _ := edge.Get("to")
 			next := textOr(targetValue)
 			if next == start {
@@ -315,16 +315,16 @@ func cycleKey(indexes []int) string {
 }
 
 func strconvItoa(value int) string {
-	return pyStr(int64(value))
+	return formatText(int64(value))
 }
 
-// Definitions entspricht flows.definitions.
-func Definitions(db *store.DB) ([]*pyjson.Object, error) {
+// Definitions liefert alle gespeicherten Workflow-Definitionen.
+func Definitions(db *store.DB) ([]*jsonv.Object, error) {
 	return db.FlowDefinitions()
 }
 
-// Get entspricht flows.get.
-func Get(db *store.DB, name string) (*pyjson.Object, error) {
+// Get liefert die Workflow-Definition mit dem Namen.
+func Get(db *store.DB, name string) (*jsonv.Object, error) {
 	cleaned := strings.TrimSpace(textOr(name))
 	definition, found, err := db.FlowDefinitionLoad(cleaned)
 	if err != nil {
@@ -336,9 +336,9 @@ func Get(db *store.DB, name string) (*pyjson.Object, error) {
 	return definition, nil
 }
 
-// Save entspricht flows.save: prüfen, speichern, Marke setzen, Ereignis
-// schreiben. Lesemodelle werden nicht neu gebaut (Python tut es hier nicht).
-func Save(db *store.DB, definition *pyjson.Object, actor string) (*pyjson.Object, error) {
+// Save prüft, speichert, setzt die Marke und schreibt das Ereignis;
+// Lesemodelle baut es nicht neu.
+func Save(db *store.DB, definition *jsonv.Object, actor string) (*jsonv.Object, error) {
 	cleaned, err := Validate(definition)
 	if err != nil {
 		return nil, err
@@ -373,8 +373,8 @@ func Save(db *store.DB, definition *pyjson.Object, actor string) (*pyjson.Object
 	return cleaned, nil
 }
 
-// AddFile entspricht flows.add_file.
-func AddFile(db *store.DB, path, actor string) (*pyjson.Object, error) {
+// AddFile liest eine Workflow-Datei und speichert sie.
+func AddFile(db *store.DB, path, actor string) (*jsonv.Object, error) {
 	definition, err := readFile(path)
 	if err != nil {
 		return nil, err
@@ -382,8 +382,8 @@ func AddFile(db *store.DB, path, actor string) (*pyjson.Object, error) {
 	return Save(db, definition, actor)
 }
 
-// Edit entspricht flows.edit.
-func Edit(db *store.DB, name, path, actor string) (*pyjson.Object, error) {
+// Edit lädt eine Workflow-Datei unter dem vorhandenen Namen.
+func Edit(db *store.DB, name, path, actor string) (*jsonv.Object, error) {
 	value := strings.TrimSpace(textOr(name))
 	if _, found, err := db.FlowDefinitionLoad(value); err != nil {
 		return nil, err
@@ -398,7 +398,7 @@ func Edit(db *store.DB, name, path, actor string) (*pyjson.Object, error) {
 	return Save(db, data, actor)
 }
 
-// Remove entspricht flows.remove.
+// Remove löscht die Workflow-Definition und setzt die Marke.
 func Remove(db *store.DB, name, actor string) error {
 	value := strings.TrimSpace(textOr(name))
 	return db.Locked(func(tx *store.Tx) error {
@@ -424,7 +424,7 @@ func Remove(db *store.DB, name, actor string) error {
 	})
 }
 
-// maxDoneNumber entspricht flows._max_done_number.
+// maxDoneNumber liefert die höchste Nummer erledigter Tickets.
 func maxDoneNumber(db *store.DB) (int64, error) {
 	tickets, err := db.AllTicketData()
 	if err != nil {
@@ -449,13 +449,13 @@ func maxDoneNumber(db *store.DB) (int64, error) {
 	return maximum, nil
 }
 
-// doneMarkerKey entspricht flows._done_marker_key.
+// doneMarkerKey liefert den Metaschlüssel für die Done-Marke.
 func doneMarkerKey(name string) string { return "flow_done:" + name }
 
-// issueMarkerKey entspricht flows._issue_marker_key.
+// issueMarkerKey liefert den Metaschlüssel für die Issue-Marke.
 func issueMarkerKey(name string) string { return "flow_issue:" + name }
 
-// redMarkerKey entspricht flows._red_marker_key.
+// redMarkerKey liefert den Metaschlüssel für die Main-Red-Marke.
 func redMarkerKey(name string) string { return "flow_main_red:" + name }
 
-func strconvInt(value int64) string { return pyStr(value) }
+func strconvInt(value int64) string { return formatText(value) }

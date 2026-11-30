@@ -1,4 +1,4 @@
-// Teams anlegen, ändern und entfernen (config.py, Abschnitt „Teams").
+// Teams anlegen, ändern und entfernen.
 package config
 
 import (
@@ -13,7 +13,7 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// AddTeam entspricht config.add_team.
+// AddTeam legt ein Team an.
 func AddTeam(db *store.DB, actor, name string, repos []string, membersJSON string, orchestratorArgvJSON, orchestratorPrompt, reviewer, maxSessions, fabric *string) (roster.Value, error) {
 	var entry roster.Value
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -145,7 +145,7 @@ func AddTeam(db *store.DB, actor, name string, repos []string, membersJSON strin
 	return entry, err
 }
 
-// EditTeam entspricht config.edit_team.
+// EditTeam ändert ein Team.
 func EditTeam(db *store.DB, actor, name string, rename *string, repos []string, membersJSON, orchestratorArgvJSON, orchestratorPrompt, reviewer, maxSessions, brief, fabric *string) (string, error) {
 	message := ""
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -256,8 +256,8 @@ func EditTeam(db *store.DB, actor, name string, rename *string, repos []string, 
 			}
 		}
 		oldPrompt := roster.DefaultOrchestratorPrompt
-		if rawPrompt := orchestrator.GetOr("prompt"); rawPrompt.Truthy() {
-			oldPrompt, err = rawPrompt.PyStr()
+		if rawPrompt := orchestrator.GetOr("prompt"); rawPrompt.IsTruthy() {
+			oldPrompt, err = rawPrompt.ScalarText()
 			if err != nil {
 				return "", err
 			}
@@ -371,7 +371,7 @@ func EditTeam(db *store.DB, actor, name string, rename *string, repos []string, 
 	return message, err
 }
 
-// RemoveTeam entspricht config.remove_team.
+// RemoveTeam entfernt ein Team.
 func RemoveTeam(db *store.DB, actor, name string) (string, error) {
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
 		entry, err := data.TeamObject(roster.String(name))
@@ -424,7 +424,7 @@ func RemoveTeam(db *store.DB, actor, name string) (string, error) {
 	return name, err
 }
 
-// teamFabric entspricht config._team_fabric.
+// teamFabric löst den Fabric-Namen auf; ohne Angabe gilt der Standard.
 func teamFabric(data *roster.Data, raw *string) (string, error) {
 	if raw == nil || strings.TrimSpace(*raw) == "" {
 		return roster.DefaultFabric, nil
@@ -448,7 +448,7 @@ func argvOf(entry *roster.Object) ([]string, error) {
 		return nil, nil
 	}
 	raw := entry.GetOr("argv")
-	if !raw.Truthy() {
+	if !raw.IsTruthy() {
 		return nil, nil
 	}
 	if !raw.IsList() {
@@ -456,7 +456,7 @@ func argvOf(entry *roster.Object) ([]string, error) {
 	}
 	argv := make([]string, len(raw.Items))
 	for index, item := range raw.Items {
-		text, err := item.PyStr()
+		text, err := item.ScalarText()
 		if err != nil {
 			return nil, err
 		}
@@ -465,7 +465,7 @@ func argvOf(entry *roster.Object) ([]string, error) {
 	return argv, nil
 }
 
-// liveBlockers entspricht config._live_blockers.
+// liveBlockers sammelt laufende Orchestratoren und Sessions eines Teams.
 func liveBlockers(live map[string]roster.Value, name string) []string {
 	orchestrators := []string{}
 	sessions := []string{}
@@ -491,7 +491,7 @@ func liveBlockers(live map[string]roster.Value, name string) []string {
 	return blockers
 }
 
-// checkedLive entspricht config._live_checked: ein Fehler von `hc` wird zur
+// checkedLive liest die laufenden Terminals; ein Fehler von `hc` wird zur
 // Meldung.
 func checkedLive() (map[string]roster.Value, error) {
 	live, err := roster.Live()
@@ -505,7 +505,7 @@ func checkedLive() (map[string]roster.Value, error) {
 	return live, nil
 }
 
-// busyReasons entspricht config._busy_reasons.
+// busyReasons sammelt offene Tickets und laufende Sessions eines Agenten.
 func busyReasons(db *store.DB, data *roster.Data, name string, live map[string]roster.Value) ([]string, error) {
 	reasons := []string{}
 	tickets, err := openTicketsByName(db, name)
@@ -522,7 +522,7 @@ func busyReasons(db *store.DB, data *roster.Data, name string, live map[string]r
 	return reasons, nil
 }
 
-// openTicketsByName entspricht config._open_tickets.
+// openTicketsByName liefert die offenen Ticket-IDs eines Agenten.
 func openTicketsByName(db *store.DB, name string) ([]string, error) {
 	rows, err := db.SQL.Query(
 		"SELECT id, COALESCE(status,''), COALESCE(assignee,'') " +
@@ -576,7 +576,7 @@ func openTicketsForRepos(db *store.DB, repos []string) ([]string, error) {
 	return out, rows.Err()
 }
 
-// runningSessions entspricht config._running_sessions.
+// runningSessions liefert die Terminals, die zu einem Agenten gehören.
 func runningSessions(name string, live map[string]roster.Value) []string {
 	prefix := "heddle-" + strings.ToLower(name) + "-"
 	out := []string{}
@@ -589,7 +589,7 @@ func runningSessions(name string, live map[string]roster.Value) []string {
 	return out
 }
 
-// agentOf entspricht config._agent_of.
+// agentOf liest den Agentennamen aus den Labels einer Terminalzeile.
 func agentOf(row roster.Value) string {
 	if !row.IsObject() {
 		return ""
@@ -599,10 +599,10 @@ func agentOf(row roster.Value) string {
 		return ""
 	}
 	value := labels.Obj.GetOr("heddle.agent")
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return ""
 	}
-	text, err := value.PyStr()
+	text, err := value.ScalarText()
 	if err != nil {
 		return ""
 	}

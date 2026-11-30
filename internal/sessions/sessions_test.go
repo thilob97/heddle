@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Die Fälle aus der früheren Python-Testsuite (ClipTests).
-func TestClipWiePython(t *testing.T) {
+// Die Fälle für die Kürzung langer Ausgaben.
+func TestClipGrenzen(t *testing.T) {
 	lines := make([]string, 40)
 	for index := range lines {
 		lines[index] = "z" + two(index)

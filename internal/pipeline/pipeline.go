@@ -1,4 +1,4 @@
-// Package pipeline führt Prüf-Pipelines aus wie fablib.pipeline: Schritte aus
+// Package pipeline führt Prüf-Pipelines aus: Schritte aus
 // `.fabric/pipeline.json` (oder `verify.sh`), ein Lauf je Ticket/Repo/Worktree,
 // systemweite Slots unter `<HEDDLE_HOME>/verify-slots`.
 package pipeline
@@ -20,13 +20,13 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/envconfig"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Vorgaben und Grenzen wie fablib.pipeline.
+// Vorgaben und Grenzen der Pipeline.
 const (
 	DefaultTimeout = 1200.0
 	StepsFile      = ".fabric/pipeline.json"
@@ -65,7 +65,7 @@ type ExecutedStep struct {
 	Stderr     string
 }
 
-// Result ist das Ergebnis eines Laufs in der Form von pipeline.run().
+// Result ist das Ergebnis eines Laufs samt Zustand, Ausgabe und Schritten.
 type Result struct {
 	State  string
 	Head   string
@@ -134,7 +134,8 @@ func isOpen(state string) bool {
 func stepsPath(worktree string) string  { return filepath.Join(worktree, StepsFile) }
 func scriptPath(worktree string) string { return filepath.Join(worktree, VerifyScript) }
 
-// stallSeconds entspricht pipeline.stall_seconds.
+// stallSeconds liefert die Stillstandsfrist aus HEDDLE_VERIFY_STALL, sonst die
+// Vorgabe.
 func stallSeconds() float64 {
 	raw := strings.TrimSpace(envconfig.Get("HEDDLE_VERIFY_STALL"))
 	if raw == "" {
@@ -147,12 +148,13 @@ func stallSeconds() float64 {
 	return value
 }
 
-// floatText entspricht Pythons str() für die hier verwendeten Zahlen.
+// floatText formatiert eine Zahl ohne unnötige Nachkommastellen.
 func floatText(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, 64)
 }
 
-// LoadSteps entspricht pipeline.load_steps.
+// LoadSteps liefert die Schritte aus `.fabric/pipeline.json` oder den einen
+// `verify.sh`-Schritt; fehlt beides, gibt es einen Benutzerfehler.
 func LoadSteps(worktree string) ([]Step, error) {
 	path := stepsPath(worktree)
 	if info, err := os.Stat(path); err == nil && !info.IsDir() {
@@ -167,13 +169,13 @@ func LoadSteps(worktree string) ([]Step, error) {
 		path, script)}
 }
 
-// loadEntries entspricht pipeline._load_entries samt Fehlertexten.
+// loadEntries liest und prüft die Schrittliste einer Pipelinedatei.
 func loadEntries(path string) ([]Step, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, store.UserError{Msg: fmt.Sprintf("%s ist nicht lesbar: %s", path, err.Error())}
 	}
-	value, err := pyjson.Decode(data)
+	value, err := jsonv.Decode(data)
 	if err != nil {
 		return nil, store.UserError{Msg: fmt.Sprintf("%s ist kein gültiges JSON: %s", path, err.Error())}
 	}
@@ -190,10 +192,10 @@ func loadEntries(path string) ([]Step, error) {
 	for _, raw := range rawSteps.Items {
 		var name, command string
 		if raw.IsObject() {
-			if value := raw.Obj.GetOr("name"); value.Kind == pyjson.StringKind {
+			if value := raw.Obj.GetOr("name"); value.Kind == jsonv.StringKind {
 				name = value.Text
 			}
-			if value := raw.Obj.GetOr("run"); value.Kind == pyjson.StringKind {
+			if value := raw.Obj.GetOr("run"); value.Kind == jsonv.StringKind {
 				command = value.Text
 			}
 		}
@@ -203,7 +205,7 @@ func loadEntries(path string) ([]Step, error) {
 		}
 		if strings.TrimSpace(command) == "" {
 			return nil, store.UserError{Msg: fmt.Sprintf(
-				"%s: Schritt %s braucht einen nicht-leeren 'run'", path, pyjson.Repr(name))}
+				"%s: Schritt %s braucht einen nicht-leeren 'run'", path, jsonv.Quote(name))}
 		}
 		steps = append(steps, Step{Name: name, Run: command})
 	}
@@ -218,7 +220,7 @@ func groupPath(runID int64) string {
 	return filepath.Join(runDir(), fmt.Sprintf("run-%d.pgid", runID))
 }
 
-// testJobs entspricht pipeline.test_jobs.
+// testJobs verteilt die CPUs auf die Slots, mit mindestens zwei Jobs.
 func testJobs(slots int) int {
 	if slots < 1 {
 		slots = 1
@@ -241,8 +243,8 @@ func stepEnv(slots int) []string {
 	return append(env, "HEDDLE_TEST_JOBS="+strconv.Itoa(testJobs(slots)))
 }
 
-// execute entspricht pipeline._execute: eigener Prozess, Ausgabe in Dateien,
-// Zeitlimit und Stillstand beenden die ganze Gruppe.
+// execute startet den Schritt als eigenen Prozess, schreibt die Ausgabe in
+// Dateien und beendet bei Zeitlimit oder Stillstand die ganze Gruppe.
 func execute(command, cwd string, timeout float64, runID, position *int64,
 	stall *float64, env []string, stderrSink interface{ Write([]byte) (int, error) }) (int64, string, string, error) {
 	stallValue := stallSeconds()
@@ -356,7 +358,7 @@ func waitGrace(ended <-chan error) {
 	}
 }
 
-// killGroup entspricht pipeline._kill_group: SIGTERM, dann nach der Frist
+// killGroup beendet die Prozessgruppe mit SIGTERM, nach der Frist mit
 // SIGKILL; der eigene Kindprozess wird dabei eingesammelt. Unter Windows
 // beendet taskkill /T den ganzen Baum sofort.
 func killGroup(pgid int) {
@@ -423,7 +425,7 @@ func atomicWrite(path, text string) error {
 	return os.Rename(name, path)
 }
 
-// tail entspricht pipeline._tail.
+// tail liefert die letzten limit Zeilen des Textes.
 func tail(parts []string, limit int) string {
 	text := strings.TrimSpace(strings.Join(parts, "\n"))
 	if text == "" {
@@ -436,7 +438,7 @@ func tail(parts []string, limit int) string {
 	return strings.Join(lines, "\n")
 }
 
-// splitLines entspricht str.splitlines für die hier vorkommenden Texte.
+// splitLines zerlegt Text an den hier vorkommenden Zeilenenden.
 func splitLines(text string) []string {
 	if text == "" {
 		return nil
@@ -444,7 +446,8 @@ func splitLines(text string) []string {
 	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 }
 
-// abortReason entspricht pipeline._abort_reason.
+// abortReason formuliert den Abbruchgrund aus Exit-Code, Ausgabe und
+// Zeitlimit.
 func abortReason(name string, code int64, out, errText string, timeout float64) string {
 	if code < 0 {
 		return fmt.Sprintf("%sSignal %d im Schritt %s", AbortPrefix, -code, name)
@@ -470,7 +473,8 @@ func abortReason(name string, code int64, out, errText string, timeout float64) 
 	return ""
 }
 
-// closeRun entspricht pipeline._close_run.
+// closeRun schließt einen Lauf als fehlgeschlagen: laufende Schritte werden
+// fail, ausstehende skipped, die Dauer wird verbucht.
 func closeRun(db *store.DB, run store.Run, reason string) error {
 	steps, err := db.PipelineSteps(run.ID)
 	if err != nil {
@@ -507,7 +511,8 @@ func closeRun(db *store.DB, run store.Run, reason string) error {
 	return err
 }
 
-// lastActivity entspricht pipeline._last_activity.
+// lastActivity liefert den jüngsten Änderungszeitpunkt von stdout oder stderr
+// eines Schritts.
 func lastActivity(runID, position int64) (float64, bool) {
 	base := stepBase(runID, position)
 	found := false
@@ -526,7 +531,8 @@ func lastActivity(runID, position int64) (float64, bool) {
 	return newest, found
 }
 
-// stalled entspricht pipeline._stalled.
+// stalled meldet, ob der laufende Schritt länger als die Frist ohne Ausgabe
+// bleibt.
 func stalled(db *store.DB, run store.Run, stall, now float64) bool {
 	if stall == 0 || run.State != "running" {
 		return false
@@ -552,7 +558,7 @@ func stalled(db *store.DB, run store.Run, stall, now float64) bool {
 	return now-last > stall+2*KillGrace+60
 }
 
-// readPID entspricht pipeline._read_pid. Die Besitzdatei ist auf Windows ab
+// readPID liest die PID aus der Besitzdatei. Die Besitzdatei ist auf Windows ab
 // Byte 64 gesperrt (siehe filelock); ein voller Lesevorgang scheitert dort mit
 // ERROR_LOCK_VIOLATION, weil Go Dateien mindestens 512 Byte weit liest. Deshalb
 // nur den PID-Bereich davor lesen.
@@ -583,7 +589,7 @@ func readPID(path string) (int, bool) {
 	return value, true
 }
 
-// ReapAbandoned entspricht pipeline._reap_abandoned.
+// ReapAbandoned schließt verwaiste Läufe und räumt stillstehende Läufe ab.
 func ReapAbandoned(db *store.DB, stall *float64, now *float64, stderrSink interface{ Write([]byte) (int, error) }) {
 	stallValue := stallSeconds()
 	if stall != nil {
@@ -639,7 +645,7 @@ func ReapAbandoned(db *store.DB, stall *float64, now *float64, stderrSink interf
 	}
 }
 
-// Run führt alle Schritte aus und speichert den Lauf wie pipeline.run.
+// Run führt alle Schritte aus und speichert den Lauf.
 func Run(db *store.DB, worktree string, opts RunOptions) (Result, error) {
 	trigger := opts.Trigger
 	if trigger == "" {
@@ -647,7 +653,7 @@ func Run(db *store.DB, worktree string, opts RunOptions) (Result, error) {
 	}
 	if !triggerAllowed(trigger) {
 		return Result{}, store.UserError{Msg: fmt.Sprintf(
-			"Unbekannter Auslöser %s; erlaubt: %s", pyjson.Repr(trigger), strings.Join(Triggers, ", "))}
+			"Unbekannter Auslöser %s; erlaubt: %s", jsonv.Quote(trigger), strings.Join(Triggers, ", "))}
 	}
 	steps, err := LoadSteps(worktree)
 	if err != nil {
@@ -687,7 +693,7 @@ func Run(db *store.DB, worktree string, opts RunOptions) (Result, error) {
 			return original
 		}
 		if reason == "" {
-			reason = fmt.Sprintf("%sunterbrochen (%s)", AbortPrefix, pythonErrorName(original))
+			reason = fmt.Sprintf("%sunterbrochen (%s)", AbortPrefix, errorTypeName(original))
 		}
 		var cleanupErr error
 		attempt := func(action func() error) {
@@ -859,9 +865,8 @@ func Run(db *store.DB, worktree string, opts RunOptions) (Result, error) {
 	}, nil
 }
 
-// pythonErrorName entspricht type(exc).__name__ für die Fehler, die aus
-// dieser Fassung in einen Abbruchgrund gelangen.
-func pythonErrorName(err error) string {
+// errorTypeName liefert den Fehlertypnamen für einen Abbruchgrund.
+func errorTypeName(err error) string {
 	var user store.UserError
 	if errors.As(err, &user) {
 		return "FabError"
@@ -873,7 +878,7 @@ func pythonErrorName(err error) string {
 	return fmt.Sprintf("%T", err)
 }
 
-// Rerun entspricht pipeline.rerun.
+// Rerun startet den Lauf im gespeicherten Worktree erneut.
 func Rerun(db *store.DB, runID int64, timeout *float64, stderrSink interface{ Write([]byte) (int, error) }) (Result, error) {
 	row, ok, err := db.PipelineRunLoad(runID)
 	if err != nil {
@@ -919,7 +924,7 @@ func nullText(value sql.NullString) string {
 	return value.String
 }
 
-// OpenRun entspricht pipeline.open_run.
+// OpenRun liefert den offenen Lauf eines Tickets für denselben HEAD.
 func OpenRun(db *store.DB, ticket, head string) (store.Run, bool, error) {
 	rows, err := db.PipelineRunList(&ticket)
 	if err != nil {
@@ -941,7 +946,7 @@ func OpenRun(db *store.DB, ticket, head string) (store.Run, bool, error) {
 	return store.Run{}, false, nil
 }
 
-// ResultOf entspricht pipeline.result_of.
+// ResultOf baut das Ergebnis eines gespeicherten Laufs aus seinen Schritten.
 func ResultOf(db *store.DB, runID int64) (Result, error) {
 	row, ok, err := db.PipelineRunLoad(runID)
 	if err != nil {
@@ -998,7 +1003,7 @@ func ResultOf(db *store.DB, runID int64) (Result, error) {
 	}, nil
 }
 
-// WaitRun entspricht pipeline.wait_run: warten, bis der Lauf geschlossen ist.
+// WaitRun wartet, bis der Lauf geschlossen ist, und liefert sein Ergebnis.
 func WaitRun(db *store.DB, runID int64, onQueue func(store.Run), stderrSink interface{ Write([]byte) (int, error) }) (Result, error) {
 	announced := false
 	for {
@@ -1038,7 +1043,7 @@ func nullableInt(value sql.NullInt64) *int64 {
 	return new(value.Int64)
 }
 
-// isDir entspricht os.path.isdir.
+// isDir meldet, ob der Pfad ein Verzeichnis ist.
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()

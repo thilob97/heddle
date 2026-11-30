@@ -12,14 +12,14 @@ import (
 	"time"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/pipeline"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// testPolicy entspricht testpolicy.Policy.
+// testPolicy hält Test- und Logikpfade sowie die Herkunft der Richtlinie.
 type testPolicy struct {
 	logic  []string
 	tests  []string
@@ -29,7 +29,7 @@ type testPolicy struct {
 var defaultLogic = []string{"mods/*/**/*.js", "!mods/*/views/**"}
 var defaultTests = []string{"mods/*/test/**"}
 
-// loadTestPolicy entspricht testpolicy.load samt Fehlertexten.
+// loadTestPolicy liest die Prüfrichtlinie des Repos samt Fehlertexten.
 func loadTestPolicy(repo string) (*testPolicy, error) {
 	root, ok := reports.GitCheckout(repo)
 	if !ok {
@@ -44,7 +44,7 @@ func loadTestPolicy(repo string) (*testPolicy, error) {
 		}
 		return nil, fmt.Errorf("Testmuster %s ist nicht lesbar: %v", path, err)
 	}
-	value, err := pyjson.Decode(data)
+	value, err := jsonv.Decode(data)
 	if err != nil {
 		return nil, fmt.Errorf("Testmuster %s: ungültiges JSON (%v)", path, err)
 	}
@@ -66,7 +66,7 @@ func loadTestPolicy(repo string) (*testPolicy, error) {
 	return &testPolicy{logic: logic, tests: tests, source: absolute}, nil
 }
 
-func policyPatterns(data pyjson.Value, key, path string) ([]string, error) {
+func policyPatterns(data jsonv.Value, key, path string) ([]string, error) {
 	value, found := data.Obj.Get(key)
 	if !found {
 		if key == "logic" {
@@ -75,20 +75,20 @@ func policyPatterns(data pyjson.Value, key, path string) ([]string, error) {
 		return append([]string(nil), defaultTests...), nil
 	}
 	if !value.IsList() {
-		return nil, fmt.Errorf("Testmuster %s: Feld %s muss eine Liste von Mustern sein", path, pyjson.Repr(key))
+		return nil, fmt.Errorf("Testmuster %s: Feld %s muss eine Liste von Mustern sein", path, jsonv.Quote(key))
 	}
 	items := value.ItemsOrNil()
 	out := make([]string, 0, len(items))
 	for _, item := range items {
-		if item.Kind != pyjson.StringKind {
-			return nil, fmt.Errorf("Testmuster %s: Feld %s muss eine Liste von Mustern sein", path, pyjson.Repr(key))
+		if item.Kind != jsonv.StringKind {
+			return nil, fmt.Errorf("Testmuster %s: Feld %s muss eine Liste von Mustern sein", path, jsonv.Quote(key))
 		}
 		out = append(out, item.Text)
 	}
 	return out, nil
 }
 
-// classifyPolicy entspricht testpolicy.classify.
+// classifyPolicy teilt Pfade in Logik- und Testdateien.
 func classifyPolicy(policy *testPolicy, paths []string) ([]string, []string) {
 	var logic, tests []string
 	for _, raw := range paths {
@@ -176,7 +176,7 @@ func translatePattern(pattern string) *regexp.Regexp {
 	return compiled
 }
 
-// diffPaths entspricht git.diff_paths.
+// diffPaths liefert die geänderten Pfade zwischen Basis und Branch.
 func diffPaths(repo, base, branch string) ([]string, error) {
 	basis, err := mergeBase(repo, base, branch)
 	if err != nil {
@@ -189,7 +189,7 @@ func diffPaths(repo, base, branch string) ([]string, error) {
 	return nulPaths(out), nil
 }
 
-// mergeBase entspricht git.merge_base.
+// mergeBase liefert die Merge-Basis von Basis und Branch.
 func mergeBase(repo, base, branch string) (string, error) {
 	out, code := gitText(repo, "merge-base", base, branch)
 	basis := strings.TrimSpace(out)
@@ -218,8 +218,7 @@ func nulPaths(out string) []string {
 	return paths
 }
 
-// mergeState entspricht git.merge_state: Tree und Konfliktdateien, ohne etwas
-// zu schreiben.
+// mergeState liefert Tree und Konfliktdateien, ohne etwas zu schreiben.
 func mergeState(repo, base, branch string) (string, []string, error) {
 	out, code := gitText(repo, "merge-tree", "--write-tree", base, branch)
 	lines := splitTextLines(out)
@@ -259,7 +258,7 @@ func splitTextLines(text string) []string {
 	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 }
 
-// revParse entspricht git.rev_parse.
+// revParse löst eine Referenz zum Commit-Hash auf.
 func revParse(repo, ref string) (string, error) {
 	out, code := gitText(repo, "rev-parse", "--verify", ref+"^{commit}")
 	sha := strings.TrimSpace(out)
@@ -269,7 +268,7 @@ func revParse(repo, ref string) (string, error) {
 	return sha, nil
 }
 
-// mergeCommit entspricht git.merge_commit.
+// mergeCommit erzeugt den Merge-Commit aus Tree, Basis und Branch.
 func mergeCommit(repo, tree, base, branch, message string) (string, error) {
 	out, code := gitText(repo, "commit-tree", tree, "-p", base, "-p", branch, "-m", message)
 	sha := strings.TrimSpace(out)
@@ -280,7 +279,7 @@ func mergeCommit(repo, tree, base, branch, message string) (string, error) {
 	return sha, nil
 }
 
-// createDetachedWorktree entspricht git.create_detached_worktree.
+// createDetachedWorktree legt einen abgelösten Worktree für den Commit an.
 func createDetachedWorktree(repo, folder, commit string) error {
 	if err := os.MkdirAll(filepath.Dir(folder), 0o777); err != nil {
 		return err
@@ -292,13 +291,13 @@ func createDetachedWorktree(repo, folder, commit string) error {
 	return nil
 }
 
-// removeWorktree entspricht git.remove_worktree.
+// removeWorktree entfernt den Worktree; ein Fehler genügt für prune.
 func removeWorktree(repo, folder string) {
 	if folder != "" {
 		if info, err := os.Stat(folder); err == nil && info.IsDir() {
 			out, code := gitText(repo, "worktree", "remove", "--force", folder)
 			if code != 0 {
-				// Python meldet hier einen Fehler; für das Aufräumen genügt prune.
+				// Ein Fehler beim Entfernen wird übergangen; prune räumt den Rest auf.
 				_ = out
 			}
 		}
@@ -308,7 +307,7 @@ func removeWorktree(repo, folder string) {
 
 var mergeWorktreeRE = regexp.MustCompile(`^heddle-merge-.+-(\d+)-(\d+)$`)
 
-// pruneMergeWorktrees entspricht git.prune_merge_worktrees.
+// pruneMergeWorktrees räumt alte Merge-Worktrees auf und liefert deren Anzahl.
 func pruneMergeWorktrees(repo string, now float64) int {
 	out, code := gitText(repo, "worktree", "list", "--porcelain")
 	if code != 0 {
@@ -347,8 +346,8 @@ func pruneMergeWorktrees(repo string, now float64) int {
 
 func pidAlive(pid int) bool { return proc.Alive(pid) }
 
-// verifyMergeState entspricht cli._verify_merge_state: Pipeline im
-// temporären Merge-Worktree, der immer aufgeräumt wird.
+// verifyMergeState prüft die Pipeline im temporären Merge-Worktree, der immer
+// aufgeräumt wird.
 func verifyMergeState(db *store.DB, shell *ticketShell, ref, tree string) (pipeline.Result, error) {
 	repo := shell.repo
 	pruneMergeWorktrees(repo, float64(time.Now().UnixNano())/1e9)
@@ -370,8 +369,8 @@ func verifyMergeState(db *store.DB, shell *ticketShell, ref, tree string) (pipel
 	})
 }
 
-// mergeRecord entspricht cli._merge_record.
-func mergeRecord(shell *ticketShell, ref, tree, head string, report pipeline.Result) (*pyjson.Object, error) {
+// mergeRecord baut den Merge-Eintrag des Tickets aus Tree, Head und Bericht.
+func mergeRecord(shell *ticketShell, ref, tree, head string, report pipeline.Result) (*jsonv.Object, error) {
 	repo := shell.repo
 	base, err := revParse(repo, ref)
 	if err != nil {
@@ -386,7 +385,7 @@ func mergeRecord(shell *ticketShell, ref, tree, head string, report pipeline.Res
 		"refs/remotes/origin/"+textField(shell.ticket, "base")); code == 0 {
 		remoteBase = strings.TrimSpace(out)
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("tree", tree).
 		Set("base", base).
 		Set("base_ref", ref).

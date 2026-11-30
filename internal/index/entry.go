@@ -1,36 +1,37 @@
-// Der Eintrag fürs Lesemodell `index`, wie ihn fablib.index.entry liefert.
+// Der Eintrag fürs Lesemodell `index`: ein Ticket mit Team, Fabric, Kosten
+// und Liegezeiten.
 package index
 
 import (
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
 // Entry baut einen Ticket-Eintrag; `waits` kommt aus Waits.
-func Entry(ticket, waits *pyjson.Object, team, fabric string) *pyjson.Object {
+func Entry(ticket, waits *jsonv.Object, team, fabric string) *jsonv.Object {
 	comments := asArray(field(ticket, "comments"))
-	var last *pyjson.Object
+	var last *jsonv.Object
 	if len(comments) > 0 {
 		last = asObject(comments[len(comments)-1])
 	}
 	var lastComment any
 	if last != nil {
-		lastComment = pyjson.New().
+		lastComment = jsonv.New().
 			Set("author", field(last, "author")).
 			Set("at", field(last, "at")).
-			Set("text", pySlice(field(last, "text"), 500)).
+			Set("text", textSlice(field(last, "text"), 500)).
 			Set("mentions", listOrEmpty(field(last, "mentions")))
 	}
-	sessions := pyjson.Array{}
+	sessions := jsonv.Array{}
 	for _, value := range asArray(field(ticket, "sessions")) {
 		session := asObject(value)
-		sessions = append(sessions, pyjson.New().
+		sessions = append(sessions, jsonv.New().
 			Set("agent", field(session, "agent")).
 			Set("name", field(session, "name")).
 			Set("terminal", field(session, "terminal")))
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("id", field(ticket, "id")).
 		Set("title", field(ticket, "title")).
 		Set("status", field(ticket, "status")).
@@ -54,24 +55,24 @@ func Entry(ticket, waits *pyjson.Object, team, fabric string) *pyjson.Object {
 		Set("waits", waits)
 }
 
-// listOrEmpty entspricht `list(value or [])`: Listen bleiben, Texte werden zu
-// Zeichen, Objekte zu Schlüsseln, leere Werte zu einer leeren Liste.
-func listOrEmpty(value any) pyjson.Array {
-	items := pyjson.Array{}
-	if !truthy(value) {
+// listOrEmpty lässt Listen stehen; Texte werden zu Zeichen, Objekte zu
+// Schlüsseln, leere Werte zur leeren Liste.
+func listOrEmpty(value any) jsonv.Array {
+	items := jsonv.Array{}
+	if !isTruthy(value) {
 		return items
 	}
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		return typed
 	case []any:
-		return pyjson.Array(typed)
+		return jsonv.Array(typed)
 	case string:
 		for _, runeValue := range typed {
 			items = append(items, string(runeValue))
 		}
 		return items
-	case *pyjson.Object:
+	case *jsonv.Object:
 		for _, key := range typed.Keys() {
 			items = append(items, key)
 		}
@@ -80,17 +81,16 @@ func listOrEmpty(value any) pyjson.Array {
 	return items
 }
 
-func stateOf(object *pyjson.Object) any {
+func stateOf(object *jsonv.Object) any {
 	if object == nil {
 		return nil
 	}
 	return field(object, "state")
 }
 
-// stallEntry entspricht index._stall_entry: nur offene Arbeitsstufen tragen
-// einen Stillstand.
-func stallEntry(ticket *pyjson.Object) any {
-	status := pyStr(field(ticket, "status"))
+// stallEntry liefert den Stillstand nur für offene Arbeitsstufen.
+func stallEntry(ticket *jsonv.Object) any {
+	status := formatText(field(ticket, "status"))
 	if status != "todo" && status != "doing" {
 		return nil
 	}
@@ -98,22 +98,21 @@ func stallEntry(ticket *pyjson.Object) any {
 	if stall == nil {
 		return nil
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("rule", field(stall, "rule")).
 		Set("since", field(stall, "since")).
 		Set("attempts", field(stall, "attempts")).
-		Set("attention", truthy(field(stall, "attention"))).
+		Set("attention", isTruthy(field(stall, "attention"))).
 		Set("reason", orDefault(field(stall, "reason"), ""))
 }
 
-// costSnapshot entspricht index._cost_snapshot: Kosten je Agent aus den
-// Sessions.
-func costSnapshot(ticket *pyjson.Object) *pyjson.Object {
+// costSnapshot liefert die Kosten je Agent aus den Sessions.
+func costSnapshot(ticket *jsonv.Object) *jsonv.Object {
 	raw := fieldObject(ticket, "cost")
 	if raw == nil {
-		raw = pyjson.New()
+		raw = jsonv.New()
 	}
-	agents := pyjson.New()
+	agents := jsonv.New()
 	for _, value := range asArray(field(raw, "sessions")) {
 		session := asObject(value)
 		if session == nil {
@@ -133,15 +132,15 @@ func costSnapshot(ticket *pyjson.Object) *pyjson.Object {
 		}
 		agents.Set(name, round6(current+number))
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("currency", orDefault(field(raw, "currency"), "USD")).
-		Set("total", floatOr0(field(raw, "total"))).
-		Set("today", floatOr0(field(raw, "today"))).
+		Set("total", floatOrZero(field(raw, "total"))).
+		Set("today", floatOrZero(field(raw, "today"))).
 		Set("agents", agents)
 }
 
 func toFloatOrZero(value any) (float64, bool) {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return 0, true
 	}
 	return toFloat(value)

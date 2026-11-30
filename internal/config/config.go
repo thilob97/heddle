@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -43,7 +43,7 @@ func rawLoad(db *store.DB) (*roster.Data, error) {
 	if !found {
 		return nil, failf("Roster fehlt: heddle.db/config.roster; heddle roster init anlegen")
 	}
-	value, err := pyjson.Decode([]byte(raw))
+	value, err := jsonv.Decode([]byte(raw))
 	if err != nil {
 		return nil, failf("Roster in heddle.db ist kein gültiges JSON: %s", err.Error())
 	}
@@ -53,8 +53,7 @@ func rawLoad(db *store.DB) (*roster.Data, error) {
 	return roster.NewData(value.Obj), nil
 }
 
-// Update entspricht dem Muster von cli.cmd_team & Co: Roster unter der Sperre
-// lesen, ändern und festschreiben.
+// Update liest das Roster unter der Sperre, ändert es und schreibt es fest.
 func Update(db *store.DB, actor string, change func(tx *store.Tx, data *roster.Data) (string, error)) error {
 	return db.Locked(func(tx *store.Tx) error {
 		data, err := Load(db)
@@ -69,7 +68,7 @@ func Update(db *store.DB, actor string, change func(tx *store.Tx, data *roster.D
 	})
 }
 
-// commit entspricht config._commit: Roster, Ereignis und Lesemodell.
+// commit schreibt Roster, Ereignis und Lesemodell in einer Transaktion.
 func commit(db *store.DB, tx *store.Tx, data *roster.Data, actor, text string) error {
 	raw, err := rosterJSON(data)
 	if err != nil {
@@ -84,9 +83,9 @@ func commit(db *store.DB, tx *store.Tx, data *roster.Data, actor, text string) e
 	return rebuildIndex(db, tx)
 }
 
-// rosterJSON entspricht `json.dumps(data, ensure_ascii=False, indent=2) + "\n"`.
+// rosterJSON liefert den Roster eingerückt mit abschließendem Zeilenumbruch.
 func rosterJSON(data *roster.Data) (string, error) {
-	raw, err := pyjson.MarshalString(pyjson.ObjectValue(data.Root()))
+	raw, err := jsonv.MarshalString(jsonv.ObjectValue(data.Root()))
 	if err != nil {
 		return "", err
 	}
@@ -100,7 +99,7 @@ func rebuildIndex(db *store.DB, tx *store.Tx) error {
 	if err != nil {
 		return err
 	}
-	line, err := pyjson.MarshalLine(payload)
+	line, err := jsonv.MarshalLine(payload)
 	if err != nil {
 		return err
 	}
@@ -147,7 +146,7 @@ func syncDerived(data *roster.Data) error {
 	return nil
 }
 
-// blueprints entspricht config._blueprints.
+// blueprints liefert die Blaupausenliste des Rosters.
 func blueprints(data *roster.Data) ([]roster.Value, error) {
 	entries := data.Root().GetOr("blueprints")
 	if !entries.IsList() {
@@ -156,7 +155,7 @@ func blueprints(data *roster.Data) ([]roster.Value, error) {
 	return entries.Items, nil
 }
 
-// teamEntries entspricht config._team_entries.
+// teamEntries liefert die Teamliste des Rosters.
 func teamEntries(data *roster.Data) ([]roster.Value, error) {
 	entries := data.Root().GetOr("teams")
 	if !entries.IsList() {
@@ -170,7 +169,7 @@ func setList(root *roster.Object, key string, items []roster.Value) {
 	root.Set(key, roster.List(items))
 }
 
-// blueprintTeams entspricht config._blueprint_teams.
+// blueprintTeams sammelt die Teams, die eine Blaupause verwenden.
 func blueprintTeams(data *roster.Data, name string) ([]string, error) {
 	entries, err := teamEntries(data)
 	if err != nil {
@@ -200,16 +199,16 @@ func blueprintTeams(data *roster.Data, name string) ([]string, error) {
 	return used, nil
 }
 
-// stringValue entspricht `str(wert or "")`.
+// stringValue liefert den Text eines Roster-Werts; leere Werte werden "".
 func stringValue(value roster.Value) (string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }
 
-// requiredText entspricht `str(wert)` für Pflichtfelder.
-func requiredText(value roster.Value) (string, error) { return value.PyStr() }
+// requiredText liefert den Text eines Pflichtfelds.
+func requiredText(value roster.Value) (string, error) { return value.ScalarText() }
 
 // rootOrchestrator liefert das Orchestrator-Objekt auf oberster Ebene.
 func rootOrchestrator(data *roster.Data) *roster.Object {

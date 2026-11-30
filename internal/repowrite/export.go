@@ -4,15 +4,16 @@ package repowrite
 
 import "os"
 
-// FabricFolder entspricht repos._fabric_folder.
+// FabricFolder liefert das echte `.fabric`-Verzeichnis eines Repos.
 func FabricFolder(top string) (string, error) { return fabricFolder(top) }
 
-// AtomicWriteFile entspricht store.atomic_write.
+// AtomicWriteFile schreibt erst in eine temporäre Datei und ersetzt dann die
+// Zieldatei.
 func AtomicWriteFile(path, text string, mode os.FileMode) error {
 	return atomicWrite(path, text, mode)
 }
 
-// CommitPaths entspricht git.commit_paths.
+// CommitPaths committet nur die genannten Dateien.
 func CommitPaths(top string, files []string, message string) bool {
 	return commitPaths(top, files, message)
 }

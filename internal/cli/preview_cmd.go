@@ -16,7 +16,7 @@ func init() {
 	register("preview", cmdPreview)
 }
 
-// previewPages sind die erlaubten Startseiten aus dem argparse-Choices.
+// previewPages sind die erlaubten Startseiten der Vorschau.
 var previewPages = []string{
 	"board", "ticket", "settings", "workflows", "repos", "team", "context",
 	"pipelines", "knowledge",
@@ -31,7 +31,7 @@ func hasPreviewPage(page string) bool {
 	return false
 }
 
-// cmdPreview entspricht cli.cmd_preview.
+// cmdPreview verteilt `start`, `shot` und `stop` der Vorschau.
 func cmdPreview(args []string, env Env) error {
 	if len(args) == 0 {
 		return errUsage

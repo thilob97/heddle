@@ -1,6 +1,6 @@
-// Schreibzugriffe auf Tickets: dieselben Anweisungen wie store._write_ticket
-// und store.next_id. Die Kostenaufstellung und die Lesemodelle bleiben beim
-// Aufrufer; hier steht nur die reine Ablage.
+// Schreibzugriffe auf Tickets: Zeile, Kommentare, Sessions und Anhänge
+// ersetzen. Die Kostenaufstellung und die Lesemodelle bleiben beim Aufrufer;
+// hier steht nur die reine Ablage.
 package store
 
 import (
@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
-// ticketUpsert entspricht store._TICKET_UPSERT.
+// ticketUpsert schreibt die Ticketzeile oder aktualisiert sie bei gleicher ID.
 const ticketUpsert = `INSERT INTO tickets (
     id, number, data, title, status, parent, assignee, repo, branch, worktree,
     updated_at, created_at, waiting_mensch, stall_rule, stall_attention,
@@ -29,9 +29,9 @@ ON CONFLICT(id) DO UPDATE SET
     stall_attention=excluded.stall_attention, stall_since=excluded.stall_since,
     stall_reason=excluded.stall_reason, stall_agent=excluded.stall_agent`
 
-// WriteTicket entspricht store._write_ticket: die Zeile, ihre Kommentare,
-// Sessions und Anhänge ersetzen. `tid` muss normalizeID-passiert sein.
-func WriteTicket(tx *Tx, tid string, ticket *pyjson.Object) error {
+// WriteTicket ersetzt die Zeile, ihre Kommentare, Sessions und Anhänge. `tid`
+// muss normalisiert sein.
+func WriteTicket(tx *Tx, tid string, ticket *jsonv.Object) error {
 	values, err := ticketRowValues(tid, ticket)
 	if err != nil {
 		return err
@@ -48,8 +48,8 @@ func WriteTicket(tx *Tx, tid string, ticket *pyjson.Object) error {
 	return writeTicketAttachments(tx, tid, ticket)
 }
 
-// ticketRowValues entspricht store._row_values.
-func ticketRowValues(tid string, ticket *pyjson.Object) ([]any, error) {
+// ticketRowValues baut die Spaltenwerte der Ticketzeile.
+func ticketRowValues(tid string, ticket *jsonv.Object) ([]any, error) {
 	number, err := ticketNumber(tid)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func ticketRowValues(tid string, ticket *pyjson.Object) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	data := pyjson.New()
+	data := jsonv.New()
 	for _, key := range ticket.Keys() {
 		switch key {
 		case "comments", "sessions", "attachments":
@@ -69,7 +69,7 @@ func ticketRowValues(tid string, ticket *pyjson.Object) ([]any, error) {
 		value, _ := ticket.Get(key)
 		data.Set(key, value)
 	}
-	encoded, err := pyjson.MarshalCompact(data)
+	encoded, err := jsonv.MarshalCompact(data)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func ticketRowValues(tid string, ticket *pyjson.Object) ([]any, error) {
 	return row, nil
 }
 
-// ticketNumber entspricht store._number_of für eine normalisierte ID.
+// ticketNumber liest die Nummer aus einer normalisierten ID.
 func ticketNumber(tid string) (int64, error) {
 	digits := strings.TrimPrefix(tid, "T-")
 	number, err := strconv.ParseInt(digits, 10, 64)
@@ -117,14 +117,15 @@ func ticketNumber(tid string) (int64, error) {
 	return number, nil
 }
 
-// ticketWaitingMensch entspricht `1 if "mensch" in waiting else 0`.
-func ticketWaitingMensch(ticket *pyjson.Object) (int, error) {
+// ticketWaitingMensch meldet 1, wenn `waiting` den Wert `mensch` enthält
+// (Liste, Text oder Objekt), sonst 0.
+func ticketWaitingMensch(ticket *jsonv.Object) (int, error) {
 	waiting, _ := ticket.Get("waiting")
 	if !ticketTruthy(waiting) {
 		return 0, nil
 	}
 	switch typed := waiting.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		for _, item := range typed {
 			if text, ok := item.(string); ok && text == "mensch" {
 				return 1, nil
@@ -143,7 +144,7 @@ func ticketWaitingMensch(ticket *pyjson.Object) (int, error) {
 			return 1, nil
 		}
 		return 0, nil
-	case *pyjson.Object:
+	case *jsonv.Object:
 		if typed.Has("mensch") {
 			return 1, nil
 		}
@@ -155,7 +156,7 @@ func ticketWaitingMensch(ticket *pyjson.Object) (int, error) {
 // writeTicketComments entspricht dem Kommentarteil von _write_ticket samt
 // _iter_comments: gespeicherte Nummern bleiben, fehlende bekommen die
 // Position.
-func writeTicketComments(tx *Tx, tid string, ticket *pyjson.Object) error {
+func writeTicketComments(tx *Tx, tid string, ticket *jsonv.Object) error {
 	if _, err := tx.Exec("DELETE FROM comments WHERE ticket=?", tid); err != nil {
 		return err
 	}
@@ -190,15 +191,15 @@ func writeTicketComments(tx *Tx, tid string, ticket *pyjson.Object) error {
 		if err != nil {
 			return err
 		}
-		var mentions any = pyjson.Array{}
+		var mentions any = jsonv.Array{}
 		if value, _ := comment.Get("mentions"); ticketTruthy(value) {
 			mentions = value
 		}
-		mentionsText, err := pyjson.MarshalCompact(mentions)
+		mentionsText, err := jsonv.MarshalCompact(mentions)
 		if err != nil {
 			return err
 		}
-		dataText, err := pyjson.MarshalCompact(comment)
+		dataText, err := jsonv.MarshalCompact(comment)
 		if err != nil {
 			return err
 		}
@@ -213,7 +214,7 @@ func writeTicketComments(tx *Tx, tid string, ticket *pyjson.Object) error {
 }
 
 // writeTicketSessions entspricht dem Sessionteil von _write_ticket.
-func writeTicketSessions(tx *Tx, tid string, ticket *pyjson.Object) error {
+func writeTicketSessions(tx *Tx, tid string, ticket *jsonv.Object) error {
 	if _, err := tx.Exec("DELETE FROM sessions WHERE ticket=?", tid); err != nil {
 		return err
 	}
@@ -223,7 +224,7 @@ func writeTicketSessions(tx *Tx, tid string, ticket *pyjson.Object) error {
 		if session == nil {
 			continue
 		}
-		data, err := pyjson.MarshalCompact(session)
+		data, err := jsonv.MarshalCompact(session)
 		if err != nil {
 			return err
 		}
@@ -245,7 +246,7 @@ type attachmentBlob struct {
 
 // writeTicketAttachments entspricht dem Anhangteil von _write_ticket: die
 // Bytes und der MIME-Typ einer vorhandenen Zeile bleiben erhalten.
-func writeTicketAttachments(tx *Tx, tid string, ticket *pyjson.Object) error {
+func writeTicketAttachments(tx *Tx, tid string, ticket *jsonv.Object) error {
 	existing := attachmentStore{byName: map[string]attachmentBlob{}}
 	stored, err := tx.db.SQL.Query(
 		"SELECT name,data,mime FROM attachments WHERE ticket=?", tid)
@@ -300,7 +301,7 @@ func writeTicketAttachments(tx *Tx, tid string, ticket *pyjson.Object) error {
 		if err != nil {
 			return err
 		}
-		display := ticketStr(nameValue)
+		display := pathText(nameValue)
 		if display == "" {
 			display = "anhang"
 		}
@@ -333,7 +334,8 @@ type attachmentStore struct {
 	hasNull bool
 }
 
-// attachmentMatch entspricht dem Nachschlagen über `existing.get(name)`.
+// attachmentMatch schlägt einen vorhandenen Anhang nach seinem Namen nach;
+// nil steht für die Zeile ohne Namen.
 func attachmentMatch(existing attachmentStore, value any) (attachmentBlob, bool) {
 	if value == nil {
 		return existing.null, existing.hasNull
@@ -346,8 +348,7 @@ func attachmentMatch(existing attachmentStore, value any) (attachmentBlob, bool)
 	return blob, found
 }
 
-// NextTicketID entspricht store.next_id: Zähler lesen, fortschreiben und die
-// nächste ID liefern.
+// NextTicketID liest den Zähler, schreibt ihn fort und liefert die nächste ID.
 func (db *DB) NextTicketID(tx *Tx) (string, error) {
 	var raw any
 	err := tx.QueryRow("SELECT value FROM counter WHERE id=1").Scan(&raw)
@@ -385,7 +386,7 @@ type AttachmentBlobRow struct {
 	Data     []byte
 }
 
-// AttachmentBlobRows entspricht store.attachment_rows ohne Pfadbildung.
+// AttachmentBlobRows liefert die Anhänge ohne Pfadbildung.
 func (db *DB) AttachmentBlobRows(tid string) ([]AttachmentBlobRow, error) {
 	rows, err := db.SQL.Query(
 		"SELECT position,name,at,mime,data FROM attachments "+
@@ -474,7 +475,7 @@ func ticketBind(value any) (any, error) {
 			return int64(1), nil
 		}
 		return int64(0), nil
-	case pyjson.RawNumber:
+	case jsonv.RawNumber:
 		number, err := strconv.ParseFloat(string(typed), 64)
 		if err != nil {
 			return nil, fmt.Errorf("Ticket-Zahl ist ungültig: %s", string(typed))
@@ -502,16 +503,16 @@ func ticketInt(value any) (int64, error) {
 	case string:
 		number, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
 		if err != nil {
-			return 0, fmt.Errorf("Ticket-Zahl ist ungültig: %s", pyjson.Repr(typed))
+			return 0, fmt.Errorf("Ticket-Zahl ist ungültig: %s", jsonv.Quote(typed))
 		}
 		return number, nil
 	}
 	return 0, fmt.Errorf("Ticket-Zahl hat einen unbrauchbaren JSON-Wert (%T)", value)
 }
 
-// ticketStr entspricht str() für die Pfadbildung; Objekte und Listen ergeben
-// den leeren Text.
-func ticketStr(value any) string {
+// pathText bildet Werte als Text für die Pfadbildung ab; Objekte und Listen
+// ergeben den leeren Text.
+func pathText(value any) string {
 	switch typed := value.(type) {
 	case string:
 		return typed
@@ -520,7 +521,7 @@ func ticketStr(value any) string {
 	case int:
 		return strconv.Itoa(typed)
 	case float64:
-		return pyjson.Float(typed)
+		return jsonv.FormatFloat(typed)
 	case bool:
 		if typed {
 			return "True"
@@ -545,28 +546,28 @@ func ticketTruthy(value any) bool {
 		return typed != 0
 	case float64:
 		return typed != 0
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed) > 0
 	case []any:
 		return len(typed) > 0
-	case *pyjson.Object:
+	case *jsonv.Object:
 		return typed != nil && typed.Len() > 0
 	}
 	return true
 }
 
 // asTicketObject liefert einen Wert als Objekt; alles andere ist keines.
-func asTicketObject(value any) *pyjson.Object {
-	if object, ok := value.(*pyjson.Object); ok {
+func asTicketObject(value any) *jsonv.Object {
+	if object, ok := value.(*jsonv.Object); ok {
 		return object
 	}
 	return nil
 }
 
-// ticketArray entspricht `value or []`: nur echte Listen zählen.
+// ticketArray liefert nur echte Listen, sonst nil.
 func ticketArray(value any) []any {
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		return typed
 	case []any:
 		return typed
@@ -574,8 +575,9 @@ func ticketArray(value any) []any {
 	return nil
 }
 
-// fieldOrNil entspricht `obj.get(key)`; ein fehlendes Objekt hat keine Felder.
-func fieldOrNil(object *pyjson.Object, key string) any {
+// fieldOrNil liefert den Wert eines Feldes; ein fehlendes Objekt hat keine
+// Felder.
+func fieldOrNil(object *jsonv.Object, key string) any {
 	if object == nil {
 		return nil
 	}
@@ -583,7 +585,7 @@ func fieldOrNil(object *pyjson.Object, key string) any {
 	return value
 }
 
-// boolInt entspricht `1 if value else 0`.
+// boolInt macht aus einem Wahrheitswert 1 oder 0.
 func boolInt(flag bool) int {
 	if flag {
 		return 1

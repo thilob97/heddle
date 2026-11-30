@@ -1,4 +1,4 @@
-// `orchestrator start|stop|restart|status` – wie cli.cmd_orchestrator.
+// `orchestrator start|stop|restart|status`.
 package cli
 
 import (
@@ -8,7 +8,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/config"
 	"github.com/thilob97/heddle/internal/hc"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
@@ -17,7 +17,7 @@ import (
 
 func init() { register("orchestrator", cmdOrchestrator) }
 
-// cmdOrchestrator entspricht cli.cmd_orchestrator.
+// cmdOrchestrator verteilt start, stop, restart und status auf das Team.
 func cmdOrchestrator(args []string, env Env) error {
 	p, err := parse(args, spec{
 		switches: []string{"--json"},
@@ -67,7 +67,8 @@ func cmdOrchestrator(args []string, env Env) error {
 	}
 }
 
-// resolveTeam entspricht cli._resolve_team.
+// resolveTeam liefert das Team zum Namen; ohne Namen zählt das Repo-Team,
+// sonst das erste Team im Roster.
 func resolveTeam(data *roster.Data, raw string) (wake.Team, error) {
 	if raw != "" {
 		return wake.TeamByName(data, raw)
@@ -83,8 +84,8 @@ func resolveTeam(data *roster.Data, raw string) (wake.Team, error) {
 		if err != nil {
 			return wake.Team{}, err
 		}
-		if entry.Truthy() {
-			name, err := entry.Obj.GetOr("name").PyStr()
+		if entry.IsTruthy() {
+			name, err := entry.Obj.GetOr("name").ScalarText()
 			if err != nil {
 				return wake.Team{}, err
 			}
@@ -101,7 +102,8 @@ func resolveTeam(data *roster.Data, raw string) (wake.Team, error) {
 	return team, nil
 }
 
-// orchestratorStatus entspricht dem status-Zweig von cli.cmd_orchestrator.
+// orchestratorStatus gibt den Status des Orchestrator-Terminals aus, als JSON
+// oder Text.
 func orchestratorStatus(db *store.DB, data *roster.Data, team wake.Team, jsonOut bool, env Env) error {
 	state, err := orchestratorState(db, data, team)
 	if err != nil {
@@ -109,13 +111,13 @@ func orchestratorStatus(db *store.DB, data *roster.Data, team wake.Team, jsonOut
 	}
 	start, _ := state.Get(START_KEY)
 	failed := false
-	if value, ok := start.(pyjson.Value); ok && value.IsObject() {
+	if value, ok := start.(jsonv.Value); ok && value.IsObject() {
 		failed = value.Obj.GetOr("state").Text == "failed"
 	}
 	liveValue, _ := state.Get("live")
-	live := truthyLive(liveValue)
+	live := isLive(liveValue)
 	if jsonOut {
-		encoded, err := pyjson.Marshal(pyjson.ObjectValue(valueObjectOf(state)))
+		encoded, err := jsonv.Marshal(jsonv.ObjectValue(valueObjectOf(state)))
 		if err != nil {
 			return err
 		}
@@ -133,7 +135,7 @@ func orchestratorStatus(db *store.DB, data *roster.Data, team wake.Team, jsonOut
 		}
 		statusText := "ohne Status"
 		if value, ok := state.Get("status"); ok {
-			if text, ok := value.(pyjson.Value); ok && text.Truthy() {
+			if text, ok := value.(jsonv.Value); ok && text.IsTruthy() {
 				statusText = valueText(text)
 			}
 		}
@@ -151,14 +153,14 @@ func orchestratorStatus(db *store.DB, data *roster.Data, team wake.Team, jsonOut
 // START_KEY ist der JSON-Schlüssel des Startzustands in der Statusausgabe.
 const START_KEY = "start"
 
-// orchestratorState entspricht cli._orchestrator_state.
-func orchestratorState(db *store.DB, data *roster.Data, team wake.Team) (*pyjson.Object, error) {
+// orchestratorState sammelt Ziel- und Ist-Terminal sowie den letzten Start.
+func orchestratorState(db *store.DB, data *roster.Data, team wake.Team) (*jsonv.Object, error) {
 	targets := data.OrchestratorTargets(team.Name)
 	actual := ""
 	if len(targets) > 0 {
 		actual = targets[0]
 	}
-	var row pyjson.Value
+	var row jsonv.Value
 	hasRow := false
 	rows, err := hc.Ls(false)
 	if err != nil {
@@ -169,10 +171,10 @@ func orchestratorState(db *store.DB, data *roster.Data, team wake.Team) (*pyjson
 			continue
 		}
 		name := item.Obj.GetOr("name")
-		if name.Kind != pyjson.StringKind || !containsName(targets, name.Text) {
+		if name.Kind != jsonv.StringKind || !containsName(targets, name.Text) {
 			continue
 		}
-		if item.Obj.GetOr("state").Kind != pyjson.StringKind ||
+		if item.Obj.GetOr("state").Kind != jsonv.StringKind ||
 			item.Obj.GetOr("state").Text != "live" {
 			continue
 		}
@@ -214,15 +216,15 @@ func orchestratorState(db *store.DB, data *roster.Data, team wake.Team) (*pyjson
 			break
 		}
 	}
-	terminal := pyjson.Nil()
-	status := pyjson.Nil()
+	terminal := jsonv.Nil()
+	status := jsonv.Nil()
 	if hasRow {
 		terminal = row.Obj.GetOr("address")
 		status = row.Obj.GetOr("status")
 	}
-	startedValue := pyjson.Nil()
+	startedValue := jsonv.Nil()
 	if started != nil {
-		startedValue = pyjson.Value{Kind: pyjson.NumberKind,
+		startedValue = jsonv.Value{Kind: jsonv.NumberKind,
 			Text: fmt.Sprintf("%d", started.(int64))}
 	}
 	stateValue, err := wakeStartState(db, team)
@@ -230,7 +232,7 @@ func orchestratorState(db *store.DB, data *roster.Data, team wake.Team) (*pyjson
 		return nil, err
 	}
 	start := startValueOrNil(stateValue)
-	return pyjson.New().
+	return jsonv.New().
 		Set("team", team.Name).
 		Set("live", hasRow).
 		Set("name", actual).
@@ -241,21 +243,21 @@ func orchestratorState(db *store.DB, data *roster.Data, team wake.Team) (*pyjson
 }
 
 // wakeStartState liest den Startzustand als `any`-Wert.
-func wakeStartState(db *store.DB, team wake.Team) (pyjson.Value, error) {
+func wakeStartState(db *store.DB, team wake.Team) (jsonv.Value, error) {
 	return wake.StartState(db, team)
 }
 
 // startValueOrNil wandelt den Startzustand in das Ausgabemodell.
-func startValueOrNil(state pyjson.Value) pyjson.Value {
+func startValueOrNil(state jsonv.Value) jsonv.Value {
 	if !state.IsObject() {
-		return pyjson.Nil()
+		return jsonv.Nil()
 	}
 	return state
 }
 
 // valueObjectOf wandelt ein Ausgabeobjekt in das geordnete Modell.
-func valueObjectOf(object *pyjson.Object) *pyjson.ValueObject {
-	out := pyjson.NewValueObject()
+func valueObjectOf(object *jsonv.Object) *jsonv.ValueObject {
+	out := jsonv.NewValueObject()
 	for _, key := range object.Keys() {
 		value, _ := object.Get(key)
 		out.Set(key, orderedValue(value))
@@ -264,42 +266,42 @@ func valueObjectOf(object *pyjson.Object) *pyjson.ValueObject {
 }
 
 // orderedValue wandelt einen `any`-Wert in das geordnete Modell.
-func orderedValue(value any) pyjson.Value {
+func orderedValue(value any) jsonv.Value {
 	switch typed := value.(type) {
 	case string:
-		return pyjson.String(typed)
+		return jsonv.String(typed)
 	case int:
-		return pyjson.Integer(typed)
+		return jsonv.Integer(typed)
 	case int64:
-		return pyjson.Value{Kind: pyjson.NumberKind, Text: fmt.Sprintf("%d", typed)}
+		return jsonv.Value{Kind: jsonv.NumberKind, Text: fmt.Sprintf("%d", typed)}
 	case bool:
-		return pyjson.Boolean(typed)
-	case pyjson.Value:
+		return jsonv.Boolean(typed)
+	case jsonv.Value:
 		return typed
 	case nil:
-		return pyjson.Nil()
+		return jsonv.Nil()
 	}
-	return pyjson.Nil()
+	return jsonv.Nil()
 }
 
-// truthyLive liest das live-Feld.
-func truthyLive(value any) bool {
+// isLive liest das live-Feld.
+func isLive(value any) bool {
 	if typed, ok := value.(bool); ok {
 		return typed
 	}
 	return false
 }
 
-// valueText entspricht `str(value)` für die Statusausgabe.
+// valueText liefert den Text eines Werts für die Statusausgabe.
 func valueText(value any) string {
 	switch typed := value.(type) {
 	case string:
 		return typed
-	case pyjson.Value:
+	case jsonv.Value:
 		switch typed.Kind {
-		case pyjson.StringKind, pyjson.NumberKind:
+		case jsonv.StringKind, jsonv.NumberKind:
 			return typed.Text
-		case pyjson.BoolKind:
+		case jsonv.BoolKind:
 			if typed.Flag {
 				return "True"
 			}
@@ -427,10 +429,10 @@ func orchestratorRestart(db *store.DB, data *roster.Data, team wake.Team, actor 
 }
 
 // quietLive entspricht `hc.live()` mit leerer Menge im Fehlerfall.
-func quietLive() map[string]pyjson.Value {
+func quietLive() map[string]jsonv.Value {
 	live, err := hc.Live()
 	if err != nil {
-		return map[string]pyjson.Value{}
+		return map[string]jsonv.Value{}
 	}
 	return live
 }

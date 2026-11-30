@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -37,7 +37,7 @@ type verifyWorker struct {
 
 // ticketShell sind die Felder, die verify/verdict/handover vom Ticket lesen.
 type ticketShell struct {
-	ticket   *pyjson.Object
+	ticket   *jsonv.Object
 	id       string
 	worktree string
 	repo     string
@@ -60,8 +60,8 @@ func loadShell(db *store.DB, rawID string) (*ticketShell, error) {
 	return shell, nil
 }
 
-// textField entspricht `str(ticket.get(key) or "")` für Textfelder.
-func textField(ticket *pyjson.Object, key string) string {
+// textField liest ein Textfeld eines Tickets; fehlt es, kommt "".
+func textField(ticket *jsonv.Object, key string) string {
 	value, _ := ticket.Get(key)
 	text, ok := value.(string)
 	if !ok {
@@ -70,7 +70,7 @@ func textField(ticket *pyjson.Object, key string) string {
 	return text
 }
 
-// short entspricht cli._short.
+// short kürzt einen Hash für die Ausgabe; leer wird zum Gedankenstrich.
 func short(value string) string {
 	if value == "" {
 		return "—"
@@ -82,7 +82,7 @@ func short(value string) string {
 	return value
 }
 
-// cmdVerify entspricht cli.cmd_verify.
+// cmdVerify startet die Prüfung eines Tickets und wartet auf das Ergebnis.
 func cmdVerify(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 1 {
@@ -138,6 +138,9 @@ func cmdVerify(args []string, env Env) error {
 		worker, startErr = startDetachedVerify(shell, actor)
 		if startErr == nil {
 			runID = worker.runID
+			fmt.Fprintf(env.Stderr,
+				"Lauf #%d: gestartet auf HEAD %s; sein Ergebnis wird abgewartet\n",
+				runID, short(head))
 		}
 	}()
 	if startErr != nil {
@@ -177,7 +180,7 @@ func cmdVerify(args []string, env Env) error {
 	return nil
 }
 
-// startDetachedVerify entspricht cli._start_detached_verify.
+// startDetachedVerify startet den Prüflauf als Kindprozess mit Run- und Logdatei.
 func startDetachedVerify(shell *ticketShell, actor string) (*verifyWorker, error) {
 	runFile := filepath.Join(pipelineRunDir(),
 		fmt.Sprintf("start-%s-%d-%d.run", shell.id, os.Getpid(), time.Now().UnixNano()))
@@ -220,7 +223,7 @@ func startDetachedVerify(shell *ticketShell, actor string) (*verifyWorker, error
 	return &verifyWorker{command: cmd, done: done, logPath: finalLog, runID: runID}, nil
 }
 
-// awaitRunFile entspricht cli._await_run_file.
+// awaitRunFile wartet auf die Run-Datei des Kindes und liefert deren Exit-Code.
 func awaitRunFile(cmd *exec.Cmd, done <-chan error, runFile, logPath string) (int64, error) {
 	deadline := time.Now().Add(60 * time.Second)
 	for {
@@ -289,7 +292,7 @@ func (worker *verifyWorker) exitCode() int {
 	return exitStatus(worker.command)
 }
 
-// workerError entspricht cli._worker_error.
+// workerError liest die Fehlerzeile des Prüf-Arbeiters.
 func workerError(path string) string {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -304,8 +307,8 @@ func workerError(path string) string {
 	return ""
 }
 
-// recordVerify entspricht cli._record_verify: Checks und Ereignis genau
-// einmal je Lauf schreiben; die Lauf-Id entscheidet.
+// recordVerify schreibt Checks und Ereignis genau einmal je Lauf; die Lauf-Id
+// entscheidet.
 func recordVerify(db *store.DB, ticketID, actor string, result pipeline.Result) (string, error) {
 	freshID := ""
 	err := db.Locked(func(tx *store.Tx) error {
@@ -319,7 +322,7 @@ func recordVerify(db *store.DB, ticketID, actor string, result pipeline.Result) 
 		}
 		freshID = id
 		current, _ := ticket.Get("checks")
-		if checks, ok := current.(*pyjson.Object); ok {
+		if checks, ok := current.(*jsonv.Object); ok {
 			if value, found := checks.Get("run_id"); found {
 				if stored, isInt := value.(int64); isInt && stored == result.RunID {
 					return nil
@@ -330,7 +333,7 @@ func recordVerify(db *store.DB, ticketID, actor string, result pipeline.Result) 
 		if err != nil {
 			return err
 		}
-		checks := pyjson.New().
+		checks := jsonv.New().
 			Set("state", result.State).
 			Set("head", result.Head).
 			Set("at", at).
@@ -351,8 +354,7 @@ func recordVerify(db *store.DB, ticketID, actor string, result pipeline.Result) 
 	return freshID, nil
 }
 
-// cmdVerifyWorker entspricht cli.cmd_verify_worker: der eigentliche Lauf im
-// gelösten Kind.
+// cmdVerifyWorker ist der eigentliche Lauf im gelösten Kind.
 func cmdVerifyWorker(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from", "--run-file"}})
 	if err != nil || len(p.rest) != 1 || !present(p, "--run-file") {
@@ -424,7 +426,7 @@ func pipelineRunDir() string {
 	return path
 }
 
-// dirExists entspricht os.path.isdir.
+// dirExists meldet, ob der Pfad ein Verzeichnis ist.
 func dirExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()

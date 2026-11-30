@@ -1,23 +1,22 @@
-// Start, Schlaflücke und Leerlauf eines Team-Orchestrators, wie
-// tick._tick_orchestrator.
+// Start, Schlaflücke und Leerlauf eines Team-Orchestrators.
 package tick
 
 import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
 )
 
-// tickOrchestrator entspricht tick._tick_orchestrator: wurde etwas
-// geschrieben bzw. neu gestartet?
+// tickOrchestrator prüft Start, Schlaflücke und Leerlauf eines
+// Team-Orchestrators und meldet, ob etwas geschrieben bzw. neu gestartet wurde.
 func tickOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, team wake.Team,
-	live map[string]pyjson.Value, result *Result, dry bool) (bool, error) {
+	live map[string]jsonv.Value, result *Result, dry bool) (bool, error) {
 	teamName := team.Name
-	row := pyjson.Nil()
+	row := jsonv.Nil()
 	hasRow := false
 	if data != nil {
 		for _, target := range data.OrchestratorTargets(teamName) {
@@ -61,7 +60,7 @@ func tickOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, team wake.T
 			return false, nil
 		}
 		// state.state == "pending" und eine Schlaflücke: Frist beginnt neu.
-		if state.Obj.GetOr("state").Kind == pyjson.StringKind &&
+		if state.Obj.GetOr("state").Kind == jsonv.StringKind &&
 			state.Obj.GetOr("state").Text == "pending" {
 			gap, err := wake.SleepGap(db, &now)
 			if err != nil {

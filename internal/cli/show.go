@@ -6,13 +6,13 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
 func init() { register("show", cmdShow) }
 
-// cmdShow: `show ID [--json]` – wie cli.cmd_show.
+// cmdShow: `show ID [--json]` zeigt ein Ticket.
 func cmdShow(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--json"}})
 	if err != nil || len(p.rest) != 1 {
@@ -48,7 +48,7 @@ func cmdShow(args []string, env Env) error {
 	if p.switches["--json"] {
 		ticket.Set("cost", cost)
 		ticket.Set("waits", waits)
-		text, err := pyjson.MarshalString(ticket)
+		text, err := jsonv.MarshalString(ticket)
 		if err != nil {
 			return err
 		}
@@ -60,7 +60,7 @@ func cmdShow(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	all := make([]*pyjson.Object, 0, len(rows))
+	all := make([]*jsonv.Object, 0, len(rows))
 	for _, item := range rows {
 		child, err := index.Ticket(item)
 		if err != nil {

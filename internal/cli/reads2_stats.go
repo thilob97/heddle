@@ -9,7 +9,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
@@ -17,8 +17,8 @@ import (
 
 func init() { register("stats", cmdStats) }
 
-// optionalRoster entspricht agents.load(required=False): fehlt der Roster,
-// gibt es keinen; ein unlesbarer Roster ist ein Fehler.
+// optionalRoster lädt den Roster; fehlt er, gibt es keinen, ein unlesbarer ist
+// ein Fehler.
 func optionalRoster(db *store.DB) (*roster.Data, error) {
 	data, err := roster.Load(db)
 	if err == nil {
@@ -32,12 +32,12 @@ func optionalRoster(db *store.DB) (*roster.Data, error) {
 }
 
 // allTicketObjects liefert alle Tickets als Lesemodell, nach Nummer.
-func allTicketObjects(db *store.DB) ([]*pyjson.Object, error) {
+func allTicketObjects(db *store.DB) ([]*jsonv.Object, error) {
 	rows, err := db.AllTicketData()
 	if err != nil {
 		return nil, err
 	}
-	tickets := make([]*pyjson.Object, 0, len(rows))
+	tickets := make([]*jsonv.Object, 0, len(rows))
 	for _, row := range rows {
 		ticket, err := index.Ticket(row)
 		if err != nil {
@@ -48,8 +48,8 @@ func allTicketObjects(db *store.DB) ([]*pyjson.Object, error) {
 	return tickets, nil
 }
 
-// rosterTeam prüft `--team` wie cmd_stats: ohne Roster ein Hinweis, sonst
-// muss das Team existieren.
+// rosterTeam prüft `--team`: ohne Roster ein Hinweis, sonst muss das Team
+// existieren.
 func rosterTeam(data *roster.Data, team *string, missing string) error {
 	if team == nil {
 		return nil
@@ -95,7 +95,7 @@ func cmdStats(args []string, env Env) error {
 		return reportsUserError(err)
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.MarshalString(payload)
+		text, err := jsonv.MarshalString(payload)
 		if err != nil {
 			return err
 		}
@@ -103,14 +103,14 @@ func cmdStats(args []string, env Env) error {
 		return nil
 	}
 	teams, _ := payload.Get("teams")
-	rows, _ := teams.(pyjson.Array)
+	rows, _ := teams.(jsonv.Array)
 	var out strings.Builder
 	fmt.Fprintf(&out, "%s%s%s%s\n", padRune("Team", 16), leftPad("Summe", 10),
 		leftPad("Heute", 10), leftPad("Tickets", 9))
 	var counts int64
 	var total, today float64
 	for _, value := range rows {
-		row, ok := value.(*pyjson.Object)
+		row, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -138,7 +138,7 @@ func cmdStats(args []string, env Env) error {
 }
 
 // stringField entspricht `row[key]` für Textfelder.
-func stringField(row *pyjson.Object, key string) string {
+func stringField(row *jsonv.Object, key string) string {
 	value, _ := row.Get(key)
 	text, ok := value.(string)
 	if !ok {
@@ -148,14 +148,14 @@ func stringField(row *pyjson.Object, key string) string {
 }
 
 // intField entspricht `row[key]` für ganze Zahlen.
-func intField(row *pyjson.Object, key string) int64 {
+func intField(row *jsonv.Object, key string) int64 {
 	value, _ := row.Get(key)
 	number, _ := value.(int64)
 	return number
 }
 
 // floatField entspricht `row[key]` für Kosten.
-func floatField(row *pyjson.Object, key string) float64 {
+func floatField(row *jsonv.Object, key string) float64 {
 	value, _ := row.Get(key)
 	switch typed := value.(type) {
 	case float64:

@@ -127,9 +127,9 @@ func WatcherInstalled() bool {
 // Pfad; ein `brew upgrade` entfernt das Cellar-Verzeichnis der alten Version.
 func ProgramPath() string { return selfpath.Stable(selfpath.Executable()) }
 
-// StandardHome entspricht tick.standard_home: der Datenort, den der Wächter
-// ohne die Shell-Umgebung liest – der Dateiwert `home`, sonst der eingebaute
-// Standard (`~/.local/share/heddle`).
+// StandardHome liefert den Datenort, den der Wächter ohne die Shell-Umgebung
+// liest – der Dateiwert `home`, sonst der eingebaute Standard
+// (`~/.local/share/heddle`).
 func StandardHome() string {
 	if value, ok := envconfig.Standard("HEDDLE_HOME"); ok {
 		return abs(expandUser(value))
@@ -187,10 +187,10 @@ func autostartPath(path string) bool {
 		filepath.Base(filepath.Dir(filepath.Dir(bin))) == "opt"
 }
 
-// TickDisabled entspricht store.tick_disabled: Marke `meta.tick_off`.
+// TickDisabled meldet die Marke `meta.tick_off`.
 func TickDisabled(db *store.DB) (bool, error) { return hasMeta(db, "tick_off") }
 
-// homeDeviation entspricht tick._home_deviation.
+// homeDeviation meldet eine Abweichung des HEDDLE_HOME vom Standard.
 func homeDeviation() (string, error) {
 	current, err := store.Home()
 	if err != nil {
@@ -205,7 +205,7 @@ func homeDeviation() (string, error) {
 	return "", nil
 }
 
-// Install entspricht tick.install im Wächter des laufenden Systems.
+// Install legt den Wächter des laufenden Systems an.
 func Install(db *store.DB) (string, bool, string, error) {
 	platform, ok := currentWatcher()
 	if !ok {
@@ -214,7 +214,7 @@ func Install(db *store.DB) (string, bool, string, error) {
 	return platform.install(db)
 }
 
-// Uninstall entspricht tick.uninstall im Wächter des laufenden Systems.
+// Uninstall entfernt den Wächter des laufenden Systems.
 func Uninstall(db *store.DB, keepOff bool) (string, bool, string, error) {
 	platform, ok := currentWatcher()
 	if !ok {
@@ -224,8 +224,8 @@ func Uninstall(db *store.DB, keepOff bool) (string, bool, string, error) {
 	return platform.uninstall(db, keepOff)
 }
 
-// EnsureInstalled entspricht tick.ensure_installed: fehlenden Auftrag
-// anlegen, einen Auftrag mit abweichendem `HEDDLE_HOME` vorher ersetzen.
+// EnsureInstalled legt einen fehlenden Auftrag an und ersetzt vorher einen
+// Auftrag mit abweichendem `HEDDLE_HOME`.
 func EnsureInstalled(db *store.DB) (string, error) {
 	platform, ok := currentWatcher()
 	if !ok {
@@ -293,8 +293,8 @@ func runSchedulerCommand(name string, args ...string) (bool, string) {
 	}
 }
 
-// atomicWrite entspricht store.atomic_write: temporäre Datei, fsync, Rechte,
-// dann an ihren Platz.
+// atomicWrite schreibt über eine temporäre Datei mit fsync und Rechten an
+// ihren Platz.
 func atomicWrite(path, text string, mode os.FileMode) error {
 	folder := filepath.Dir(path)
 	if err := os.MkdirAll(folder, 0o777); err != nil {

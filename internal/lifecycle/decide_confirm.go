@@ -1,5 +1,5 @@
 // Bestätigen von Entscheidungen und Lehren: Vorschlag entfernen, Repo-Datei
-// schreiben, committen (repos.append_decision/append_lesson).
+// schreiben, committen.
 package lifecycle
 
 import (
@@ -7,7 +7,8 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// DecideConfirm entspricht dem confirm-Zweig von cmd_decide.
+// DecideConfirm übernimmt einen Entscheidungsvorschlag in die Repo-Datei und
+// schreibt das decision-Ereignis.
 func DecideConfirm(db *store.DB, rawID, proposalRef, actor string) (string, error) {
 	var line string
 	err := db.Locked(func(tx *store.Tx) error {
@@ -61,7 +62,8 @@ func DecideConfirm(db *store.DB, rawID, proposalRef, actor string) (string, erro
 	return line, nil
 }
 
-// LessonConfirm entspricht dem confirm-Zweig von cmd_lesson.
+// LessonConfirm übernimmt einen Lehrenvorschlag in die Repo-Datei und
+// schreibt das lesson-Ereignis.
 func LessonConfirm(db *store.DB, rawID, proposalRef, actor string) (string, error) {
 	var line string
 	err := db.Locked(func(tx *store.Tx) error {

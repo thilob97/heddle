@@ -23,8 +23,8 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -46,7 +46,7 @@ type Result struct {
 	Stdout string
 	Stderr string
 	// Code ist der Exit-Code; endete der Prozess durch ein Signal, ist er
-	// wie in Python negativ (-SIGTERM).
+	// negativ.
 	Code int
 	// Signal ist die Signalnummer bei einem Signalende, sonst 0.
 	Signal int
@@ -70,7 +70,7 @@ func (r Result) Failed(t *testing.T) Result {
 	return r
 }
 
-// Combined sind beide Ausgabeströme, wie Python sie oft zusammen prüft.
+// Combined liefert beide Ausgabeströme zusammen.
 func (r Result) Combined() string { return r.Stdout + r.Stderr }
 
 const defaultTimeout = 120 * time.Second
@@ -278,7 +278,6 @@ func (c *Case) RemoveProgram(name string) {
 	for _, candidate := range []string{
 		filepath.Join(c.Bin, name),
 		filepath.Join(c.Bin, name+".exe"),
-		filepath.Join(c.Bin, name+".py"),
 		filepath.Join(c.Bin, name+".sh"),
 		filepath.Join(c.Bin, name+".cmd"),
 	} {
@@ -931,8 +930,8 @@ func (c *Case) openDB() *store.DB {
 }
 
 // Ticket liest das Ticket direkt aus der Ablage (wie store.load, ohne
-// Lesemodell). Für die Python-Entsprechung `self.ticket(tid)` — inklusive
-// `waits`, `cost` und Anhang-Cachefeldern — TicketModel benutzen.
+// Lesemodell). Für die Variante mit `waits`, `cost` und Anhang-Cachefeldern
+// TicketModel benutzen.
 func (c *Case) Ticket(tid string) map[string]any {
 	c.T.Helper()
 	db := c.openDB()
@@ -945,15 +944,15 @@ func (c *Case) Ticket(tid string) map[string]any {
 	if err != nil {
 		c.T.Fatalf("Ticket %s: %v", tid, err)
 	}
-	text, err := pyjson.MarshalString(ticket)
+	text, err := jsonv.MarshalString(ticket)
 	if err != nil {
 		c.T.Fatalf("Ticket %s: %v", tid, err)
 	}
 	return DecodeAny(c, text).(map[string]any)
 }
 
-// TicketModel liest read_models["ticket:<tid>"] wie Python support.ticket:
-// das gespeicherte Lesemodell mit `waits`, `cost` und den Anhangfeldern
+// TicketModel liest read_models["ticket:<tid>"]: das gespeicherte
+// Lesemodell mit `waits`, `cost` und den Anhangfeldern
 // (`cache_path`, `mime`, ggf. aktualisierter `path`). Fehlt es, schlägt der
 // Test fehl; ein Befehl wie `new`, `show` oder `index` schreibt es.
 func (c *Case) TicketModel(tid string) map[string]any {
@@ -969,9 +968,9 @@ func (c *Case) TicketModel(tid string) map[string]any {
 	return DecodeAny(c, text).(map[string]any)
 }
 
-// PatchTicket überschreibt Felder direkt in der Ablage (wie support.py
-// patch_ticket) und frischt das Ticket-Lesemodell `ticket:<tid>` auf. Den
-// Index baut weiterhin `index` bzw. der nächste CLI-Befehl.
+// PatchTicket überschreibt Felder direkt in der Ablage und frischt das
+// Ticket-Lesemodell `ticket:<tid>` auf. Den Index baut weiterhin `index` bzw.
+// der nächste CLI-Befehl.
 func (c *Case) PatchTicket(tid string, fields map[string]any) map[string]any {
 	return c.patchTicket(tid, fields)
 }
@@ -1384,7 +1383,7 @@ func hasKey(data map[string]any, key string) bool {
 
 func (c *Case) writeRosterData(data map[string]any) {
 	c.T.Helper()
-	text, err := pyjson.MarshalString(toPyJSON(data))
+	text, err := jsonv.MarshalString(toPyJSON(data))
 	if err != nil {
 		c.T.Fatalf("Roster schreiben: %v", err)
 	}
@@ -1928,12 +1927,12 @@ func realPath(path string) string {
 	return path
 }
 
-// toPyJSON macht native Go-Werte für den pyjson-Encoder tauglich. Zahlen aus
+// toPyJSON macht native Go-Werte für den jsonv-Encoder tauglich. Zahlen aus
 // gelesenem JSON sind json.Number und bleiben exakt.
 func toPyJSON(value any) any {
 	switch typed := value.(type) {
 	case map[string]any:
-		object := pyjson.New()
+		object := jsonv.New()
 		keys := make([]string, 0, len(typed))
 		for key := range typed {
 			keys = append(keys, key)
@@ -1944,25 +1943,25 @@ func toPyJSON(value any) any {
 		}
 		return object
 	case []any:
-		out := make(pyjson.Array, 0, len(typed))
+		out := make(jsonv.Array, 0, len(typed))
 		for _, item := range typed {
 			out = append(out, toPyJSON(item))
 		}
 		return out
 	case []map[string]any:
-		out := make(pyjson.Array, 0, len(typed))
+		out := make(jsonv.Array, 0, len(typed))
 		for _, item := range typed {
 			out = append(out, toPyJSON(item))
 		}
 		return out
 	case []string:
-		out := make(pyjson.Array, 0, len(typed))
+		out := make(jsonv.Array, 0, len(typed))
 		for _, item := range typed {
 			out = append(out, item)
 		}
 		return out
 	case json.Number:
-		return pyjson.RawNumber(typed.String())
+		return jsonv.RawNumber(typed.String())
 	case float64, float32, int, int64, int32, bool, string, nil:
 		return value
 	default:

@@ -8,13 +8,14 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/hc"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// endClosedSessions entspricht tick._end_closed_sessions.
-func endClosedSessions(tickets []*pyjson.Object, live map[string]pyjson.Value,
+// endClosedSessions beendet die Sessions erledigter Tickets in der
+// Reihenfolge von `hc ls`.
+func endClosedSessions(tickets []*jsonv.Object, live map[string]jsonv.Value,
 	order []string, result *Result, dry bool) {
 	for _, ticket := range tickets {
 		status := ticketText(ticket, "status")
@@ -36,9 +37,9 @@ func endClosedSessions(tickets []*pyjson.Object, live map[string]pyjson.Value,
 	}
 }
 
-// ticketTerminals entspricht agents.ticket_terminals in der Reihenfolge von
+// ticketTerminals liefert die Sessions eines Tickets in der Reihenfolge von
 // `hc ls`.
-func ticketTerminals(ticket *pyjson.Object, live map[string]pyjson.Value,
+func ticketTerminals(ticket *jsonv.Object, live map[string]jsonv.Value,
 	order []string) []string {
 	tid := strings.ToUpper(ticketText(ticket, "id"))
 	if tid == "" {
@@ -53,7 +54,7 @@ func ticketTerminals(ticket *pyjson.Object, live map[string]pyjson.Value,
 		labels := row.Obj.GetOr("labels")
 		if labels.IsObject() {
 			label := labels.Obj.GetOr("heddle.ticket")
-			if label.Kind == pyjson.StringKind && strings.ToUpper(label.Text) == tid {
+			if label.Kind == jsonv.StringKind && strings.ToUpper(label.Text) == tid {
 				found = append(found, name)
 				continue
 			}
@@ -65,12 +66,12 @@ func ticketTerminals(ticket *pyjson.Object, live map[string]pyjson.Value,
 	return found
 }
 
-// saveTicket entspricht store.save (touch).
-func saveTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object) error {
+// saveTicket schreibt das Ticket mit aktualisiertem Zeitstempel.
+func saveTicket(db *store.DB, tx *store.Tx, ticket *jsonv.Object) error {
 	return lifecycle.SaveTicket(db, tx, ticket, true)
 }
 
-// alarmStale entspricht dem `stale` aus store.tick_alarm; ein absichtlich
+// alarmStale meldet, ob der letzte Tick zu lange zurückliegt; ein absichtlich
 // abgeschalteter Wächter ist nie stale.
 func alarmStale(db *store.DB, now int64) (bool, error) {
 	raw, found, err := db.MetaValue("last_tick")
@@ -95,7 +96,7 @@ func alarmStale(db *store.DB, now int64) (bool, error) {
 	return age > tickAlarmMS, nil
 }
 
-// setLastTick entspricht store.set_last_tick.
+// setLastTick schreibt den Zeitpunkt des letzten Ticks.
 func setLastTick(db *store.DB, tx *store.Tx) error {
 	now, err := clock.NowMS()
 	if err != nil {

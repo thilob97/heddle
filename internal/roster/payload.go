@@ -1,6 +1,6 @@
 package roster
 
-// Die Leseansicht des Rosters für `heddle roster` (config.payload).
+// Die Leseansicht des Rosters für `heddle roster`.
 
 import (
 	"sort"
@@ -9,8 +9,8 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Payload entspricht config.payload: der komplette Roster mit abgeleiteten
-// Feldern. `live` ist hc.live, darf aber leer sein.
+// Payload liefert den kompletten Roster mit abgeleiteten Feldern. `live` sind
+// die laufenden Terminals, darf aber leer sein.
 func Payload(db *store.DB, d *Data, live map[string]Value) (Value, error) {
 	expansion, err := d.Expansion()
 	if err != nil {
@@ -23,7 +23,7 @@ func Payload(db *store.DB, d *Data, live map[string]Value) (Value, error) {
 	openCounts := OpenTicketCounts(tickets)
 	rows := []Value{}
 	for _, entry := range expansion.Agents {
-		name, err := entry.Obj.GetOr("name").PyStr()
+		name, err := entry.Obj.GetOr("name").ScalarText()
 		if err != nil {
 			return Value{}, err
 		}
@@ -43,7 +43,7 @@ func Payload(db *store.DB, d *Data, live map[string]Value) (Value, error) {
 		if err != nil {
 			return Value{}, err
 		}
-		prompt, err := entry.Obj.GetOr("prompt").PyStr()
+		prompt, err := entry.Obj.GetOr("prompt").ScalarText()
 		if err != nil {
 			return Value{}, err
 		}
@@ -96,7 +96,7 @@ func Payload(db *store.DB, d *Data, live map[string]Value) (Value, error) {
 	), nil
 }
 
-// agentSessions entspricht config._sessions: Terminals eines Agenten.
+// agentSessions liefert die Terminals eines Agenten.
 func agentSessions(name string, live map[string]Value) ([]Value, error) {
 	prefix := "heddle-" + strings.ToLower(name) + "-"
 	rows := []Value{}
@@ -118,7 +118,7 @@ func agentSessions(name string, live map[string]Value) ([]Value, error) {
 			address = row.Obj.GetOr("address")
 			status = row.Obj.GetOr("status")
 		}
-		if !address.Truthy() {
+		if !address.IsTruthy() {
 			address = String(terminal)
 		}
 		rows = append(rows, Fields(
@@ -133,7 +133,7 @@ func agentSessions(name string, live map[string]Value) ([]Value, error) {
 	return rows, nil
 }
 
-// agentLabel entspricht config._agent_of: `heddle.agent` aus den Labels.
+// agentLabel liest `heddle.agent` aus den Labels.
 func agentLabel(row Value) (string, error) {
 	if !row.IsObject() {
 		return "", nil
@@ -143,8 +143,8 @@ func agentLabel(row Value) (string, error) {
 		return "", nil
 	}
 	value := labels.Obj.GetOr("heddle.agent")
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }

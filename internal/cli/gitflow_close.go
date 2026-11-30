@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/gitflow"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
 )
@@ -18,7 +18,7 @@ func init() {
 	register("drop", cmdDrop)
 }
 
-// cmdClose entspricht cli.cmd_close.
+// cmdClose schließt ein Ticket mit Commit-Hash, optionaler Notiz und Akteur.
 func cmdClose(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--commit", "--note", "--from"}})
 	if err != nil || len(p.rest) != 1 {
@@ -111,7 +111,7 @@ func cmdClose(args []string, env Env) error {
 	}
 	ticket.Set("status", "done")
 	ticket = withoutKey(ticket, "stall")
-	ticket.Set("waiting", pyjson.Array{})
+	ticket.Set("waiting", jsonv.Array{})
 	note := strings.TrimSpace(p.values["--note"])
 	text := "Abgeschlossen: Arbeit liegt auf " + base + " @ " + short(commit)
 	if note != "" {
@@ -133,7 +133,7 @@ func cmdClose(args []string, env Env) error {
 	return autostartUnblocked(db, id, env)
 }
 
-// cmdDrop entspricht cli.cmd_drop.
+// cmdDrop verwirft ein Ticket mit Akteur und Grund.
 func cmdDrop(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) != 2 {
@@ -177,7 +177,7 @@ func cmdDrop(args []string, env Env) error {
 		}
 		ticket.Set("status", "dropped")
 		ticket = withoutKey(ticket, "stall")
-		ticket.Set("waiting", pyjson.Array{})
+		ticket.Set("waiting", jsonv.Array{})
 		if err := lifecycle.AddCommentWithMentions(db, tx, ticket, actor, reason,
 			wake.Mentions(reason, known)); err != nil {
 			return err

@@ -20,7 +20,7 @@ func TestNormalizeID(t *testing.T) {
 	}
 	var fault UserError
 	_, err := NormalizeID("quatsch")
-	if !errors.As(err, &fault) || fault.Msg != "Ungültige Ticket-ID: 'quatsch' (erwartet T-1)" {
+	if !errors.As(err, &fault) || fault.Msg != "Ungültige Ticket-ID: \"quatsch\" (erwartet T-1)" {
 		t.Errorf("Fehler = %v", err)
 	}
 }

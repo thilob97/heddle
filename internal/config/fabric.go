@@ -1,4 +1,4 @@
-// Fabrics anlegen, ändern und entfernen (config.py, Abschnitt „Fabrics").
+// Fabrics anlegen, ändern und entfernen.
 package config
 
 import (
@@ -8,7 +8,7 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// AddFabric entspricht config.add_fabric.
+// AddFabric legt einen Fabric-Eintrag an.
 func AddFabric(db *store.DB, actor, name string, note *string) (roster.Value, error) {
 	var entry roster.Value
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -42,7 +42,7 @@ func AddFabric(db *store.DB, actor, name string, note *string) (roster.Value, er
 	return entry, err
 }
 
-// EditFabric entspricht config.edit_fabric.
+// EditFabric ändert einen Fabric-Eintrag.
 func EditFabric(db *store.DB, actor, name string, rename, note *string) (string, error) {
 	message := ""
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -112,7 +112,7 @@ func EditFabric(db *store.DB, actor, name string, rename, note *string) (string,
 	return message, err
 }
 
-// RemoveFabric entspricht config.remove_fabric.
+// RemoveFabric entfernt einen Fabric-Eintrag.
 func RemoveFabric(db *store.DB, actor, name string) (string, error) {
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
 		if err := data.EnsureFabrics(); err != nil {
@@ -131,7 +131,7 @@ func RemoveFabric(db *store.DB, actor, name string) (string, error) {
 			return "", err
 		}
 		for _, teamEntry := range teams {
-			if !teamEntry.IsObject() || !teamEntry.Obj.GetOr("name").Truthy() {
+			if !teamEntry.IsObject() || !teamEntry.Obj.GetOr("name").IsTruthy() {
 				continue
 			}
 			if roster.FabricOfTeam(teamEntry) != name {

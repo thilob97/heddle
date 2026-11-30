@@ -1,6 +1,5 @@
-// Package index baut die Lesemodelle nach, die fablib.index, fablib.render
-// und fablib.costs liefern: Ticket-Einträge, Textausgaben, Inbox, Kosten,
-// Liegezeiten und Alarme.
+// Package index baut die Lesemodelle: Ticket-Einträge, Textausgaben, Inbox,
+// Kosten, Liegezeiten und Alarme.
 package index
 
 import (
@@ -8,21 +7,21 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
 // asObject liefert den Wert nur, wenn er ein JSON-Objekt ist.
-func asObject(value any) *pyjson.Object {
-	object, _ := value.(*pyjson.Object)
+func asObject(value any) *jsonv.Object {
+	object, _ := value.(*jsonv.Object)
 	return object
 }
 
 // asArray liefert den Wert nur, wenn er eine JSON-Liste ist.
-// arrayType meldet, ob der Wert eine JSON-Liste ist – auch eine leere.
-// `asArray` allein unterscheidet [] nicht von nil, Python aber schon.
+// arrayType meldet, ob der Wert eine JSON-Liste ist – auch eine leere;
+// asArray allein unterscheidet eine leere Liste nicht von nil.
 func arrayType(value any) bool {
 	switch value.(type) {
-	case pyjson.Array, []any:
+	case jsonv.Array, []any:
 		return true
 	}
 	return false
@@ -30,7 +29,7 @@ func arrayType(value any) bool {
 
 func asArray(value any) []any {
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		return []any(typed)
 	case []any:
 		return typed
@@ -38,8 +37,8 @@ func asArray(value any) []any {
 	return nil
 }
 
-// truthy bildet Pythons Wahrheitswert für die hier vorkommenden Typen ab.
-func truthy(value any) bool {
+// isTruthy bildet den Wahrheitswert für die hier vorkommenden Typen ab.
+func isTruthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return false
@@ -53,9 +52,9 @@ func truthy(value any) bool {
 		return typed != 0
 	case float64:
 		return typed != 0
-	case *pyjson.Object:
+	case *jsonv.Object:
 		return typed.Len() > 0
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed) > 0
 	case []any:
 		return len(typed) > 0
@@ -63,8 +62,8 @@ func truthy(value any) bool {
 	return true
 }
 
-// pyStr bildet str() für die Werte ab, die in Ausgaben vorkommen.
-func pyStr(value any) string {
+// formatText bildet Werte als Text ab, wie er in Ausgaben vorkommt.
+func formatText(value any) string {
 	switch typed := value.(type) {
 	case nil:
 		return "None"
@@ -80,72 +79,72 @@ func pyStr(value any) string {
 	case int64:
 		return strconv.FormatInt(typed, 10)
 	case float64:
-		return pyjson.Float(typed)
-	case *pyjson.Object:
-		return reprObject(typed)
-	case pyjson.Array:
-		return reprArray(typed)
+		return jsonv.FormatFloat(typed)
+	case *jsonv.Object:
+		return formatObject(typed)
+	case jsonv.Array:
+		return formatArray(typed)
 	case []any:
-		return reprArray(typed)
+		return formatArray(typed)
 	}
 	return ""
 }
 
-func reprObject(object *pyjson.Object) string {
+func formatObject(object *jsonv.Object) string {
 	parts := make([]string, 0, object.Len())
 	for _, key := range object.Keys() {
 		value, _ := object.Get(key)
-		parts = append(parts, pyjson.Repr(key)+": "+pyRepr(value))
+		parts = append(parts, jsonv.Quote(key)+": "+formatValue(value))
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }
 
-func reprArray(array []any) string {
+func formatArray(array []any) string {
 	parts := make([]string, 0, len(array))
 	for _, value := range array {
-		parts = append(parts, pyRepr(value))
+		parts = append(parts, formatValue(value))
 	}
 	return "[" + strings.Join(parts, ", ") + "]"
 }
 
-func pyRepr(value any) string {
+func formatValue(value any) string {
 	switch typed := value.(type) {
 	case string:
-		return pyjson.Repr(typed)
+		return jsonv.Quote(typed)
 	case nil:
 		return "None"
-	case *pyjson.Object:
-		return reprObject(typed)
-	case pyjson.Array:
-		return reprArray(typed)
+	case *jsonv.Object:
+		return formatObject(typed)
+	case jsonv.Array:
+		return formatArray(typed)
 	case []any:
-		return reprArray(typed)
+		return formatArray(typed)
 	}
-	return pyStr(value)
+	return formatText(value)
 }
 
-// orDefault entspricht `value or default` für Textfelder: leere Werte und
-// None werden ersetzt, andere Werte als Text ausgegeben.
+// orDefault ersetzt leere Werte und nil durch den Vorgabetext; andere Werte
+// werden als Text ausgegeben.
 func orDefault(value any, fallback string) string {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return fallback
 	}
-	return pyStr(value)
+	return formatText(value)
 }
 
-// joinPy entspricht `", ".join(liste)`.
-func joinPy(value any) string {
+// joinText verbindet eine Liste mit ", ".
+func joinText(value any) string {
 	items := asArray(value)
 	parts := make([]string, 0, len(items))
 	for _, item := range items {
-		parts = append(parts, pyStr(item))
+		parts = append(parts, formatText(item))
 	}
 	return strings.Join(parts, ", ")
 }
 
-// intOr0 entspricht `int(value or 0)`.
-func intOr0(value any) int64 {
-	if !truthy(value) {
+// intOrZero liest eine Ganzzahl, sonst 0.
+func intOrZero(value any) int64 {
+	if !isTruthy(value) {
 		return 0
 	}
 	number, ok := toInt(value)
@@ -202,9 +201,9 @@ func toFloat(value any) (float64, bool) {
 	return 0, false
 }
 
-// floatOr0 entspricht `float(value or 0)`.
-func floatOr0(value any) float64 {
-	if !truthy(value) {
+// floatOrZero liest eine Gleitkommazahl, sonst 0.
+func floatOrZero(value any) float64 {
+	if !isTruthy(value) {
 		return 0
 	}
 	number, ok := toFloat(value)
@@ -214,8 +213,8 @@ func floatOr0(value any) float64 {
 	return number
 }
 
-// round6 entspricht Pythons round(value, 6): dezimal gerundet, halbe Werte
-// zur geraden Ziffer.
+// round6 rundet dezimal auf sechs Stellen; halbe Werte gehen zur geraden
+// Ziffer.
 func round6(value float64) float64 {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return value
@@ -235,22 +234,22 @@ func truncate(text string, limit int) string {
 	return string(runes[:limit])
 }
 
-// pySlice entspricht `text[:limit]` in Python (Zeichen, nicht Bytes).
-func pySlice(value any, limit int) string {
+// textSlice kürzt Text auf höchstens `limit` Zeichen, nicht Bytes.
+func textSlice(value any, limit int) string {
 	object, ok := value.(string)
 	if !ok {
-		if !truthy(value) {
+		if !isTruthy(value) {
 			return ""
 		}
-		object = pyStr(value)
+		object = formatText(value)
 	}
 	return truncate(object, limit)
 }
 
-// strOrEmpty entspricht `str(value or "")`.
+// strOrEmpty liefert den Text eines Werts oder einen leeren Text.
 func strOrEmpty(value any) string {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return ""
 	}
-	return pyStr(value)
+	return formatText(value)
 }

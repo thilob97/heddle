@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -20,8 +20,9 @@ type LinkInput struct {
 	Actor     string
 }
 
-// Link entspricht cli.cmd_link. `unblocked` meldet, dass nach dem Entfernen
-// keine offene Blockade bleibt; der Aufrufer startet das Ticket dann.
+// Link ergänzt oder entfernt Blockaden. `unblocked` meldet, dass nach dem
+// Entfernen keine offene Blockade bleibt; der Aufrufer startet das Ticket
+// dann.
 func Link(db *store.DB, rawID string, in LinkInput) (string, bool, error) {
 	var line string
 	unblocked := false
@@ -56,10 +57,10 @@ func Link(db *store.DB, rawID string, in LinkInput) (string, bool, error) {
 	return line, unblocked, nil
 }
 
-// blockedBy entspricht `ticket["blocked_by"]` als Liste von Zeichenketten.
-func blockedBy(ticket *pyjson.Object) ([]string, error) {
+// blockedBy liest `blocked_by` als Liste von Zeichenketten.
+func blockedBy(ticket *jsonv.Object) ([]string, error) {
 	items := arrayOf(field(ticket, "blocked_by"))
-	if items == nil && truthy(field(ticket, "blocked_by")) {
+	if items == nil && isTruthy(field(ticket, "blocked_by")) {
 		return nil, failf("Ticket-Feld blocked_by ist keine Liste")
 	}
 	out := make([]string, 0, len(items))
@@ -73,8 +74,8 @@ func blockedBy(ticket *pyjson.Object) ([]string, error) {
 	return out, nil
 }
 
-// linkRemove entspricht dem --remove-Zweig von cmd_link.
-func linkRemove(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in LinkInput) (string, bool, error) {
+// linkRemove entfernt Blockaden und meldet, ob keine offene mehr bleibt.
+func linkRemove(db *store.DB, tx *store.Tx, ticket *jsonv.Object, id string, in LinkInput) (string, bool, error) {
 	removals := make([]string, 0, len(in.Remove))
 	for _, raw := range in.Remove {
 		normalized, err := normalizeID(raw)
@@ -97,7 +98,7 @@ func linkRemove(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in
 	if equalStrings(remaining, current) {
 		return "", false, failf("%s: nichts zu entfernen; blockiert durch %s", id, joinedOr(current, "nichts"))
 	}
-	items := make(pyjson.Array, 0, len(remaining))
+	items := make(jsonv.Array, 0, len(remaining))
 	for _, item := range remaining {
 		items = append(items, item)
 	}
@@ -119,8 +120,8 @@ func linkRemove(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in
 	return id + ": blockiert durch " + joinedOr(remaining, "nichts"), len(open) == 0, nil
 }
 
-// linkAdd entspricht dem --blocked-by-Zweig von cmd_link.
-func linkAdd(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in LinkInput) (string, error) {
+// linkAdd ergänzt Blockaden und schreibt das edited-Ereignis.
+func linkAdd(db *store.DB, tx *store.Tx, ticket *jsonv.Object, id string, in LinkInput) (string, error) {
 	additions := make([]string, 0, len(in.BlockedBy))
 	for _, raw := range in.BlockedBy {
 		normalized, err := normalizeID(raw)
@@ -184,7 +185,7 @@ func linkAdd(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in Li
 			stack = append(stack, graph[current]...)
 		}
 	}
-	items := make(pyjson.Array, 0, len(merged))
+	items := make(jsonv.Array, 0, len(merged))
 	for _, item := range merged {
 		items = append(items, item)
 	}
@@ -202,8 +203,7 @@ func linkAdd(db *store.DB, tx *store.Tx, ticket *pyjson.Object, id string, in Li
 	return id + ": blockiert durch " + strings.Join(merged, ", "), nil
 }
 
-// openBlockers entspricht cli._open_blockers: noch offene oder fehlende
-// Blockaden als Text.
+// openBlockers liefert noch offene oder fehlende Blockaden als Text.
 func openBlockers(db *store.DB, blockers []string) ([]string, error) {
 	open := []string{}
 	for _, blockerID := range blockers {
@@ -242,12 +242,12 @@ func containsString(items []string, wanted string) bool {
 	return false
 }
 
-// equalStrings entspricht dem Listenvergleich `a == b`.
+// equalStrings vergleicht zwei Listen auf Gleichheit.
 func equalStrings(left, right []string) bool {
 	return reflect.DeepEqual(left, right)
 }
 
-// joinedOr entspricht `", ".join(items) or fallback`.
+// joinedOr verbindet die Einträge mit ", " oder liefert den Vorgabetext.
 func joinedOr(items []string, fallback string) string {
 	if len(items) == 0 {
 		return fallback

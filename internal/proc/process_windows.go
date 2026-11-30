@@ -18,7 +18,7 @@ const stillActive = 259
 //
 // CREATE_NO_WINDOW statt DETACHED_PROCESS: DETACHED_PROCESS gibt dem Kind
 // keine Konsole, und Enkelprozesse eines über cmd.exe gestarteten Batchskripts
-// (etwa ein Python-Stub) verlieren dann ihre umgeleitete Standardausgabe.
+// (etwa ein Stub-Skript) verlieren dann ihre umgeleitete Standardausgabe.
 // CREATE_NO_WINDOW unterdrückt das Fenster ebenso, lässt die geerbten
 // Standard-Handles aber unangetastet.
 func Detach(cmd *exec.Cmd) {

@@ -75,8 +75,8 @@ func (db *DB) PipelineRunList(ticket *string) ([]Run, error) {
 	return out, rows.Err()
 }
 
-// PipelineRunLoad entspricht store.pipeline_run_load; `false` heißt, der
-// Lauf existiert nicht.
+// PipelineRunLoad liefert einen Lauf; `false` heißt, der Lauf existiert
+// nicht.
 func (db *DB) PipelineRunLoad(id int64) (Run, bool, error) {
 	row := db.SQL.QueryRow("SELECT "+runColumns+" FROM pipeline_runs WHERE id=?", id)
 	run, err := scanRun(row)
@@ -89,7 +89,7 @@ func (db *DB) PipelineRunLoad(id int64) (Run, bool, error) {
 	return run, true, nil
 }
 
-// PipelineSteps entspricht store.pipeline_steps.
+// PipelineSteps liefert die Schritte eines Laufs.
 func (db *DB) PipelineSteps(runID int64) ([]Step, error) {
 	rows, err := db.SQL.Query(
 		"SELECT run,position,name,command,state,duration_ms,exit_code,stdout,stderr "+
@@ -117,8 +117,8 @@ type LogRow struct {
 	Line string
 }
 
-// AutopilotLogRows entspricht store.autopilot_log_rows: ohne Grenze alle
-// Zeilen, sonst die neuesten `limit` (höchstens 0: keine) – älteste zuerst.
+// AutopilotLogRows liefert ohne Grenze alle Zeilen, sonst die neuesten
+// `limit` (höchstens 0: keine) – älteste zuerst.
 func (db *DB) AutopilotLogRows(limit *int) ([]LogRow, error) {
 	if limit == nil {
 		return db.queryLogRows("SELECT id,at,line FROM autopilot_log ORDER BY id")
@@ -163,8 +163,8 @@ type FlowApproval struct {
 	UpdatedAt sql.NullInt64
 }
 
-// PausedFlowRuns entspricht store.flow_approvals: nur Läufe, die genau an
-// einem Freigabe-Knoten pausieren.
+// PausedFlowRuns liefert nur Läufe, die genau an einem Freigabe-Knoten
+// pausieren.
 func (db *DB) PausedFlowRuns() ([]FlowApproval, error) {
 	rows, err := db.SQL.Query(
 		"SELECT id,workflow,status,reason,data,updated_at FROM flow_runs " +
@@ -196,7 +196,7 @@ type RunNew struct {
 	State    string
 }
 
-// PipelineRunNew entspricht store.pipeline_run_new.
+// PipelineRunNew legt einen Lauf an und liefert seine ID.
 func (db *DB) PipelineRunNew(in RunNew) (int64, error) {
 	at, err := clock.NowMS()
 	if err != nil {
@@ -218,7 +218,7 @@ func (db *DB) PipelineRunNew(in RunNew) (int64, error) {
 	return id, err
 }
 
-// PipelineRunStart entspricht store.pipeline_run_start.
+// PipelineRunStart setzt den Lauf auf `running`.
 func (db *DB) PipelineRunStart(runID int64) error {
 	return db.Locked(func(tx *Tx) error {
 		_, err := tx.Exec("UPDATE pipeline_runs SET state='running' WHERE id=?", runID)
@@ -226,7 +226,7 @@ func (db *DB) PipelineRunStart(runID int64) error {
 	})
 }
 
-// PipelineRunFinish entspricht store.pipeline_run_finish.
+// PipelineRunFinish schreibt Zustand, Dauer und Ursache des Laufs.
 func (db *DB) PipelineRunFinish(runID int64, state string, durationMS int64, reason string) error {
 	return db.Locked(func(tx *Tx) error {
 		_, err := tx.Exec(
@@ -236,7 +236,8 @@ func (db *DB) PipelineRunFinish(runID int64, state string, durationMS int64, rea
 	})
 }
 
-// PipelineRunFinishIfOpen entspricht store.pipeline_run_finish_if_open.
+// PipelineRunFinishIfOpen schließt den Lauf nur, wenn er noch `queued` oder
+// `running` ist, und meldet, ob er geändert wurde.
 func (db *DB) PipelineRunFinishIfOpen(runID int64, state string, durationMS int64, reason string) (bool, error) {
 	changed := false
 	err := db.Locked(func(tx *Tx) error {
@@ -254,8 +255,8 @@ func (db *DB) PipelineRunFinishIfOpen(runID int64, state string, durationMS int6
 	return changed, err
 }
 
-// PipelineStepAdd entspricht store.pipeline_step_add mit den Vorgaben der
-// aufrufenden Stellen (keine Dauer/Exit, leere Ausgaben).
+// PipelineStepAdd fügt einen Schritt ohne Dauer/Exit und mit leeren Ausgaben
+// ein.
 func (db *DB) PipelineStepAdd(runID, position int64, name, command, state string) error {
 	return db.Locked(func(tx *Tx) error {
 		_, err := tx.Exec(
@@ -276,7 +277,8 @@ type StepFields struct {
 	Stderr     *string
 }
 
-// PipelineStepUpdate entspricht store.pipeline_step_update.
+// PipelineStepUpdate schreibt die gesetzten Felder; der zweite Wert meldet
+// nur, ob das Schreiben fehlerfrei war.
 func (db *DB) PipelineStepUpdate(runID, position int64, fields StepFields) (bool, error) {
 	assignments := make([]string, 0, 5)
 	values := make([]any, 0, 7)
@@ -313,7 +315,8 @@ func (db *DB) PipelineStepUpdate(runID, position int64, fields StepFields) (bool
 	return err == nil, err
 }
 
-// PipelineStepTransition entspricht store.pipeline_step_transition.
+// PipelineStepTransition wechselt den Zustand nur aus `source` und meldet,
+// ob er wechselte.
 func (db *DB) PipelineStepTransition(runID, position int64, source, target string) (bool, error) {
 	changed := false
 	err := db.Locked(func(tx *Tx) error {

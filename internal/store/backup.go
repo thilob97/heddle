@@ -18,15 +18,15 @@ import (
 	"github.com/thilob97/heddle/internal/clock"
 )
 
-// backupKeep ist die Zahl der aufbewahrten Sicherungen (store.prune_backups).
+// backupKeep ist die Zahl der aufbewahrten Sicherungen.
 const backupKeep = 14
 
 var backupNameRE = regexp.MustCompile(`^fabric-(\d{8}-\d{6}-\d{6})(?:-(\d+))?\.db$`)
 
-// BackupsDir ist `<HEDDLE_HOME>/backups` wie store.backups_dir.
+// BackupsDir ist `<HEDDLE_HOME>/backups`.
 func BackupsDir(home string) string { return filepath.Join(home, "backups") }
 
-// maybeDailyBackup entspricht store._maybe_daily_backup. Fehler bleiben
+// maybeDailyBackup legt höchstens einmal je Tag eine Sicherung an. Fehler bleiben
 // folgenlos: Die Sicherung darf das Schreiben nicht aufhalten.
 func (db *DB) maybeDailyBackup() {
 	now, err := clock.NowMS()
@@ -60,8 +60,8 @@ func (db *DB) maybeDailyBackup() {
 			"ON CONFLICT(key) DO UPDATE SET value=excluded.value", today)
 }
 
-// backup entspricht store.backup: konsistente Kopie nach `backups/`, danach
-// die ältesten Sicherungen über `backupKeep` hinaus entfernen.
+// backup legt eine konsistente Kopie in `backups/` ab und entfernt danach
+// die ältesten Sicherungen über `backupKeep` hinaus.
 func (db *DB) backup(now int64) (string, error) {
 	folder := BackupsDir(db.Home)
 	if err := os.MkdirAll(folder, 0o777); err != nil {
@@ -96,8 +96,8 @@ func (db *DB) backup(now int64) (string, error) {
 	return target, nil
 }
 
-// BackupNow entspricht store.backup: eine Sicherung unter der zentralen Uhr
-// anlegen und ihren Pfad liefern.
+// BackupNow legt unter der zentralen Uhr eine Sicherung an und liefert
+// ihren Pfad.
 func (db *DB) BackupNow() (string, error) {
 	now, err := clock.NowMS()
 	if err != nil {
@@ -106,13 +106,13 @@ func (db *DB) BackupNow() (string, error) {
 	return db.backup(now)
 }
 
-// backupStamp entspricht `strftime("%Y%m%d-%H%M%S-%f")` der lokalen Zeit.
+// backupStamp formatiert die lokale Zeit als `YYYYMMDD-HHMMSS-Mikrosekunden`.
 func backupStamp(now int64) string {
 	moment := time.UnixMilli(now)
 	return moment.Format("20060102-150405") + fmt.Sprintf("-%06d", (now%1000)*1000)
 }
 
-// BackupFiles entspricht store.backup_files: alle `fabric-*.db` im
+// BackupFiles liefert alle `fabric-*.db` im
 // Sicherungsordner, in Erzeugungsreihenfolge (gleicher Stempel: Basis, dann
 // -2, -3, …; fremde Namen nach Name).
 func BackupFiles(home string) []string {
@@ -167,13 +167,13 @@ func BackupFiles(home string) []string {
 	return paths
 }
 
-// backupFiles entspricht store.backup_files für einen Ordner.
+// backupFiles liefert die Sicherungen eines Ordners.
 func backupFiles(folder string) []string {
 	home := filepath.Dir(folder)
 	return BackupFiles(home)
 }
 
-// pruneBackups entspricht store.prune_backups.
+// pruneBackups entfernt die ältesten Sicherungen bis auf `keep`.
 func pruneBackups(folder string, keep int) {
 	if keep < 0 {
 		keep = 0

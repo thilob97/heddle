@@ -1,4 +1,4 @@
-// Einstellungen des Rosters setzen (config.py, Abschnitt „Einstellungen").
+// Einstellungen des Rosters setzen.
 package config
 
 import (
@@ -32,7 +32,7 @@ var tickKeys = []string{
 	"tick_retry_minutes",
 }
 
-// orchestratorKeys entspricht config.ORCHESTRATOR_KEYS samt Reihenfolge und
+// orchestratorKeys hält die Orchestrator-Schlüssel samt Reihenfolge und
 // Obergrenze.
 var orchestratorKeys = []struct {
 	Key   string
@@ -54,7 +54,7 @@ var Settings = func() []string {
 	return keys
 }()
 
-// SetSetting entspricht config.set_setting.
+// SetSetting setzt einen Roster-Schlüssel.
 func SetSetting(db *store.DB, actor, key, value string, team *string) (string, error) {
 	text := ""
 	err := Update(db, actor, func(tx *store.Tx, data *roster.Data) (string, error) {
@@ -218,7 +218,7 @@ func SetSetting(db *store.DB, actor, key, value string, team *string) (string, e
 					entry = first.Obj
 				}
 			}
-			if entry == nil || !entry.GetOr("name").Truthy() {
+			if entry == nil || !entry.GetOr("name").IsTruthy() {
 				return "", failf("Kein Team im Roster; heddle team add …")
 			}
 			orchestrator := roster.TeamOrchestrator(entry)
@@ -228,7 +228,7 @@ func SetSetting(db *store.DB, actor, key, value string, team *string) (string, e
 			if err != nil {
 				return "", err
 			}
-			teamName, err := entry.GetOr("name").PyStr()
+			teamName, err := entry.GetOr("name").ScalarText()
 			if err != nil {
 				return "", err
 			}
@@ -278,7 +278,7 @@ func valueText(value roster.Value) (string, error) {
 	if value.Kind == roster.ObjectKind || value.Kind == roster.ArrayKind {
 		return string(roster.Dump(value)), nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }
 
 // valueOrDash entspricht `wert if wert is not None else "—"`.

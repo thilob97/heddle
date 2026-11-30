@@ -16,8 +16,8 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/pipeline"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -41,28 +41,28 @@ func loopTestDB(t *testing.T) *store.DB {
 }
 
 // loopTicket baut die Ticketform, die TryAccept liest.
-func loopTicket(id, repo, head string) *pyjson.Object {
-	return pyjson.New().
+func loopTicket(id, repo, head string) *jsonv.Object {
+	return jsonv.New().
 		Set("id", id).
 		Set("status", "review").
 		Set("repo", repo).
 		Set("worktree", repo).
 		Set("assignee", "zap").
-		Set("checks", pyjson.New().Set("state", "pass").Set("head", head)).
-		Set("verdict", pyjson.New().Set("state", "pass").Set("head", head))
+		Set("checks", jsonv.New().Set("state", "pass").Set("head", head)).
+		Set("verdict", jsonv.New().Set("state", "pass").Set("head", head))
 }
 
 // loopSeedTicket legt ein Ticket in der Ablage an; Anhänge brauchen die Zeile.
 func loopSeedTicket(t *testing.T, db *store.DB, tid string) {
 	t.Helper()
 	err := db.Locked(func(tx *store.Tx) error {
-		ticket := pyjson.New().
+		ticket := jsonv.New().
 			Set("id", tid).
 			Set("title", "Ticket "+tid).
 			Set("status", "todo").
-			Set("comments", pyjson.Array{}).
-			Set("sessions", pyjson.Array{}).
-			Set("attachments", pyjson.Array{})
+			Set("comments", jsonv.Array{}).
+			Set("sessions", jsonv.Array{}).
+			Set("attachments", jsonv.Array{})
 		return store.WriteTicket(tx, tid, ticket)
 	})
 	if err != nil {
@@ -209,10 +209,10 @@ func loopAlarmTexts(t *testing.T, db *store.DB) []string {
 		t.Fatalf("Alarme: %v", err)
 	}
 	value, _ := state.Get("alarms")
-	items, _ := value.(pyjson.Array)
+	items, _ := value.(jsonv.Array)
 	texts := []string{}
 	for _, item := range items {
-		alarm, _ := item.(*pyjson.Object)
+		alarm, _ := item.(*jsonv.Object)
 		if alarm == nil {
 			continue
 		}
@@ -492,11 +492,10 @@ func loopAttachmentContent(t *testing.T, db *store.DB, tid string) ([]string, []
 func TestAutopilotRedMainAttachesFullStreamsAndQuotesFirstError(t *testing.T) {
 	marker := strings.Repeat("x", 1024*1024+4096)
 	stdout := "Zeile eins\nZeile zwei\n" +
-		"FAIL: test_bruch (test_mod.TestFall)\n" +
-		"  Datei test_mod.py, Zeile 7\n" +
-		"Traceback (most recent call last):\n" +
+		"--- FAIL: TestFall (0.00s)\n" +
+		"    test_mod_test.go:7: kaputt\n" +
 		marker + "\nSTDOUT-ENDE"
-	stderr := "ERROR: test_zweit (test_mod.TestFall)\nkurz\n" + strings.Repeat("E", 5000)
+	stderr := "FAIL\tgithub.com/thilob97/heddle\t[build failed]\nkurz\n" + strings.Repeat("E", 5000)
 
 	db, tid, comment, _ := loopRedRun(t, stdout, stderr)
 	names, texts := loopAttachmentContent(t, db, tid)
@@ -532,7 +531,7 @@ func TestAutopilotRedMainAttachesFullStreamsAndQuotesFirstError(t *testing.T) {
 	}
 	for _, needle := range []string{
 		"Anhänge:", paths[stdoutName], paths[stderrName], "Fehlerzeilen:",
-		"FAIL: test_bruch", "ERROR: test_zweit",
+		"--- FAIL: TestFall", "FAIL\tgithub.com/thilob97/heddle",
 	} {
 		if !strings.Contains(comment, needle) {
 			t.Fatalf("Kommentar enthält %q nicht:\n%s", needle, comment)

@@ -36,7 +36,7 @@ func flowAdd(c *acceptance.Case, data map[string]any, name string) string {
 	return data["name"].(string)
 }
 
-// flowBase ist die Standarddefinition aus test_flow.py.
+// flowBase ist die Standarddefinition der Flow-Tests.
 func flowBase(c *acceptance.Case, name string, overrides map[string]any) map[string]any {
 	data := map[string]any{
 		"name":   name,

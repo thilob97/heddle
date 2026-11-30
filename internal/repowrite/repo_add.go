@@ -1,5 +1,5 @@
 // `repo add`: Ordner anlegen, als Git-Repo vorbereiten und einem Team
-// zuordnen (fablib.cli._repo_add_path/_repo_add_team/_repo_add_apply).
+// zuordnen.
 package repowrite
 
 import (
@@ -50,8 +50,8 @@ func AddRepo(db *store.DB, actor, rawPath, team string, newRepo, init bool) (Add
 	}, nil
 }
 
-// addPath entspricht cli._repo_add_path: absoluten Pfad prüfen; `--new` löst
-// über den vorhandenen Überordner auf.
+// addPath prüft den absoluten Pfad; `--new` löst über den vorhandenen
+// Überordner auf.
 func addPath(raw string, newRepo bool) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
@@ -78,8 +78,8 @@ func addPath(raw string, newRepo bool) (string, error) {
 	return filepath.Join(resolvePath(parent), base), nil
 }
 
-// checkTeam entspricht cli._repo_add_team: Team-Eintrag und dessen Repos
-// prüfen; liefert den Teamnamen und die vorhandenen Repos.
+// checkTeam prüft Team-Eintrag und dessen Repos und liefert den Teamnamen
+// und die vorhandenen Repos.
 func checkTeam(db *store.DB, name, path string) (string, []string, error) {
 	teamName := strings.TrimSpace(name)
 	if teamName == "" {
@@ -112,7 +112,7 @@ func checkTeam(db *store.DB, name, path string) (string, []string, error) {
 	limit := roster.DefaultMaxSessions
 	rawLimit := entry.GetOr("max_sessions")
 	if rawLimit.Kind != roster.NullKind {
-		text, err := rawLimit.PyStr()
+		text, err := rawLimit.ScalarText()
 		if err != nil {
 			return "", nil, failf("max_sessions ist kein Text: %s", err.Error())
 		}
@@ -139,7 +139,7 @@ func checkTeam(db *store.DB, name, path string) (string, []string, error) {
 // teamMembers entspricht `entry.get("members") or []`.
 func teamMembers(entry *roster.Object) ([]roster.Value, error) {
 	raw := entry.GetOr("members")
-	if !raw.Truthy() {
+	if !raw.IsTruthy() {
 		return nil, nil
 	}
 	if !raw.IsList() {
@@ -148,15 +148,15 @@ func teamMembers(entry *roster.Object) ([]roster.Value, error) {
 	return raw.Items, nil
 }
 
-// optionalString entspricht `str(wert or "")`.
+// optionalString liefert den Text eines Roster-Werts; leere Werte werden "".
 func optionalString(value roster.Value) (string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }
 
-// repoOwner entspricht teams.repo_owner: das Team, dem der Checkout gehört.
+// repoOwner liefert das Team, dem der Checkout gehört.
 func repoOwner(data *roster.Data, repo string) (string, error) {
 	target, err := roster.NormalizeRepo(repo)
 	if err != nil {
@@ -187,9 +187,9 @@ func repoOwner(data *roster.Data, repo string) (string, error) {
 	return "", nil
 }
 
-// stringsOf entspricht `[str(teil) for teil in (wert or [])]`.
+// stringsOf liefert die Elemente einer Liste als Text.
 func stringsOf(value roster.Value) ([]string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return nil, nil
 	}
 	if !value.IsList() {
@@ -197,7 +197,7 @@ func stringsOf(value roster.Value) ([]string, error) {
 	}
 	out := make([]string, 0, len(value.Items))
 	for _, item := range value.Items {
-		text, err := item.PyStr()
+		text, err := item.ScalarText()
 		if err != nil {
 			return nil, failf("Listeneintrag ist kein Text: %s", err.Error())
 		}
@@ -206,8 +206,7 @@ func stringsOf(value roster.Value) ([]string, error) {
 	return out, nil
 }
 
-// apply entspricht cli._repo_add_apply: Ordner und Git-Repo vorbereiten;
-// liefert (created, initialized).
+// apply bereitet Ordner und Git-Repo vor; liefert (created, initialized).
 func apply(newRepo, init bool, path string) (bool, bool, error) {
 	if newRepo {
 		_, statErr := os.Stat(path)

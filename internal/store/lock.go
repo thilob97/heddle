@@ -19,7 +19,7 @@ import (
 	"github.com/thilob97/heddle/internal/filelock"
 )
 
-// LockTimeoutDefault ist das Zeitlimit aus store.LOCK_TIMEOUT_DEFAULT.
+// LockTimeoutDefault ist das Standard-Zeitlimit der Sperre in Sekunden.
 const LockTimeoutDefault = 30.0
 
 // LockError meldet eine Sperre, die ein anderer Prozess hält.
@@ -27,8 +27,8 @@ type LockError struct{ Msg string }
 
 func (e *LockError) Error() string { return e.Msg }
 
-// lockTimeout entspricht store._lock_timeout: Sekunden aus HEDDLE_LOCK_TIMEOUT,
-// sonst der Standard; negative und unlesbare Werte fallen zurück.
+// lockTimeout liest Sekunden aus HEDDLE_LOCK_TIMEOUT, sonst den Standard;
+// negative und unlesbare Werte fallen zurück.
 func lockTimeout() time.Duration {
 	raw := envconfig.Get("HEDDLE_LOCK_TIMEOUT")
 	if strings.TrimSpace(raw) == "" {
@@ -64,10 +64,10 @@ func (t *Tx) Query(query string, args ...any) (*sql.Rows, error) {
 	return t.db.SQL.QueryContext(t.ctx, query, args...)
 }
 
-// Locked entspricht store.locked: exklusiver flock, tägliche Sicherung,
-// danach eine Transaktion (`BEGIN IMMEDIATE`), die mit Erfolg festgeschrieben
-// und sonst verworfen wird. `fn` baut die Nutzlast und schreibt sie über die
-// Transaktion.
+// Locked nimmt den exklusiven flock, legt die tägliche Sicherung an und
+// beginnt dann eine Transaktion (`BEGIN IMMEDIATE`), die mit Erfolg
+// festgeschrieben und sonst verworfen wird. `fn` baut die Nutzlast und
+// schreibt sie über die Transaktion.
 //
 // Die Verbindung wird für die Dauer der Sperre auf eine einzige begrenzt:
 // Nur so sieht ein Lesemodell, das `fn` baut, die eigenen, noch nicht
@@ -76,8 +76,8 @@ func (db *DB) Locked(fn func(*Tx) error) error {
 	return db.lockWith(-1, fn)
 }
 
-// LockedTimeout entspricht `store.locked(timeout=…)`: dasselbe wie Locked,
-// aber mit einem eigenen Zeitlimit statt HEDDLE_LOCK_TIMEOUT.
+// LockedTimeout verhält sich wie Locked, aber mit einem eigenen Zeitlimit
+// statt HEDDLE_LOCK_TIMEOUT.
 func (db *DB) LockedTimeout(timeout time.Duration, fn func(*Tx) error) error {
 	return db.lockWith(timeout, fn)
 }
@@ -119,8 +119,8 @@ func (db *DB) lockWith(timeout time.Duration, fn func(*Tx) error) error {
 	return nil
 }
 
-// acquireLock entspricht store._acquire: nicht blockierendes flock mit
-// Zeitlimit und Halterinformation bei Erfolg.
+// acquireLock nimmt einen nicht blockierenden flock mit Zeitlimit und
+// Halterinformation bei Erfolg.
 func acquireLock(handle *os.File, home string, timeout time.Duration) error {
 	if timeout < 0 {
 		timeout = lockTimeout()
@@ -151,7 +151,7 @@ type lockHolder struct {
 
 func holderPath(home string) string { return filepath.Join(home, "lock.holder") }
 
-// holderCommand entspricht store._holder_command: der ganze Aufruf, gekürzt.
+// holderCommand liefert den ganzen Aufruf, gekürzt.
 func holderCommand() string {
 	command := strings.TrimSpace(strings.Join(os.Args, " "))
 	if command == "" {
@@ -196,7 +196,7 @@ func writeHolder(home string) error {
 	return os.Rename(tmp, holderPath(home))
 }
 
-// clearHolder entfernt die Halterinformation wie store._clear_holder.
+// clearHolder entfernt die Halterinformation.
 func clearHolder(home string) {
 	_ = os.Remove(holderPath(home))
 }
@@ -245,7 +245,7 @@ func readHolder(home string) (lockHolder, bool) {
 	return holder, true
 }
 
-// lockBusyText entspricht store._lock_busy_text samt Halter und Alter.
+// lockBusyText beschreibt die Sperre samt Halter und Alter.
 func lockBusyText(home string) string {
 	holder, ok := readHolder(home)
 	if !ok {

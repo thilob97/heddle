@@ -1,5 +1,5 @@
-// Git-Aufrufe für die lesenden Befehle, wie fablib.git sie macht: nur
-// lesende Unterbefehle, Ausgabe als Text, Fehler als deutsche Meldungen.
+// Git-Aufrufe für die lesenden Befehle: nur lesende Unterbefehle, Ausgabe
+// als Text, Fehler als deutsche Meldungen.
 package reports
 
 import (
@@ -27,7 +27,7 @@ func failf(format string, args ...any) error {
 
 const gitTimeout = 120 * time.Second
 
-// gitOutput übersetzt wie Pythons Textmodus: CRLF und CR werden zu LF.
+// gitOutput vereinheitlicht Zeilenenden: CRLF und CR werden zu LF.
 func gitOutput(raw []byte) string {
 	text := string(raw)
 	text = strings.ReplaceAll(text, "\r\n", "\n")
@@ -68,7 +68,7 @@ func git(args []string, cwd string) (string, string, int, error) {
 	}
 }
 
-// Toplevel entspricht git.toplevel.
+// Toplevel liefert die Git-Wurzel des Ordners oder einen leeren Text.
 func Toplevel(path string) string {
 	if path == "" || !isDir(path) {
 		return ""
@@ -80,8 +80,8 @@ func Toplevel(path string) string {
 	return filepath.Clean(filepath.FromSlash(strings.TrimSpace(stdout)))
 }
 
-// MainToplevel entspricht git.main_toplevel: der Haupt-Checkout eines
-// verlinkten Worktrees, sonst die Git-Wurzel.
+// MainToplevel liefert den Haupt-Checkout eines verlinkten Worktrees, sonst
+// die Git-Wurzel.
 func MainToplevel(path string) string {
 	top := Toplevel(path)
 	if top == "" {
@@ -105,7 +105,7 @@ func MainToplevel(path string) string {
 	return top
 }
 
-// Head entspricht git.head.
+// Head liefert den SHA des aktuellen Commits.
 func Head(path string) string {
 	if path == "" || !isDir(path) {
 		return ""
@@ -117,7 +117,7 @@ func Head(path string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// Branch entspricht git.branch.
+// Branch liefert den Namen des aktuellen Branches.
 func Branch(path string) string {
 	stdout, _, code, err := git([]string{"rev-parse", "--abbrev-ref", "HEAD"}, path)
 	if err != nil || code != 0 {
@@ -126,7 +126,7 @@ func Branch(path string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// ResolveHead entspricht git.resolve_head: bevorzugt den Worktree.
+// ResolveHead liefert den Commit-SHA und bevorzugt dabei den Worktree.
 func ResolveHead(repo, branch, worktree string) (string, error) {
 	if worktree != "" && isDir(worktree) {
 		if sha := Head(worktree); sha != "" {
@@ -151,7 +151,7 @@ func ResolveHead(repo, branch, worktree string) (string, error) {
 	return sha, nil
 }
 
-// MergeBase entspricht git.merge_base.
+// MergeBase liefert die Merge-Basis von Basis und Branch.
 func MergeBase(repo, base, branch string) (string, error) {
 	stdout, stderr, code, err := git([]string{"merge-base", base, branch}, repo)
 	if err != nil {
@@ -180,7 +180,7 @@ type Numstat struct {
 	Binary  bool
 }
 
-// DiffNumstat entspricht git.diff_numstat.
+// DiffNumstat liest die geänderten Dateien samt Zeilenzahlen.
 func DiffNumstat(repo, base, branch string) ([]Numstat, error) {
 	stdout, stderr, code, err := git([]string{
 		"diff", "--numstat", "--no-renames", "-z", base + "..." + branch,
@@ -221,7 +221,7 @@ type Commit struct {
 	At      string
 }
 
-// DiffCommits entspricht git.diff_commits: neueste zuerst.
+// DiffCommits liest die Commits des Branches, neueste zuerst.
 func DiffCommits(repo, base, branch string) ([]Commit, error) {
 	stdout, stderr, code, err := git([]string{
 		"log", "-z", "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s", base + ".." + branch,
@@ -252,8 +252,7 @@ func DiffCommits(repo, base, branch string) ([]Commit, error) {
 	return commits, nil
 }
 
-// DiffText entspricht git.diff_text: farbfreier Diff einer Datei gegen die
-// Merge-Basis.
+// DiffText liefert den farbfreien Diff einer Datei gegen die Merge-Basis.
 func DiffText(repo, base, branch, path string) (string, error) {
 	stdout, stderr, code, err := git([]string{
 		"diff", "--no-color", "--no-ext-diff", base + "..." + branch, "--", path,
@@ -278,7 +277,7 @@ func gitDetail(stdout, stderr string) string {
 	return detail
 }
 
-// isDir entspricht os.path.isdir.
+// isDir prüft, ob der Pfad auf ein Verzeichnis verweist.
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()

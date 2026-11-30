@@ -9,7 +9,7 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// autopilotRun entspricht dem run-Zweig von cmd_autopilot.
+// autopilotRun bedient den run-Zweig: die Autopilot-Schleife bis `--until`.
 func autopilotRun(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--until"}})
 	if err != nil || len(p.rest) > 0 {

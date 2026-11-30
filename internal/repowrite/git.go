@@ -1,4 +1,4 @@
-// Git-Schreibschritte wie fablib.git: Repo anlegen, ersten Commit bauen und
+// Git-Schreibschritte: Repo anlegen, ersten Commit bauen und
 // einzelne Dateien committen. Lesende Helfer (Toplevel, Head, Branch) kommen
 // aus internal/reports.
 package repowrite
@@ -17,7 +17,7 @@ import (
 
 const gitTimeout = 120 * time.Second
 
-// gitOutput übersetzt wie Pythons Textmodus: CRLF und CR werden zu LF.
+// gitOutput normalisiert die Ausgabe auf LF: CRLF und CR werden zu LF.
 func gitOutput(raw []byte) string {
 	text := string(raw)
 	text = strings.ReplaceAll(text, "\r\n", "\n")
@@ -67,7 +67,7 @@ func gitDetail(stdout, stderr string) string {
 	return detail
 }
 
-// initRepo entspricht git.init_repo: leeres Repo mit Branch `main`.
+// initRepo legt ein leeres Repo mit Branch `main` an.
 func initRepo(path string) error {
 	stdout, stderr, code, err := git([]string{"init", "-b", "main"}, path)
 	if err != nil {
@@ -79,7 +79,7 @@ func initRepo(path string) error {
 	return nil
 }
 
-// configValue entspricht git._config_value.
+// configValue liest einen Git-Konfigurationswert.
 func configValue(path, key string) string {
 	stdout, _, code, err := git([]string{"config", "--get", key}, path)
 	if err != nil || code != 0 {
@@ -88,8 +88,8 @@ func configValue(path, key string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// initialCommit entspricht git.initial_commit: ein leerer erster Commit; eine
-// fehlende Identität gilt nur für diesen Commit.
+// initialCommit legt einen leeren ersten Commit an; eine fehlende Identität
+// gilt nur für diesen Commit.
 func initialCommit(path string) error {
 	args := []string{}
 	if configValue(path, "user.name") == "" {
@@ -109,13 +109,13 @@ func initialCommit(path string) error {
 	return nil
 }
 
-// branchExists entspricht git.branch_exists.
+// branchExists meldet, ob ein lokaler Branch existiert.
 func branchExists(repo, name string) bool {
 	_, _, code, err := git([]string{"show-ref", "--verify", "--quiet", "refs/heads/" + name}, repo)
 	return err == nil && code == 0
 }
 
-// baseBranch entspricht git.base_branch: origin/HEAD, sonst main, sonst master.
+// baseBranch liefert origin/HEAD, sonst main, sonst master.
 func baseBranch(path string) string {
 	top := tlevel(path)
 	if top == "" {
@@ -143,7 +143,7 @@ func baseBranch(path string) string {
 	return ""
 }
 
-// tlevel entspricht git.toplevel für einen Ordner.
+// tlevel liefert die Git-Wurzel eines Ordners.
 func tlevel(path string) string {
 	if path == "" || !isDir(path) {
 		return ""
@@ -155,7 +155,7 @@ func tlevel(path string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// head entspricht git.head.
+// head liefert den HEAD-Commit eines Repos.
 func head(path string) string {
 	if path == "" || !isDir(path) {
 		return ""
@@ -167,7 +167,7 @@ func head(path string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// branch entspricht git.branch.
+// branch liefert den aktuellen Branchnamen.
 func branch(path string) string {
 	stdout, _, code, err := git([]string{"rev-parse", "--abbrev-ref", "HEAD"}, path)
 	if err != nil || code != 0 {
@@ -176,8 +176,8 @@ func branch(path string) string {
 	return strings.TrimSpace(stdout)
 }
 
-// commitPaths entspricht git.commit_paths: nur die genannten Dateien committen,
-// wenn der Basisbranch ausgecheckt ist. Jeder Fehler ergibt false.
+// commitPaths committet nur die genannten Dateien, wenn der Basisbranch
+// ausgecheckt ist. Jeder Fehler ergibt false.
 func commitPaths(path string, files []string, message string) bool {
 	folder := path
 	if !isDir(folder) {
@@ -219,7 +219,7 @@ func commitPaths(path string, files []string, message string) bool {
 	return err == nil && code == 0
 }
 
-// commit entspricht repos._commit: eine .fabric-Datei in einem eigenen Commit.
+// commit schreibt eine .fabric-Datei in einem eigenen Commit.
 func commit(top, target, reason string) bool {
 	return commitPaths(top, []string{target}, "chore(fabric): "+reason)
 }
@@ -234,7 +234,7 @@ func containsString(items []string, wanted string) bool {
 	return false
 }
 
-// fileExists entspricht os.path.isfile.
+// fileExists meldet, ob der Pfad eine reguläre Datei ist.
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()

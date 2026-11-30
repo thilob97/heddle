@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -25,19 +25,19 @@ func event(ticket, kind string, at int64, text, actor string) store.Event {
 	}
 }
 
-func session(agent string, cost float64, started int64) *pyjson.Object {
-	return pyjson.New().Set("agent", agent).Set("cost", cost).Set("started_at", started)
+func session(agent string, cost float64, started int64) *jsonv.Object {
+	return jsonv.New().Set("agent", agent).Set("cost", cost).Set("started_at", started)
 }
 
-func ticket(id, title, status string, sessions pyjson.Array, total float64) *pyjson.Object {
-	return pyjson.New().
+func ticket(id, title, status string, sessions jsonv.Array, total float64) *jsonv.Object {
+	return jsonv.New().
 		Set("id", id).
 		Set("title", title).
 		Set("status", status).
 		Set("repo", nil).
 		Set("worktree", nil).
-		Set("sessions", pyjson.Array{}).
-		Set("cost", pyjson.New().
+		Set("sessions", jsonv.Array{}).
+		Set("cost", jsonv.New().
 			Set("total", total).
 			Set("sessions", sessions))
 }
@@ -52,19 +52,19 @@ func run(state string, started int64, duration int64, reason, trigger string) st
 	}
 }
 
-func sampleReport(t *testing.T) *pyjson.Object {
+func sampleReport(t *testing.T) *jsonv.Object {
 	t.Helper()
-	tickets := []*pyjson.Object{
-		ticket("T-1", "Alt", "done", pyjson.Array{
+	tickets := []*jsonv.Object{
+		ticket("T-1", "Alt", "done", jsonv.Array{
 			session("zap", 1.0, msOf(10, 12)),
 			session("ada", 4.0, msOf(10, 12)),
 		}, 5),
-		ticket("T-2", "Neu", "done", pyjson.Array{
+		ticket("T-2", "Neu", "done", jsonv.Array{
 			session("zap", 2.0, msOf(19, 12)),
 			session("ada", 3.0, msOf(19, 12)),
 			session("ada", 1.0, msOf(20, 12)),
 		}, 6),
-		ticket("T-3", "Offen", "doing", pyjson.Array{}, 0),
+		ticket("T-3", "Offen", "doing", jsonv.Array{}, 0),
 	}
 	events := []store.Event{
 		event("T-1", "created", msOf(9, 12), "", "heddle"),
@@ -101,9 +101,9 @@ func sampleReport(t *testing.T) *pyjson.Object {
 	return result
 }
 
-func object(t *testing.T, value any) *pyjson.Object {
+func object(t *testing.T, value any) *jsonv.Object {
 	t.Helper()
-	object, ok := value.(*pyjson.Object)
+	object, ok := value.(*jsonv.Object)
 	if !ok {
 		t.Fatalf("kein Objekt: %T", value)
 	}
@@ -112,11 +112,11 @@ func object(t *testing.T, value any) *pyjson.Object {
 
 func TestReportFensterUndKosten(t *testing.T) {
 	data := sampleReport(t)
-	throughput, _ := field(data, "throughput").(pyjson.Array)
+	throughput, _ := field(data, "throughput").(jsonv.Array)
 	if len(throughput) != 3 {
 		t.Fatalf("Tage: %d", len(throughput))
 	}
-	if got := fieldText(field(throughput[0].(*pyjson.Object), "day")); got != "2026-11-18" {
+	if got := fieldText(field(throughput[0].(*jsonv.Object), "day")); got != "2026-11-18" {
 		t.Errorf("erster Tag: %s", got)
 	}
 	overview := object(t, field(data, "overview"))
@@ -133,11 +133,11 @@ func TestReportFensterUndKosten(t *testing.T) {
 		t.Errorf("Kosten gesamt: %v", got)
 	}
 	costs := object(t, field(data, "costs"))
-	agents, _ := field(costs, "agents").(pyjson.Array)
+	agents, _ := field(costs, "agents").(jsonv.Array)
 	if len(agents) != 2 {
 		t.Fatalf("Agenten: %d", len(agents))
 	}
-	first := agents[0].(*pyjson.Object)
+	first := agents[0].(*jsonv.Object)
 	if fieldText(field(first, "name")) != "ada" {
 		t.Errorf("erster Agent: %s", fieldText(field(first, "name")))
 	}
@@ -147,8 +147,8 @@ func TestReportFensterUndKosten(t *testing.T) {
 	if intField(first, "sessions") != 2 {
 		t.Errorf("ada-Sessions: %d", intField(first, "sessions"))
 	}
-	perDay, _ := field(costs, "per_day").(pyjson.Array)
-	day := perDay[1].(*pyjson.Object)
+	perDay, _ := field(costs, "per_day").(jsonv.Array)
+	day := perDay[1].(*jsonv.Object)
 	dayAgents := object(t, field(day, "agents"))
 	if got := floatOf(field(dayAgents, "ada")); got != 3.0 {
 		t.Errorf("ada am 19.: %v", got)
@@ -156,11 +156,11 @@ func TestReportFensterUndKosten(t *testing.T) {
 	if got := floatOf(field(dayAgents, "zap")); got != 2.0 {
 		t.Errorf("zap am 19.: %v", got)
 	}
-	top, _ := field(costs, "top_tickets").(pyjson.Array)
+	top, _ := field(costs, "top_tickets").(jsonv.Array)
 	if len(top) != 1 {
 		t.Fatalf("Top-Tickets: %d", len(top))
 	}
-	topTicket := top[0].(*pyjson.Object)
+	topTicket := top[0].(*jsonv.Object)
 	if fieldText(field(topTicket, "id")) != "T-2" || floatOf(field(topTicket, "cost")) != 6.0 {
 		t.Errorf("Top-Ticket: %v", topTicket)
 	}
@@ -176,8 +176,8 @@ func TestReportPruefungenUndLaeufe(t *testing.T) {
 	if intField(reviews, "stale_verdicts") != 1 || intField(reviews, "rejects") != 1 {
 		t.Errorf("verworfen/abgelehnt: %v", reviews)
 	}
-	topRounds, _ := field(reviews, "top_rounds").(pyjson.Array)
-	if len(topRounds) != 1 || intField(topRounds[0].(*pyjson.Object), "verdicts") != 2 {
+	topRounds, _ := field(reviews, "top_rounds").(jsonv.Array)
+	if len(topRounds) != 1 || intField(topRounds[0].(*jsonv.Object), "verdicts") != 2 {
 		t.Errorf("Runden: %v", topRounds)
 	}
 	pipelines := object(t, field(data, "pipelines"))
@@ -186,9 +186,9 @@ func TestReportPruefungenUndLaeufe(t *testing.T) {
 		intField(counts, "aborted") != 1 || intField(counts, "open") != 0 {
 		t.Errorf("Läufe: %v", counts)
 	}
-	aborts, _ := field(pipelines, "abort_reasons").(pyjson.Array)
+	aborts, _ := field(pipelines, "abort_reasons").(jsonv.Array)
 	if len(aborts) != 1 ||
-		fieldText(field(aborts[0].(*pyjson.Object), "reason")) != "Abbruch: neuer Stand" {
+		fieldText(field(aborts[0].(*jsonv.Object), "reason")) != "Abbruch: neuer Stand" {
 		t.Errorf("Abbrüche: %v", aborts)
 	}
 	if got := intField(pipelines, "duration_median_ms"); got != 5*60_000 {
@@ -205,10 +205,10 @@ func TestReportLiegezeiten(t *testing.T) {
 	if intField(waits, "tickets") != 1 {
 		t.Fatalf("Tickets mit Liegezeit: %d", intField(waits, "tickets"))
 	}
-	stages, _ := field(waits, "stages").(pyjson.Array)
+	stages, _ := field(waits, "stages").(jsonv.Array)
 	values := map[string]int64{}
 	for _, value := range stages {
-		stage := value.(*pyjson.Object)
+		stage := value.(*jsonv.Object)
 		values[fieldText(field(stage, "key"))] = intField(stage, "avg_ms")
 	}
 	if values["doing"] != 2*hour+24*hour {

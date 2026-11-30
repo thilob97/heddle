@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/thilob97/heddle/internal/bootstrap"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -24,7 +24,7 @@ func cmdMigrate(args []string, env Env) error {
 		return err
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.Marshal(pyjson.New().
+		text, err := jsonv.Marshal(jsonv.New().
 			Set("status", report.Status).
 			Set("db", report.DB))
 		if err != nil {

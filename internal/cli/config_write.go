@@ -1,6 +1,5 @@
-// Gemeinsame Helfer der schreibenden Pflegebefehle: Akteur, mehrfache
-// `--repo`-Werte und die Weitergabe an die Python-CLI, wo argparse genauere
-// Meldungen hat.
+// Gemeinsame Helfer der schreibenden Pflegebefehle: Akteur und mehrfache
+// `--repo`-Werte.
 package cli
 
 import (
@@ -9,9 +8,8 @@ import (
 	"github.com/thilob97/heddle/internal/roster"
 )
 
-// present meldet, ob alle genannten Optionen gesetzt wurden. Fehlt eine,
-// übernimmt die Python-CLI: ihre argparse-Meldung nennt alle fehlenden
-// Argumente auf einmal.
+// present meldet, ob alle genannten Optionen gesetzt wurden; sonst weist der
+// Befehl den Aufruf als Bedienfehler ab.
 func present(p parsed, names ...string) bool {
 	for _, name := range names {
 		if _, ok := p.values[name]; !ok {
@@ -30,7 +28,7 @@ func optional(p parsed, name string) *string {
 	return &value
 }
 
-// writeActor entspricht cli._require_actor.
+// writeActor liest den Akteur aus `--from`; fehlt er, gibt es einen UserError.
 func writeActor(p parsed) (string, error) {
 	actor := strings.TrimSpace(p.values["--from"])
 	if actor == "" {
@@ -43,7 +41,7 @@ func writeActor(p parsed) (string, error) {
 func configError(err error) error { return rosterUserError(err) }
 
 // parseRepos liest die Optionen eines Team-Befehls samt `--repo` mit
-// beliebig vielen Pfaden (argparse `nargs="+" action="extend"`).
+// beliebig vielen Pfaden.
 func parseRepos(args []string, s spec) (parsed, []string, error) {
 	out := parsed{switches: map[string]bool{}, values: map[string]string{}}
 	var repos []string
@@ -105,7 +103,7 @@ func containsName(items []string, wanted string) bool {
 	return false
 }
 
-// teamMemberNames entspricht der Mitgliederausgabe von `team add`.
+// teamMemberNames liefert die Mitgliedernamen, mit Komma getrennt.
 func teamMemberNames(entry roster.Value) (string, error) {
 	names := []string{}
 	for _, member := range entry.Obj.GetOr("members").ItemsOrNil() {
@@ -121,10 +119,10 @@ func teamMemberNames(entry roster.Value) (string, error) {
 	return strings.Join(names, ", "), nil
 }
 
-// stringOrEmpty entspricht `str(wert or "")`.
+// stringOrEmpty liefert den Textwert; ein falscher Wert wird zu "".
 func stringOrEmpty(value roster.Value) (string, error) {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return "", nil
 	}
-	return value.PyStr()
+	return value.ScalarText()
 }

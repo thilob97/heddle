@@ -1,5 +1,5 @@
-// Wert-Hilfen für die Auswertungen: Pythons Wahrheitswert, Zahlen ohne
-// Wahrheitswerte und das Runden wie `round(wert, n)`.
+// Wert-Hilfen für die Auswertungen: Wahrheitswerte, Zahlen und das
+// Runden auf n Stellen.
 package reports
 
 import (
@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
-// truthy entspricht Pythons Wahrheitswert gelesener JSON-Werte.
-func truthy(value any) bool {
+// isTruthy bewertet einen gelesenen JSON-Wert als wahr oder falsch.
+func isTruthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return false
@@ -23,16 +23,15 @@ func truthy(value any) bool {
 		return typed != 0
 	case float64:
 		return typed != 0
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed) > 0
-	case *pyjson.Object:
+	case *jsonv.Object:
 		return typed.Len() > 0
 	}
 	return true
 }
 
-// number entspricht costs._number: `float(value or 0)`, nur echte Zahlen.
-// Der zweite Wert meldet, ob der Wert eine Zahl war.
+// number liefert den Zahlenwert und meldet, ob der Wert eine Zahl war.
 func number(value any) (float64, bool) {
 	switch typed := value.(type) {
 	case int64:
@@ -43,8 +42,8 @@ func number(value any) (float64, bool) {
 	return 0, false
 }
 
-// roundPy entspricht Pythons round(wert, stellen): dezimal gerundet, halbe
-// Werte zur geraden Ziffer.
+// roundPy rundet dezimal auf die angegebenen Stellen; halbe Werte gehen
+// zur geraden Ziffer.
 func roundPy(value float64, digits int) float64 {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return value
@@ -57,7 +56,7 @@ func roundPy(value float64, digits int) float64 {
 }
 
 // field liest ein Feld eines Objekts; fehlt es, ist es nil.
-func field(object *pyjson.Object, key string) any {
+func field(object *jsonv.Object, key string) any {
 	if object == nil {
 		return nil
 	}
@@ -65,7 +64,7 @@ func field(object *pyjson.Object, key string) any {
 	return value
 }
 
-// fieldText entspricht `str(wert)` für Textfelder, ohne Fehler.
+// fieldText liefert den Text eines Feldes; ohne Textform kommt "".
 func fieldText(value any) string {
 	text, err := objValueErr(value)
 	if err != nil {
@@ -74,7 +73,7 @@ func fieldText(value any) string {
 	return text
 }
 
-// objValueErr entspricht `str(wert)`; Objekte und Listen haben keine
+// objValueErr liefert den Text eines Werts; Objekte und Listen haben keine
 // Textform.
 func objValueErr(value any) (string, error) {
 	switch typed := value.(type) {
@@ -90,19 +89,19 @@ func objValueErr(value any) (string, error) {
 	case int64:
 		return formatInt(typed), nil
 	case float64:
-		return pyjson.Float(typed), nil
+		return jsonv.FormatFloat(typed), nil
 	}
 	return "", errNoText
 }
 
 // intField entspricht `row[key]` für ganze Zahlen.
-func intField(object *pyjson.Object, key string) int64 {
+func intField(object *jsonv.Object, key string) int64 {
 	value := field(object, key)
 	number, _ := value.(int64)
 	return number
 }
 
-// parseFloat entspricht `float(text)` für einfache Zahlen.
+// parseFloat liest eine Gleitkommazahl aus Text.
 func parseFloat(text string) (float64, bool) {
 	value, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
 	if err != nil {
@@ -111,7 +110,7 @@ func parseFloat(text string) (float64, bool) {
 	return value, true
 }
 
-// parseInt entspricht `int(text)` für einfache ganze Zahlen.
+// parseInt liest eine ganze Zahl aus Text.
 func parseInt(text string) (int64, bool) {
 	value, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
 	if err != nil {
@@ -120,7 +119,7 @@ func parseInt(text string) (int64, bool) {
 	return value, true
 }
 
-// formatInt entspricht str() für ganze Zahlen.
+// formatInt schreibt eine ganze Zahl als Text.
 func formatInt(value int64) string {
 	if value == 0 {
 		return "0"

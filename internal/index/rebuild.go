@@ -1,6 +1,6 @@
-// Das Lesemodell `index` wie fablib.index.build: Tickets, Inbox, Roster,
-// Teams, Fabrics und die letzten Ereignisse. `heddle index` schreibt es unter
-// der Sperre in `read_models` und zählt `meta.rev` hoch.
+// Das Lesemodell `index`: Tickets, Inbox, Roster, Teams, Fabrics und die
+// letzten Ereignisse. `heddle index` schreibt es unter der Sperre in
+// `read_models` und zählt `meta.rev` hoch.
 package index
 
 import (
@@ -11,18 +11,17 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// maxEvents entspricht index.MAX_EVENTS: höchstens 300 Ereignisse im Modell.
+// maxEvents begrenzt die Ereignisse im Modell auf 300.
 const maxEvents = 300
 
-// Build entspricht fablib.index.build und liefert die Nutzlast in derselben
-// Schlüsselreihenfolge. Fehlt der Roster, bleibt er leer; müsste ihn erst die
-// Python-CLI migrieren, kommt store.ErrDelegate.
-func Build(db *store.DB) (*pyjson.Object, error) {
+// Build baut die Nutzlast in fester Schlüsselreihenfolge; ein fehlender
+// Roster bleibt leer.
+func Build(db *store.DB) (*jsonv.Object, error) {
 	rawRoster, data, err := loadRoster(db)
 	if err != nil {
 		return nil, err
@@ -51,7 +50,7 @@ func Build(db *store.DB) (*pyjson.Object, error) {
 		grouped[ticketID] = append(grouped[ticketID], row)
 	}
 
-	entries := make(pyjson.Array, 0, len(tickets))
+	entries := make(jsonv.Array, 0, len(tickets))
 	for _, row := range tickets {
 		ticket, err := Ticket(row)
 		if err != nil {
@@ -77,7 +76,7 @@ func Build(db *store.DB) (*pyjson.Object, error) {
 		return nil, err
 	}
 	alarmRows, _ := alarmState.Get("alarms")
-	alarms, _ := alarmRows.(pyjson.Array)
+	alarms, _ := alarmRows.(jsonv.Array)
 
 	nowInbox, err := clock.NowMS()
 	if err != nil {
@@ -105,9 +104,9 @@ func Build(db *store.DB) (*pyjson.Object, error) {
 		return nil, err
 	}
 
-	rosterRows := pyjson.Array{}
-	teamRows := pyjson.Array{}
-	fabricNames := pyjson.Array{}
+	rosterRows := jsonv.Array{}
+	teamRows := jsonv.Array{}
+	fabricNames := jsonv.Array{}
 	if data != nil {
 		rosterRows, err = buildRosterRows(rawRoster, data)
 		if err != nil {
@@ -123,7 +122,7 @@ func Build(db *store.DB) (*pyjson.Object, error) {
 		}
 	}
 
-	return pyjson.New().
+	return jsonv.New().
 		Set("version", 1).
 		Set("generated_at", nowGenerated).
 		Set("tick", tick).
@@ -137,10 +136,10 @@ func Build(db *store.DB) (*pyjson.Object, error) {
 		Set("events", eventObjects(rows)), nil
 }
 
-// loadRoster entspricht agents.load(required=False) für den Index: fehlt der
-// Roster, kommt (nil, nil, nil); eine Altform migriert roster.Load. Der rohe
-// Roster bleibt für die Blaupausen-Zeilen erhalten.
-func loadRoster(db *store.DB) (*pyjson.Object, *roster.Data, error) {
+// loadRoster lädt den Roster für den Index: fehlt er, kommt (nil, nil, nil);
+// eine Altform migriert roster.Load. Der rohe Roster bleibt für die
+// Blaupausen-Zeilen erhalten.
+func loadRoster(db *store.DB) (*jsonv.Object, *roster.Data, error) {
 	raw, found, err := db.ConfigGet(store.RosterKey)
 	if err != nil {
 		return nil, nil, err
@@ -152,7 +151,7 @@ func loadRoster(db *store.DB) (*pyjson.Object, *roster.Data, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	parsed, err := pyjson.Parse([]byte(raw))
+	parsed, err := jsonv.Parse([]byte(raw))
 	if err != nil {
 		return nil, nil, fmt.Errorf("Roster in heddle.db ist kein gültiges JSON: %w", err)
 	}
@@ -164,8 +163,7 @@ func loadRoster(db *store.DB) (*pyjson.Object, *roster.Data, error) {
 	return root, data, nil
 }
 
-// rosterReviewer entspricht index._reviewer: Prüferin aus dem geladenen
-// Roster, sonst „ada“.
+// rosterReviewer liefert die Prüferin aus dem geladenen Roster, sonst „ada“.
 func rosterReviewer(data *roster.Data) (string, error) {
 	if data == nil {
 		return "ada", nil
@@ -180,9 +178,8 @@ func rosterReviewer(data *roster.Data) (string, error) {
 	return expansion.Reviewer, nil
 }
 
-// ticketTeam entspricht agents.ticket_team + teams.fabric_of_team für den
-// Ticket-Eintrag.
-func ticketTeam(data *roster.Data, ticket *pyjson.Object) (string, string) {
+// ticketTeam liefert Teamname und Fabric für den Ticket-Eintrag.
+func ticketTeam(data *roster.Data, ticket *jsonv.Object) (string, string) {
 	if data == nil {
 		return "", ""
 	}
@@ -198,23 +195,24 @@ func ticketTeam(data *roster.Data, ticket *pyjson.Object) (string, string) {
 	return name, fabric
 }
 
-// rosterText entspricht `str(value or "")` für skalare Roster-Werte.
+// rosterText liefert den Text eines skalaren Roster-Werts oder einen leeren
+// Text.
 func rosterText(value roster.Value) string {
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return ""
 	}
-	text, err := value.PyStr()
+	text, err := value.ScalarText()
 	if err != nil {
 		return ""
 	}
 	return text
 }
 
-// buildRosterRows entspricht agents.roster_rows: Blaupausen mit ihren Teams,
-// vor der Migration die (erweiterten) Agenten.
-func buildRosterRows(root *pyjson.Object, data *roster.Data) (pyjson.Array, error) {
-	var entries []*pyjson.Object
-	if truthy(field(root, "blueprints")) {
+// buildRosterRows liefert die Blaupausen mit ihren Teams, vor der Migration
+// die erweiterten Agenten.
+func buildRosterRows(root *jsonv.Object, data *roster.Data) (jsonv.Array, error) {
+	var entries []*jsonv.Object
+	if isTruthy(field(root, "blueprints")) {
 		for _, value := range asArray(field(root, "blueprints")) {
 			if object := asObject(value); object != nil {
 				entries = append(entries, object)
@@ -235,32 +233,32 @@ func buildRosterRows(root *pyjson.Object, data *roster.Data) (pyjson.Array, erro
 	membership := map[string][]string{}
 	for _, value := range asArray(field(root, "teams")) {
 		team := asObject(value)
-		if team == nil || !truthy(field(team, "name")) {
+		if team == nil || !isTruthy(field(team, "name")) {
 			continue
 		}
-		teamName := pyStr(field(team, "name"))
+		teamName := formatText(field(team, "name"))
 		for _, memberValue := range asArray(field(team, "members")) {
 			member := asObject(memberValue)
-			if member == nil || !truthy(field(member, "blueprint")) {
+			if member == nil || !isTruthy(field(member, "blueprint")) {
 				continue
 			}
-			key := pyStr(field(member, "blueprint"))
+			key := formatText(field(member, "blueprint"))
 			membership[key] = append(membership[key], teamName)
 		}
 	}
 
-	rows := pyjson.Array{}
+	rows := jsonv.Array{}
 	for _, entry := range entries {
-		if !truthy(field(entry, "name")) {
+		if !isTruthy(field(entry, "name")) {
 			continue
 		}
-		name := pyStr(field(entry, "name"))
+		name := formatText(field(entry, "name"))
 		program, model := splitArgv(field(entry, "argv"))
 		teams := membership[name]
 		if teams == nil {
 			teams = []string{}
 		}
-		rows = append(rows, pyjson.New().
+		rows = append(rows, jsonv.New().
 			Set("name", name).
 			Set("role", orDefault(field(entry, "role"), "")).
 			Set("color", orDefault(field(entry, "color"), "")).
@@ -271,18 +269,18 @@ func buildRosterRows(root *pyjson.Object, data *roster.Data) (pyjson.Array, erro
 	return rows, nil
 }
 
-// buildTeamRows entspricht index._teams: die sechs Felder der Team-Zeile.
-func buildTeamRows(root *pyjson.Object) (pyjson.Array, error) {
-	rows := pyjson.Array{}
+// buildTeamRows liefert die sechs Felder der Team-Zeile.
+func buildTeamRows(root *jsonv.Object) (jsonv.Array, error) {
+	rows := jsonv.Array{}
 	for _, value := range asArray(field(root, "teams")) {
 		team := asObject(value)
-		if team == nil || !truthy(field(team, "name")) {
+		if team == nil || !isTruthy(field(team, "name")) {
 			continue
 		}
-		rows = append(rows, pyjson.New().
-			Set("name", pyStr(field(team, "name"))).
+		rows = append(rows, jsonv.New().
+			Set("name", formatText(field(team, "name"))).
 			Set("fabric", fabricOfTeam(team)).
-			Set("repos", pyStringList(field(team, "repos"))).
+			Set("repos", stringList(field(team, "repos"))).
 			Set("reviewer", orDefault(field(team, "reviewer"), "")).
 			Set("max_sessions", teamLimitValue(field(team, "max_sessions"))).
 			Set("orchestrator", orchestratorConfig(field(team, "orchestrator"))))
@@ -290,23 +288,23 @@ func buildTeamRows(root *pyjson.Object) (pyjson.Array, error) {
 	return rows, nil
 }
 
-// buildFabricNames entspricht `[row["name"] for row in fabric_rows(roster)]`.
-func buildFabricNames(root *pyjson.Object) (pyjson.Array, error) {
-	names := pyjson.Array{}
+// buildFabricNames liefert die Fabric-Namen aus dem Roster.
+func buildFabricNames(root *jsonv.Object) (jsonv.Array, error) {
+	names := jsonv.Array{}
 	for _, value := range asArray(field(root, "fabrics")) {
 		entry := asObject(value)
 		if entry == nil {
 			continue
 		}
-		names = append(names, pyStr(field(entry, "name")))
+		names = append(names, formatText(field(entry, "name")))
 	}
 	return names, nil
 }
 
-// normalizeFabrics entspricht teams.ensure_fabrics: `standard` steht vorn und
-// existiert immer; jedes Team bekommt ein bekanntes Fabric.
-func normalizeFabrics(root *pyjson.Object) {
-	entries := pyjson.Array{}
+// normalizeFabrics stellt `standard` nach vorn und vergibt jedem Team ein
+// bekanntes Fabric.
+func normalizeFabrics(root *jsonv.Object) {
+	entries := jsonv.Array{}
 	names := map[string]bool{}
 	for _, value := range asArray(field(root, "fabrics")) {
 		entry := asObject(value)
@@ -318,20 +316,20 @@ func normalizeFabrics(root *pyjson.Object) {
 			continue
 		}
 		names[name] = true
-		entries = append(entries, pyjson.New().
+		entries = append(entries, jsonv.New().
 			Set("name", name).
 			Set("note", orDefault(field(entry, "note"), "")))
 	}
 	if !names["standard"] {
-		entries = append(pyjson.Array{pyjson.New().
+		entries = append(jsonv.Array{jsonv.New().
 			Set("name", "standard").
 			Set("note", "")}, entries...)
 		names["standard"] = true
 	} else {
 		// `standard` nach vorn, die übrigen in Roster-Reihenfolge.
 		sort.SliceStable(entries, func(left, right int) bool {
-			leftName := pyStr(field(asObject(entries[left]), "name"))
-			rightName := pyStr(field(asObject(entries[right]), "name"))
+			leftName := formatText(field(asObject(entries[left]), "name"))
+			rightName := formatText(field(asObject(entries[right]), "name"))
 			return leftName == "standard" && rightName != "standard"
 		})
 	}
@@ -349,8 +347,8 @@ func normalizeFabrics(root *pyjson.Object) {
 	}
 }
 
-// fabricOfTeam entspricht teams.fabric_of_team.
-func fabricOfTeam(team *pyjson.Object) string {
+// fabricOfTeam liefert das Fabric des Teams, sonst `standard`.
+func fabricOfTeam(team *jsonv.Object) string {
 	if team == nil {
 		return ""
 	}
@@ -361,21 +359,23 @@ func fabricOfTeam(team *pyjson.Object) string {
 	return fabric
 }
 
-// teamLimitValue entspricht `teams.team_limit` samt Rückfall auf den Standard.
+// teamLimitValue liest das Sitzungslimit des Teams mit Rückfall auf den
+// Standard.
 func teamLimitValue(value any) int {
 	if value == nil {
 		return 4
 	}
-	number, ok := pyStrictInt(value)
+	number, ok := strictInt(value)
 	if !ok || number < 1 || number > 16 {
 		return 4
 	}
 	return int(number)
 }
 
-// pyStrictInt entspricht `int(str(value).strip())` ohne Gleitkomma-Umweg.
-func pyStrictInt(value any) (int64, bool) {
-	text := strings.TrimSpace(pyStr(value))
+// strictInt liest eine Ganzzahl ohne Gleitkomma-Umweg; Unterstriche als
+// Trennzeichen sind erlaubt.
+func strictInt(value any) (int64, bool) {
+	text := strings.TrimSpace(formatText(value))
 	sign := int64(1)
 	if strings.HasPrefix(text, "-") || strings.HasPrefix(text, "+") {
 		if text[0] == '-' {
@@ -409,45 +409,45 @@ func pyStrictInt(value any) (int64, bool) {
 	return sign * number, true
 }
 
-// orchestratorConfig entspricht teams.orchestrator_config.
-func orchestratorConfig(value any) *pyjson.Object {
+// orchestratorConfig liefert argv und Prompt des Orchester-Agenten.
+func orchestratorConfig(value any) *jsonv.Object {
 	entry := asObject(value)
 	if entry == nil {
-		entry = pyjson.New()
+		entry = jsonv.New()
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("argv", listStringFields(field(entry, "argv"))).
 		Set("prompt", orDefault(field(entry, "prompt"), "prompts/orchestrator.md"))
 }
 
-// listStringFields entspricht teams._strings: nur eine Liste wird übersetzt,
-// jeder andere Typ ergibt eine leere Liste.
-func listStringFields(value any) pyjson.Array {
-	out := pyjson.Array{}
+// listStringFields übersetzt nur Listen in Textfelder; jeder andere Typ ergibt
+// eine leere Liste.
+func listStringFields(value any) jsonv.Array {
+	out := jsonv.Array{}
 	for _, item := range asArray(value) {
-		out = append(out, pyStr(item))
+		out = append(out, formatText(item))
 	}
 	return out
 }
 
-// pyStringList entspricht `[str(part) for part in value]` für Listen; andere
-// Werte, die Python durchlaufen würde, liefern ihre Zeichen bzw. Schlüssel.
-func pyStringList(value any) pyjson.Array {
-	out := pyjson.Array{}
+// stringList übersetzt Listen in Text; Texte liefern ihre Zeichen, Objekte
+// ihre Schlüssel.
+func stringList(value any) jsonv.Array {
+	out := jsonv.Array{}
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		for _, item := range typed {
-			out = append(out, pyStr(item))
+			out = append(out, formatText(item))
 		}
 		return out
 	case []any:
-		return pyStringList(pyjson.Array(typed))
+		return stringList(jsonv.Array(typed))
 	case string:
 		for _, runeValue := range typed {
 			out = append(out, string(runeValue))
 		}
 		return out
-	case *pyjson.Object:
+	case *jsonv.Object:
 		for _, key := range typed.Keys() {
 			out = append(out, key)
 		}
@@ -456,8 +456,8 @@ func pyStringList(value any) pyjson.Array {
 	return out
 }
 
-// tickState entspricht store.tick_alarm: Alter und Stillstand des Wächters.
-func tickState(db *store.DB, now int64) (*pyjson.Object, error) {
+// tickState liefert Alter und Stillstand des Wächters.
+func tickState(db *store.DB, now int64) (*jsonv.Object, error) {
 	raw, hasLast, err := db.MetaValue("last_tick")
 	if err != nil {
 		return nil, err
@@ -475,7 +475,7 @@ func tickState(db *store.DB, now int64) (*pyjson.Object, error) {
 		return nil, err
 	}
 	if last == nil || disabled {
-		return pyjson.New().
+		return jsonv.New().
 			Set("last_tick", last).
 			Set("age_ms", nil).
 			Set("limit_ms", tickAlarmMS).
@@ -485,22 +485,22 @@ func tickState(db *store.DB, now int64) (*pyjson.Object, error) {
 	if age < 0 {
 		age = 0
 	}
-	return pyjson.New().
+	return jsonv.New().
 		Set("last_tick", last).
 		Set("age_ms", age).
 		Set("limit_ms", tickAlarmMS).
 		Set("stale", age > tickAlarmMS), nil
 }
 
-// eventObjects entspricht store._event_dict für die letzten 300 Zeilen.
-func eventObjects(rows []store.Event) pyjson.Array {
+// eventObjects liefert die letzten 300 Ereigniszeilen als Objekte.
+func eventObjects(rows []store.Event) jsonv.Array {
 	start := 0
 	if len(rows) > maxEvents {
 		start = len(rows) - maxEvents
 	}
-	out := make(pyjson.Array, 0, len(rows)-start)
+	out := make(jsonv.Array, 0, len(rows)-start)
 	for _, row := range rows[start:] {
-		out = append(out, pyjson.New().
+		out = append(out, jsonv.New().
 			Set("at", nullableInt(row.At)).
 			Set("kind", nullableString(row.Kind)).
 			Set("ticket", nullableString(row.Ticket)).
@@ -512,7 +512,8 @@ func eventObjects(rows []store.Event) pyjson.Array {
 	return out
 }
 
-// metaPresent entspricht `meta_get(key) is not None`: NULL zählt wie fehlend.
+// metaPresent meldet, ob ein `meta`-Schlüssel einen Wert hat; NULL zählt wie
+// fehlend.
 func metaPresent(db *store.DB, key string) (string, bool, error) {
 	var value sql.NullString
 	err := db.SQL.QueryRow("SELECT value FROM meta WHERE key=?", key).Scan(&value)
@@ -540,7 +541,7 @@ func nullableString(value sql.NullString) any {
 	return value.String
 }
 
-// splitArgv entspricht agents.split_argv: Programm und Modell aus einem argv.
+// splitArgv liest Programm und Modell aus einem argv.
 func splitArgv(value any) (string, string) {
 	parts := argvParts(value)
 	program := ""
@@ -562,17 +563,17 @@ func splitArgv(value any) (string, string) {
 	return program, model
 }
 
-// argvParts entspricht `[str(part) for part in (argv or [])]`.
+// argvParts liefert argv als Textteile; ein Text zerfällt in Zeichen.
 func argvParts(value any) []string {
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		parts := make([]string, 0, len(typed))
 		for _, item := range typed {
-			parts = append(parts, pyStr(item))
+			parts = append(parts, formatText(item))
 		}
 		return parts
 	case []any:
-		return argvParts(pyjson.Array(typed))
+		return argvParts(jsonv.Array(typed))
 	case string:
 		if typed == "" {
 			return nil
@@ -586,16 +587,16 @@ func argvParts(value any) []string {
 	return nil
 }
 
-func stringArray(values []string) pyjson.Array {
-	out := make(pyjson.Array, 0, len(values))
+func stringArray(values []string) jsonv.Array {
+	out := make(jsonv.Array, 0, len(values))
 	for _, value := range values {
 		out = append(out, value)
 	}
 	return out
 }
 
-// valueAny bildet einen Roster-Wert auf die pyjson-Form ab; Zahlen behalten
-// ihre rohe Python-Schreibweise.
+// valueAny bildet einen Roster-Wert auf die jsonv-Form ab; Zahlen behalten
+// ihre rohe Schreibweise.
 func valueAny(value roster.Value) any {
 	switch value.Kind {
 	case roster.NullKind:
@@ -603,17 +604,17 @@ func valueAny(value roster.Value) any {
 	case roster.BoolKind:
 		return value.Flag
 	case roster.NumberKind:
-		return pyjson.RawNumber(value.Text)
+		return jsonv.RawNumber(value.Text)
 	case roster.StringKind:
 		return value.Text
 	case roster.ArrayKind:
-		out := make(pyjson.Array, 0, len(value.Items))
+		out := make(jsonv.Array, 0, len(value.Items))
 		for _, item := range value.Items {
 			out = append(out, valueAny(item))
 		}
 		return out
 	case roster.ObjectKind:
-		out := pyjson.New()
+		out := jsonv.New()
 		if value.Obj != nil {
 			for _, key := range value.Obj.Keys() {
 				item, _ := value.Obj.Get(key)

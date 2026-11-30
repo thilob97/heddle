@@ -22,7 +22,8 @@ const (
 
 const launchAgentsEnv = "HEDDLE_LAUNCH_AGENTS_DIR"
 
-// LaunchAgentsDir entspricht tick.launch_agents_dir.
+// LaunchAgentsDir liefert das launchd-Verzeichnis: `HEDDLE_LAUNCH_AGENTS_DIR`
+// oder `~/Library/LaunchAgents`.
 func LaunchAgentsDir() string {
 	raw := strings.TrimSpace(envconfig.Get(launchAgentsEnv))
 	if raw == "" {
@@ -35,16 +36,16 @@ func LaunchAgentsDir() string {
 	return abs(expandUser(raw))
 }
 
-// PlistPath entspricht tick.plist_path.
+// PlistPath liefert den Pfad der Plist des Wächter-Auftrags.
 func PlistPath() string { return filepath.Join(LaunchAgentsDir(), Label+".plist") }
 
-// payload entspricht tick.payload: die Felder der Plist.
+// payloadFields sind die Felder der Plist.
 type payloadFields struct {
 	Home string
 	Path string
 }
 
-// Payload entspricht tick.payload.
+// Payload liefert die Felder der Plist.
 func payload() payloadFields {
 	path := os.Getenv("PATH")
 	if path == "" {
@@ -53,7 +54,7 @@ func payload() payloadFields {
 	return payloadFields{Home: StandardHome(), Path: path}
 }
 
-// PayloadText entspricht `plistlib.dumps(payload(), sort_keys=True)`.
+// PayloadText serialisiert die Plist mit sortierten Schlüsseln.
 func PayloadText() string {
 	fields := payload()
 	var out strings.Builder
@@ -86,8 +87,8 @@ func PayloadText() string {
 
 var plistHomeRE = regexp.MustCompile(`<key>HEDDLE_HOME</key>\s*<string>([^<]*)</string>`)
 
-// plistHome entspricht tick._plist_home: `HEDDLE_HOME` aus einer vorhandenen
-// Plist, `""` bei kaputter Datei.
+// plistHome liest `HEDDLE_HOME` aus einer vorhandenen Plist; eine kaputte
+// Datei ergibt "".
 func plistHome(path string) string {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -115,8 +116,8 @@ func (launchdWatcher) installed() bool {
 	return err == nil
 }
 
-// install entspricht tick.install: Plist schreiben, `meta.tick_off` räumen
-// und `launchctl bootstrap` versuchen.
+// install schreibt die Plist, räumt `meta.tick_off` und versucht
+// `launchctl bootstrap`.
 func (launchdWatcher) install(db *store.DB) (string, bool, string, error) {
 	reason, err := homeDeviation()
 	if err != nil {
@@ -140,8 +141,8 @@ func (launchdWatcher) install(db *store.DB) (string, bool, string, error) {
 	return target, ok, detail, nil
 }
 
-// uninstall entspricht tick.uninstall: `launchctl bootout`, Plist löschen,
-// optional die Marke `meta.tick_off` setzen.
+// uninstall bootet den Auftrag aus, löscht die Plist und setzt optional die
+// Marke `meta.tick_off`.
 func (launchdWatcher) uninstall(db *store.DB, keepOff bool) (string, bool, string, error) {
 	target := PlistPath()
 	ok, detail := launchctl("bootout", fmt.Sprintf("gui/%d", os.Getuid()), target)
@@ -156,7 +157,7 @@ func (launchdWatcher) uninstall(db *store.DB, keepOff bool) (string, bool, strin
 	return target, ok, detail, nil
 }
 
-// launchctl entspricht tick._launchctl.
+// launchctl führt ein launchctl-Kommando aus und meldet Erfolg und Ausgabe.
 func launchctl(args ...string) (bool, string) {
 	if os.Getenv("HEDDLE_TICK_NO_LAUNCHCTL") != "" {
 		return false, "HEDDLE_TICK_NO_LAUNCHCTL gesetzt"

@@ -1,5 +1,5 @@
-// Package repowrite schreibt Repo-Dateien und Wissensdateien wie
-// fablib.repos: `.fabric/verify.sh`, `.fabric/lessons.md`,
+// Package repowrite schreibt Repo-Dateien und Wissensdateien:
+// `.fabric/verify.sh`, `.fabric/lessons.md`,
 // `.fabric/project.md` und `.fabric/knowledge/`. Jede Schreibung committet
 // nur die eigene Datei (`chore(fabric): …`), hängt ein `config`-Ereignis an
 // und schreibt Lesemodell und `meta.rev` in derselben Transaktion.
@@ -26,7 +26,7 @@ func failf(format string, args ...any) error {
 	return &Error{Msg: fmt.Sprintf(format, args...)}
 }
 
-// Feste Werte aus fablib/repos.py.
+// Feste Werte für die Repo-Dateien.
 const (
 	verifyFile   = "verify.sh"
 	lessonsFile  = "lessons.md"
@@ -51,7 +51,7 @@ var kindLabels = map[string]string{
 // Files sind die erlaubten Repo-Dateien in der Reihenfolge von repos.FILES.
 var Files = []string{"verify", "lessons", "project"}
 
-// expandUser entspricht os.path.expanduser für `~` und `~/…`.
+// expandUser löst `~` und `~/…` zum Home-Verzeichnis auf.
 func expandUser(path string) string {
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -61,7 +61,7 @@ func expandUser(path string) string {
 	return path
 }
 
-// absPath entspricht os.path.abspath: absolut und normalisiert, ohne
+// absPath liefert den absoluten, normalisierten Pfad, ohne
 // Symlinks aufzulösen.
 func absPath(path string) string {
 	absolute, err := filepath.Abs(path)
@@ -74,8 +74,8 @@ func absPath(path string) string {
 // AbsUserPath entspricht `os.path.abspath(os.path.expanduser(wert))`.
 func AbsUserPath(raw string) string { return absPath(expandUser(raw)) }
 
-// resolvePath entspricht os.path.realpath: Symlinks werden so weit wie
-// möglich aufgelöst, auch wenn der Pfad selbst noch fehlt.
+// resolvePath löst Symlinks so weit wie möglich auf, auch wenn der Pfad
+// selbst noch fehlt.
 func resolvePath(path string) string {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		if !filepath.IsAbs(resolved) {
@@ -98,7 +98,7 @@ func resolvePath(path string) string {
 	}
 }
 
-// Root entspricht repos._root: geprüfte Git-Wurzel eines Ordners.
+// Root liefert die geprüfte Git-Wurzel eines Ordners.
 func Root(raw string) (string, error) {
 	path := AbsUserPath(raw)
 	if !isDir(path) {
@@ -112,7 +112,7 @@ func Root(raw string) (string, error) {
 	return top, nil
 }
 
-// fabricFolder entspricht repos._fabric_folder: das echte `.fabric`-Verzeichnis;
+// fabricFolder liefert das echte `.fabric`-Verzeichnis;
 // ein Symlink wird abgelehnt.
 func fabricFolder(top string) (string, error) {
 	folder := filepath.Join(top, ".fabric")
@@ -132,7 +132,7 @@ func fabricFolder(top string) (string, error) {
 	return folder, nil
 }
 
-// knowledgeFolder entspricht repos._knowledge_folder.
+// knowledgeFolder liefert das Wissensverzeichnis unter `.fabric`.
 func knowledgeFolder(top string) (string, error) {
 	fabric, err := fabricFolder(top)
 	if err != nil {
@@ -160,7 +160,7 @@ func inside(root, target string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
-// knowledgeName entspricht repos._knowledge_name.
+// knowledgeName prüft und liefert den Dateinamen einer Wissensdatei.
 func knowledgeName(name string) (string, error) {
 	value := strings.TrimSpace(name)
 	if value == "" {
@@ -179,8 +179,8 @@ func knowledgeName(name string) (string, error) {
 	return value, nil
 }
 
-// atomicWrite entspricht store.atomic_write: erst in eine temporäre Datei,
-// dann mit os.replace an ihren Platz.
+// atomicWrite schreibt erst in eine temporäre Datei und ersetzt dann
+// die Zieldatei.
 func atomicWrite(path, text string, mode os.FileMode) error {
 	folder := filepath.Dir(path)
 	if folder == "" {
@@ -259,14 +259,13 @@ func copyAtomic(source, target string) error {
 	return nil
 }
 
-// writeIndex entspricht index.rebuild am Ende der Transaktion: Lesemodell
-// `index` und ein `meta.rev`-Schritt.
+// writeIndex schreibt Lesemodell `index` und einen `meta.rev`-Schritt am
+// Ende der Transaktion.
 func writeIndex(db *store.DB, tx *store.Tx) error {
 	return config.RebuildIndex(db, tx)
 }
 
-// SetFile entspricht repos.set_file. Die Python-CLI hält die Sperre um den
-// ganzen Aufruf, deshalb liegt auch die Prüfung darin.
+// SetFile schreibt eine Repo-Datei; die Prüfung liegt innerhalb der Sperre.
 func SetFile(db *store.DB, raw, kind, text, actor string) (string, error) {
 	filename, ok := files[kind]
 	if !ok {
@@ -309,8 +308,8 @@ func SetFile(db *store.DB, raw, kind, text, actor string) (string, error) {
 	return target, nil
 }
 
-// KnowledgeAdd entspricht repos.knowledge_add: eine Datei binär und atomar in
-// `.fabric/knowledge/` ablegen und committen.
+// KnowledgeAdd legt eine Datei binär und atomar in
+// `.fabric/knowledge/` ab und committet sie.
 func KnowledgeAdd(db *store.DB, raw, source, name string, force bool, actor string) (string, error) {
 	top, err := Root(raw)
 	if err != nil {
@@ -368,7 +367,7 @@ func KnowledgeAdd(db *store.DB, raw, source, name string, force bool, actor stri
 	return target, nil
 }
 
-// KnowledgeNote entspricht repos.knowledge_note: eine Wissensnotiz als `.md`.
+// KnowledgeNote schreibt eine Wissensnotiz als `.md`.
 func KnowledgeNote(db *store.DB, raw, name, text, actor string) (string, error) {
 	top, err := Root(raw)
 	if err != nil {
@@ -412,8 +411,7 @@ func KnowledgeNote(db *store.DB, raw, name, text, actor string) (string, error) 
 	return target, nil
 }
 
-// KnowledgeRemove entspricht repos.knowledge_remove: eine Wissensdatei
-// löschen und die Löschung committen.
+// KnowledgeRemove löscht eine Wissensdatei und committet die Löschung.
 func KnowledgeRemove(db *store.DB, raw, name, actor string) (string, error) {
 	top, err := Root(raw)
 	if err != nil {
@@ -451,13 +449,13 @@ func KnowledgeRemove(db *store.DB, raw, name, actor string) (string, error) {
 	return target, nil
 }
 
-// lexists entspricht os.path.lexists: auch ein hängender Symlink zählt.
+// lexists meldet, ob der Pfad existiert; auch ein hängender Symlink zählt.
 func lexists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
 }
 
-// isDir entspricht os.path.isdir.
+// isDir meldet, ob der Pfad ein Verzeichnis ist.
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()

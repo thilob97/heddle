@@ -31,7 +31,7 @@ func costsSetup(t *testing.T, c *acc.Case, moment time.Time) (ompRoot, claudeRoo
 	return ompRoot, claudeRoot
 }
 
-// costsSetNow friert die Uhr wie set_now in Python ein.
+// costsSetNow friert die Uhr über HEDDLE_NOW ein.
 func costsSetNow(c *acc.Case, moment time.Time) {
 	c.SetEnv("HEDDLE_NOW", moment.Format("2006-01-02T15:04:05.000"))
 }
@@ -56,7 +56,7 @@ func costsOmpKey(c *acc.Case, path string) string {
 	return value
 }
 
-// costsStamp formatiert den Session-Dateinamen wie _stamp in Python.
+// costsStamp formatiert den Session-Dateinamen als UTC-Zeitstempel.
 func costsStamp(ms int64) string {
 	return time.UnixMilli(ms).UTC().Format("2006-01-02T15-04-05") +
 		fmt.Sprintf("-%03dZ", ms%1000)

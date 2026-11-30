@@ -15,7 +15,7 @@ type Ticket struct {
 	Repo     string
 }
 
-// Tickets liefert alle Tickets nach Nummer wie store.all_tickets.
+// Tickets liefert alle Tickets nach Nummer.
 func Tickets(db *store.DB) ([]Ticket, error) {
 	rows, err := db.SQL.Query(`SELECT id, COALESCE(status,''), COALESCE(assignee,''),
 		COALESCE(repo,'') FROM tickets ORDER BY number`)
@@ -63,7 +63,7 @@ func Sessions(db *store.DB) ([]Session, error) {
 	return sessions, rows.Err()
 }
 
-// OpenTicketCounts entspricht config.payload: offene Tickets je Zuständigem.
+// OpenTicketCounts zählt die offenen Tickets je Zuständigem.
 func OpenTicketCounts(tickets []Ticket) map[string]int {
 	counts := map[string]int{}
 	for _, ticket := range tickets {
@@ -77,7 +77,7 @@ func OpenTicketCounts(tickets []Ticket) map[string]int {
 	return counts
 }
 
-// FabricCounts entspricht config.fabric_rows: offene Tickets je Fabric.
+// FabricCounts zählt die offenen Tickets je Fabric.
 func (d *Data) FabricCounts(tickets []Ticket) (map[string]int, error) {
 	counts := map[string]int{}
 	for _, ticket := range tickets {
@@ -96,8 +96,7 @@ func (d *Data) FabricCounts(tickets []Ticket) (map[string]int, error) {
 	return counts, nil
 }
 
-// TicketTeam entspricht agents.ticket_team: Team des Ticket-Repos, ohne Repo
-// das erste Team.
+// TicketTeam liefert das Team des Ticket-Repos, ohne Repo das erste Team.
 func (d *Data) TicketTeam(ticket Ticket) (Value, error) {
 	if ticket.Repo == "" {
 		entry, ok := d.firstTeam()
@@ -109,7 +108,7 @@ func (d *Data) TicketTeam(ticket Ticket) (Value, error) {
 	return d.TeamForRepo(ticket.Repo)
 }
 
-// TeamForRepo entspricht teams.team_for_repo; ein leerer oder ungültiger Pfad
+// TeamForRepo liefert das Team eines Repos; ein leerer oder ungültiger Pfad
 // ergibt kein Team.
 func (d *Data) TeamForRepo(repo string) (Value, error) {
 	if repo == "" {

@@ -5,23 +5,23 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/pipeline"
-	"github.com/thilob97/heddle/internal/pyjson"
 )
 
-// Die Prüfsumme stammt aus Pythons store.revision für dasselbe Ticket:
-// sortierte Schlüssel, kompakte Trennzeichen, ohne comments/updated_at/cost/waits.
-func TestTicketRevisionWiePython(t *testing.T) {
+// Die Prüfsumme ist festgeschrieben: sortierte Schlüssel, kompakte
+// Trennzeichen, ohne comments/updated_at/cost/waits.
+func TestTicketRevisionPruefsumme(t *testing.T) {
 	raw := `{"id":"T-1","title":"Grüße & „Tests“","status":"doing",` +
 		`"assignee":"zap","waiting":["mensch"],` +
 		`"comments":[{"n":1,"at":5,"author":"mensch","text":"@zap hi","mentions":["zap"]}],` +
 		`"updated_at":99,"cost":{"tokens":3},"waits":{"x":1},"n":0,"flag":true,` +
 		`"nothing":null,"list":[1,2.5,"x"],"nested":{"b":2,"a":1}}`
-	value, err := pyjson.Parse([]byte(raw))
+	value, err := jsonv.Parse([]byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ticket, ok := value.(*pyjson.Object)
+	ticket, ok := value.(*jsonv.Object)
 	if !ok {
 		t.Fatalf("Ticket = %T", value)
 	}

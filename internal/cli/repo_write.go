@@ -1,13 +1,12 @@
 // `repo add` und `repo set`: Repo anlegen/aufnehmen und `.fabric`-Dateien
-// schreiben. `repo test` braucht die Pipeline (Phase 4) und bleibt bei der
-// Python-CLI.
+// schreiben. `repo test` prüft über die Pipeline (pipeline_ops.go).
 package cli
 
 import (
 	"errors"
 	"fmt"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/repowrite"
 )
 
@@ -23,7 +22,7 @@ func repoWrite(action string, args []string, env Env) error {
 			return errUsage
 		}
 		if p.switches["--new"] && p.switches["--init"] {
-			// argparse: „nicht zusammen mit … erlaubt“.
+			// Beide Optionen zusammen sind nicht erlaubt.
 			return errUsage
 		}
 		actor, err := writeActor(p)
@@ -41,7 +40,7 @@ func repoWrite(action string, args []string, env Env) error {
 			return repoWriteError(err)
 		}
 		if p.switches["--json"] {
-			text, err := pyjson.MarshalString(pyjson.New().
+			text, err := jsonv.MarshalString(jsonv.New().
 				Set("path", result.Path).
 				Set("team", result.Team).
 				Set("created", result.Created).
@@ -69,7 +68,7 @@ func repoWrite(action string, args []string, env Env) error {
 			return errUsage
 		}
 		if !repoKind(p.rest[1]) {
-			// argparse `choices`: unbekannte Datei meldet die Python-CLI.
+			// Unbekannte Dateien weist `repo set` als Bedienfehler ab.
 			return errUsage
 		}
 		actor, err := writeActor(p)

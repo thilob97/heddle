@@ -1,7 +1,6 @@
-// Nebenwirkungen jedes nativen Aufrufs, wie fablib.cli.main sie vor dem
-// Befehl erledigt: fehlenden Wächter-Auftrag anlegen und den Wächter-Alarm im
-// Index veröffentlichen. Fehler bleiben folgenlos – der Befehl darf daran
-// nicht scheitern.
+// Nebenwirkungen jedes nativen Aufrufs: fehlenden Wächter-Auftrag anlegen und
+// den Wächter-Alarm im Index veröffentlichen. Fehler bleiben folgenlos – der
+// Befehl darf daran nicht scheitern.
 package ops
 
 import (
@@ -21,16 +20,17 @@ const (
 	publishTimeout = 500 * time.Millisecond
 )
 
-// Preflight entspricht `_ensure_tick_agent` und `_publish_tick_alarm` in
-// cli.main. Fehler bleiben folgenlos; der Befehl selbst meldet sie später.
+// Preflight legt den fehlenden Wächter-Auftrag an und veröffentlicht den
+// Wächter-Alarm. Fehler bleiben folgenlos; der Befehl selbst meldet sie
+// später.
 func Preflight(args []string) {
 	if len(args) == 0 {
 		return
 	}
-	// Wie fablib.cli.main: `_ensure_tick_agent` berührt die Ablage nicht,
-	// wenn der Autostart aus ist; `_publish_tick_alarm` entfällt bei
-	// `migrate` und `--dry-run`. Erst wenn wirklich etwas zu tun ist, wird
-	// die Ablage angelegt (und damit auch migriert).
+	// Der Wächter-Auftrag berührt die Ablage nicht, wenn der Autostart aus
+	// ist; der Wächter-Alarm entfällt bei `migrate` und `--dry-run`. Erst wenn
+	// wirklich etwas zu tun ist, wird die Ablage angelegt (und damit auch
+	// migriert).
 	ensure := !skipEnsure(args) && AutostartEnabled()
 	publish := !skipPublish(args)
 	if !ensure && !publish {
@@ -38,9 +38,9 @@ func Preflight(args []string) {
 	}
 	db, err := store.Open()
 	if err != nil {
-		// Wie fablib.cli.main: eine fehlende Ablage zuerst anlegen/migrieren,
-		// dann die Nebenwirkungen ausführen. Ohne diesen Schritt bliebe der
-		// Wächter-Auftrag beim ersten Aufruf in einem frischen HEDDLE_HOME aus.
+		// Eine fehlende Ablage wird zuerst angelegt/migriert, dann laufen die
+		// Nebenwirkungen. Ohne diesen Schritt bliebe der Wächter-Auftrag beim
+		// ersten Aufruf in einem frischen HEDDLE_HOME aus.
 		if ensureErr := bootstrap.Ensure(); ensureErr != nil {
 			// Der Befehl scheitert gleich selbst, bevor Nebenwirkungen entstehen.
 			return
@@ -59,10 +59,9 @@ func Preflight(args []string) {
 	}
 }
 
-// skipEnsure entspricht `args.install or args.uninstall`: `heddle tick
-// --install/--uninstall` legt den Auftrag nicht selbst über den Autostart an.
-// `migrate` öffnet die Ablage selbst und meldet die tatsächlich geleistete
-// Migration; der Preflight darf sie nicht vorwegnehmen.
+// skipEnsure meldet, wann der Auftrag nicht über den Autostart angelegt werden
+// darf: bei `heddle tick --install/--uninstall` und bei `migrate`, das die
+// Ablage selbst öffnet und die tatsächlich geleistete Migration meldet.
 func skipEnsure(args []string) bool {
 	if args[0] == "migrate" {
 		return true
@@ -71,7 +70,7 @@ func skipEnsure(args []string) bool {
 		hasSwitch(args[1:], "--uninstall"))
 }
 
-// skipPublish entspricht `--dry-run` und `func is cmd_migrate`.
+// skipPublish meldet `--dry-run` und `migrate`.
 func skipPublish(args []string) bool {
 	if args[0] == "migrate" {
 		return true
@@ -80,7 +79,8 @@ func skipPublish(args []string) bool {
 }
 
 // hasSwitch erkennt einen Schalter unabhängig von seiner Stellung; nur die
-// genaue Schreibweise zählt, weil alles andere die Python-CLI parst.
+// genaue Schreibweise zählt, weil alles andere der Parser nicht als Schalter
+// liest.
 func hasSwitch(args []string, name string) bool {
 	for _, arg := range args {
 		if arg == name {
@@ -93,9 +93,8 @@ func hasSwitch(args []string, name string) bool {
 	return false
 }
 
-// tickAlarmState entspricht store.tick_alarm: (last_tick, stale). Ein
-// abgeschalteter Wächter ist nie stale; ein unlesbarer Zeitpunkt zählt wie
-// „kein Tick“.
+// tickAlarmState liefert (last_tick, stale). Ein abgeschalteter Wächter ist
+// nie stale; ein unlesbarer Zeitpunkt zählt wie „kein Tick“.
 func tickAlarmState(db *store.DB, now int64) (int64, bool, error) {
 	raw, found, err := db.MetaValue("last_tick")
 	if err != nil {
@@ -122,7 +121,7 @@ func tickAlarmState(db *store.DB, now int64) (int64, bool, error) {
 	return last, age > tickAlarmMS, nil
 }
 
-// publishTickAlarm entspricht cli._publish_tick_alarm: nur der Übergang kostet
+// publishTickAlarm veröffentlicht den Wächter-Alarm; nur der Übergang kostet
 // einen Schreibvorgang.
 func publishTickAlarm(db *store.DB) error {
 	now, err := clock.NowMS()
@@ -166,7 +165,8 @@ func publishTickAlarm(db *store.DB) error {
 	})
 }
 
-// alarmWant entspricht `str(state["last_tick"]) if state["stale"] else ""`.
+// alarmWant liefert den erwarteten Alarmtext: den Zeitpunkt des letzten Ticks,
+// wenn er stale ist, sonst "".
 func alarmWant(db *store.DB, now int64) (string, error) {
 	last, stale, err := tickAlarmState(db, now)
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
 // UserError ist ein erwarteter Bedienfehler; die CLI meldet den Text wie
@@ -20,15 +20,15 @@ func (e UserError) Error() string { return e.Msg }
 
 var idRE = regexp.MustCompile(`^[Tt]-(\d+)$`)
 
-// NormalizeID entspricht store.normalize_id: `T-007` wird `T-7`.
+// NormalizeID normalisiert IDs: `T-007` wird `T-7`.
 func NormalizeID(raw string) (string, error) {
 	match := idRE.FindStringSubmatch(strings.TrimSpace(raw))
 	if match == nil {
-		return "", UserError{fmt.Sprintf("Ungültige Ticket-ID: %s (erwartet T-1)", pyjson.Repr(raw))}
+		return "", UserError{fmt.Sprintf("Ungültige Ticket-ID: %s (erwartet T-1)", jsonv.Quote(raw))}
 	}
 	number, err := strconv.Atoi(match[1])
 	if err != nil {
-		return "", UserError{fmt.Sprintf("Ungültige Ticket-ID: %s (erwartet T-1)", pyjson.Repr(raw))}
+		return "", UserError{fmt.Sprintf("Ungültige Ticket-ID: %s (erwartet T-1)", jsonv.Quote(raw))}
 	}
 	return fmt.Sprintf("T-%d", number), nil
 }
@@ -71,8 +71,7 @@ type Event struct {
 	Reason sql.NullString
 }
 
-// TicketData lädt ein Ticket wie store.load; `T-99` und Unsinn sind
-// UserErrors.
+// TicketData lädt ein Ticket; `T-99` und Unsinn sind UserErrors.
 func (db *DB) TicketData(rawID string) (*TicketData, error) {
 	id, err := NormalizeID(rawID)
 	if err != nil {
@@ -151,17 +150,19 @@ func (db *DB) ticketsWhere(where string) ([]*TicketData, error) {
 	return out, nil
 }
 
-// StalledTickets entspricht store.stalled_tickets.
+// StalledTickets liefert offene oder laufende Tickets, deren Stillstand
+// Aufmerksamkeit verlangt.
 func (db *DB) StalledTickets() ([]*TicketData, error) {
 	return db.ticketsWhere("status IN ('todo','doing') AND stall_attention=1 AND stall_since IS NOT NULL")
 }
 
-// QuestionTickets entspricht store.question_tickets.
+// QuestionTickets liefert Tickets außerhalb von done, dropped und review mit
+// gesetztem `waiting_mensch`.
 func (db *DB) QuestionTickets() ([]*TicketData, error) {
 	return db.ticketsWhere("status NOT IN ('done','dropped','review') AND waiting_mensch=1")
 }
 
-// ReviewTickets entspricht store.review_tickets.
+// ReviewTickets liefert Tickets im Status `review`.
 func (db *DB) ReviewTickets() ([]*TicketData, error) {
 	return db.ticketsWhere("status='review'")
 }
@@ -229,8 +230,8 @@ func (db *DB) ticketDataByID(id string) (*TicketData, error) {
 	return ticket, nil
 }
 
-// EventRowsFor entspricht store.event_rows_for: Ereignisse des Tickets,
-// Zeilen ohne Ticket-ID gelten mit.
+// EventRowsFor liefert die Ereignisse des Tickets; Zeilen ohne Ticket-ID
+// gelten mit.
 func (db *DB) EventRowsFor(ticketID string) ([]Event, error) {
 	id, err := NormalizeID(ticketID)
 	if err != nil {
@@ -241,8 +242,8 @@ func (db *DB) EventRowsFor(ticketID string) ([]Event, error) {
 		id)
 }
 
-// AttentionEventRows entspricht store.attention_event_rows: je Ticket nur
-// die letzte Ereigniszeile, wenn sie eine Aufmerksamkeits-Weckung ist.
+// AttentionEventRows liefert je Ticket nur die letzte Ereigniszeile, wenn sie
+// eine Aufmerksamkeits-Weckung ist.
 func (db *DB) AttentionEventRows(texts []string) ([]Event, error) {
 	if len(texts) == 0 {
 		return nil, nil

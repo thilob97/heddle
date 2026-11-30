@@ -19,18 +19,18 @@ const (
 
 var nameCleaner = regexp.MustCompile(`[^a-z0-9-]`)
 
-// Clean entspricht hc._clean.
+// Clean macht aus einem Namen ein kleines, bindestrichgetrenntes Kürzel.
 func Clean(raw string) string {
 	return strings.Trim(nameCleaner.ReplaceAllString(strings.ToLower(raw), "-"), "-")
 }
 
-// digest entspricht hc._digest: die ersten sechs Stellen des SHA-1.
+// digest liefert die ersten sechs Stellen des SHA-1.
 func digest(raw string) string {
 	sum := sha1.Sum([]byte(raw))
 	return hex.EncodeToString(sum[:])[:6]
 }
 
-// TerminalName entspricht hc.terminal_name.
+// TerminalName baut den Terminlnamen aus Agent, Ticket und Team.
 func TerminalName(agent, tid string, team *string) string {
 	tid = Clean(tid)
 	agent = Clean(agent)
@@ -63,7 +63,7 @@ func TerminalName(agent, tid string, team *string) string {
 
 var ticketTail = regexp.MustCompile(`-t-(\d+)$`)
 
-// TicketOf entspricht hc.ticket_of.
+// TicketOf liest die Ticket-ID aus einem Terminlnamen.
 func TicketOf(name string) (string, bool) {
 	match := ticketTail.FindStringSubmatch(strings.ToLower(name))
 	if match == nil {
@@ -72,7 +72,7 @@ func TicketOf(name string) (string, bool) {
 	return "T-" + match[1], true
 }
 
-// OrchestratorName entspricht hc.orchestrator_name.
+// OrchestratorName baut den Terminlnamen des Orchestrators.
 func OrchestratorName(team string) string {
 	team = Clean(team)
 	raw := "heddle-" + team + OrchestratorSuffix
@@ -89,7 +89,7 @@ func OrchestratorName(team string) string {
 	return "heddle-" + team[:room] + "-" + digest(raw) + OrchestratorSuffix
 }
 
-// IsOrchestrator entspricht hc.is_orchestrator.
+// IsOrchestrator meldet, ob ein Name zum Orchestrator gehört.
 func IsOrchestrator(name string) bool {
 	return name == Orchestrator || strings.HasSuffix(name, OrchestratorSuffix)
 }

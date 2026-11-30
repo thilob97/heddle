@@ -63,7 +63,7 @@ func cmdList(args []string, env Env) error {
 	return nil
 }
 
-// ticketLine entspricht render.ticket_line: ID, Status, Zuständig, Titel.
+// ticketLine formatiert ein Ticket: ID, Status, Zuständig, Titel.
 func ticketLine(t store.Ticket) string {
 	assignee := t.Assignee
 	if assignee == "" {
@@ -72,8 +72,8 @@ func ticketLine(t store.Ticket) string {
 	return fmt.Sprintf("%-6s %-8s %-10s %s", t.ID, t.Status, assignee, t.Title)
 }
 
-// ticketTree entspricht render.ticket_tree: Kinder eingerückt unter ihrem
-// Eltern-Ticket, Waisen und Zyklen am Ende flach.
+// ticketTree hängt Kinder eingerückt unter ihr Eltern-Ticket; Waisen und
+// Zyklen stehen am Ende flach.
 func ticketTree(tickets []store.Ticket) string {
 	byParent := map[string][]store.Ticket{}
 	present := map[string]bool{}

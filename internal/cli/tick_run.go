@@ -1,5 +1,4 @@
-// `tick` – der Stillstands-Wächter selbst, wie cli.cmd_tick ohne die
-// Wächter-Schalter.
+// `tick` – der Stillstands-Wächter selbst, ohne die Wächter-Schalter.
 package cli
 
 import (
@@ -12,7 +11,7 @@ import (
 	"github.com/thilob97/heddle/internal/wake"
 )
 
-// runTick entspricht dem Prüflauf von cmd_tick.
+// runTick führt den Prüflauf des Wächters aus.
 func runTick(dry bool, env Env) error {
 	db, err := openDB()
 	if err != nil {

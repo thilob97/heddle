@@ -14,30 +14,30 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// LoadTicket entspricht store.load samt Index-Vorgaben; für Befehle, die
-// ihre Ticketänderung außerhalb dieses Pakets bauen.
-func LoadTicket(db *store.DB, rawID string) (*pyjson.Object, error) {
+// LoadTicket lädt ein Ticket samt Index-Vorgaben für Befehle, die ihre
+// Ticketänderung außerhalb dieses Pakets bauen.
+func LoadTicket(db *store.DB, rawID string) (*jsonv.Object, error) {
 	return loadTicket(db, rawID)
 }
 
-// SaveTicket entspricht store.save/touch.
-func SaveTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object, touch bool) error {
+// SaveTicket speichert ein Ticket; `touch` frischt `updated_at` auf.
+func SaveTicket(db *store.DB, tx *store.Tx, ticket *jsonv.Object, touch bool) error {
 	return save(db, tx, ticket, touch)
 }
 
-// FinishIDs entspricht dem Abschluss von store.locked: Lesemodelle der
-// geänderten Tickets, `index` und `meta.rev`.
+// FinishIDs schreibt die Lesemodelle der geänderten Tickets, `index` und
+// `meta.rev`.
 func FinishIDs(db *store.DB, tx *store.Tx, ids []string) error {
 	return finish(db, tx, ids)
 }
 
-// AddCommentToTicket entspricht wake.add_comment ohne das Auflösen von
-// Erwähnungen; der Aufrufer prüft, ob eine Erwähnung im Text steht.
-func AddCommentToTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text string) error {
+// AddCommentToTicket hängt einen Kommentar ohne aufgelöste Erwähnungen an;
+// der Aufrufer prüft, ob eine Erwähnung im Text steht.
+func AddCommentToTicket(db *store.DB, tx *store.Tx, ticket *jsonv.Object, author, text string) error {
 	fresh, err := addComment(db, tx, ticket, author, text)
 	if err != nil {
 		return err
@@ -46,9 +46,9 @@ func AddCommentToTicket(db *store.DB, tx *store.Tx, ticket *pyjson.Object, autho
 	return nil
 }
 
-// AddCommentWithMentions entspricht wake.add_comment mit den bereits
-// aufgelösten Erwähnungen (Namen in Textreihenfolge).
-func AddCommentWithMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, author, text string, mentions []string) error {
+// AddCommentWithMentions hängt einen Kommentar mit den bereits aufgelösten
+// Erwähnungen an (Namen in Textreihenfolge).
+func AddCommentWithMentions(db *store.DB, tx *store.Tx, ticket *jsonv.Object, author, text string, mentions []string) error {
 	fresh, err := addCommentMentions(db, tx, ticket, author, text, mentions)
 	if err != nil {
 		return err
@@ -58,17 +58,17 @@ func AddCommentWithMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object, a
 }
 
 // TicketText liest ein Pflicht-Textfeld eines Tickets.
-func TicketText(ticket *pyjson.Object, key string) (string, error) {
+func TicketText(ticket *jsonv.Object, key string) (string, error) {
 	return ticketText(ticket, key)
 }
 
-// normalizeID entspricht store.normalize_id.
+// normalizeID normalisiert eine Ticket-ID.
 func normalizeID(raw string) (string, error) {
 	return store.NormalizeID(raw)
 }
 
-// ticketID liest `ticket["id"]` und normalisiert sie wie store.save.
-func ticketID(ticket *pyjson.Object) (string, error) {
+// ticketID liest `id` und normalisiert sie.
+func ticketID(ticket *jsonv.Object) (string, error) {
 	value, _ := ticket.Get("id")
 	raw, ok := value.(string)
 	if !ok {
@@ -77,8 +77,8 @@ func ticketID(ticket *pyjson.Object) (string, error) {
 	return normalizeID(raw)
 }
 
-// loadTicket entspricht store.load: Zeile lesen, Vorgabewerte ergänzen.
-func loadTicket(db *store.DB, rawID string) (*pyjson.Object, error) {
+// loadTicket liest die Zeile und ergänzt Vorgabewerte.
+func loadTicket(db *store.DB, rawID string) (*jsonv.Object, error) {
 	row, err := db.TicketData(rawID)
 	if err != nil {
 		return nil, err
@@ -86,9 +86,9 @@ func loadTicket(db *store.DB, rawID string) (*pyjson.Object, error) {
 	return index.Ticket(row)
 }
 
-// save entspricht store.save/_save_db: ID normalisieren, bei Bedarf
-// `updated_at`, die Kostenaufstellung und die Zeilen schreiben.
-func save(db *store.DB, tx *store.Tx, ticket *pyjson.Object, touch bool) error {
+// save normalisiert die ID, frischt bei Bedarf `updated_at` auf, rechnet die
+// Kosten und schreibt die Zeilen.
+func save(db *store.DB, tx *store.Tx, ticket *jsonv.Object, touch bool) error {
 	id, err := ticketID(ticket)
 	if err != nil {
 		return err
@@ -103,7 +103,7 @@ func save(db *store.DB, tx *store.Tx, ticket *pyjson.Object, touch bool) error {
 	}
 	sessions, _ := ticket.Get("sessions")
 	worktree, _ := ticket.Get("worktree")
-	if truthy(sessions) && truthy(worktree) {
+	if isTruthy(sessions) && isTruthy(worktree) {
 		now, err := clock.NowMS()
 		if err != nil {
 			return err
@@ -113,13 +113,13 @@ func save(db *store.DB, tx *store.Tx, ticket *pyjson.Object, touch bool) error {
 	return store.WriteTicket(tx, id, ticket)
 }
 
-// WriteTicketModel entspricht store._write_model samt _ticket_model.
+// WriteTicketModel schreibt das Lesemodell eines Tickets.
 func WriteTicketModel(db *store.DB, tx *store.Tx, tid, reviewer string) error {
 	return writeTicketModel(db, tx, tid, reviewer)
 }
 
-// finish entspricht dem Ende von store.locked: Lesemodell je geändertem
-// Ticket (nach Nummer), danach `index` und ein Schritt `meta.rev`.
+// finish schreibt je geändertem Ticket ein Lesemodell (nach Nummer), danach
+// `index` und einen Schritt `meta.rev`.
 func finish(db *store.DB, tx *store.Tx, ids []string) error {
 	reviewer, err := index.Reviewer(db)
 	if err != nil {
@@ -134,7 +134,7 @@ func finish(db *store.DB, tx *store.Tx, ids []string) error {
 	if err != nil {
 		return err
 	}
-	line, err := pyjson.MarshalLine(payload)
+	line, err := jsonv.MarshalLine(payload)
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func finish(db *store.DB, tx *store.Tx, ids []string) error {
 	return err
 }
 
-// sortedIDs entspricht `sorted(ids, key=_number_of)`; doppelte IDs fallen weg.
+// sortedIDs sortiert IDs nach Nummer; doppelte fallen weg.
 func sortedIDs(ids []string) []string {
 	seen := map[string]bool{}
 	unique := make([]string, 0, len(ids))
@@ -162,7 +162,7 @@ func sortedIDs(ids []string) []string {
 	return unique
 }
 
-// numberOf entspricht store._number_of.
+// numberOf liest die Nummer aus einer Ticket-ID.
 func numberOf(tid string) int64 {
 	if len(tid) < 3 || (tid[0] != 'T' && tid[0] != 't') || tid[1] != '-' {
 		return 0
@@ -174,7 +174,7 @@ func numberOf(tid string) int64 {
 	return number
 }
 
-// writeTicketModel entspricht store._write_model samt _ticket_model.
+// writeTicketModel schreibt das Lesemodell eines Tickets.
 func writeTicketModel(db *store.DB, tx *store.Tx, tid, reviewer string) error {
 	ticket, err := loadTicket(db, tid)
 	if err != nil {
@@ -196,7 +196,7 @@ func writeTicketModel(db *store.DB, tx *store.Tx, tid, reviewer string) error {
 	if len(attachments) > 0 {
 		ticket.Set("attachments", attachments)
 	}
-	text, err := pyjson.MarshalString(ticket)
+	text, err := jsonv.MarshalString(ticket)
 	if err != nil {
 		return err
 	}
@@ -208,8 +208,8 @@ func failf(format string, args ...any) error {
 	return store.UserError{Msg: fmt.Sprintf(format, args...)}
 }
 
-// field entspricht `obj.get(key)`.
-func field(object *pyjson.Object, key string) any {
+// field liefert den Wert eines Feldes oder nil.
+func field(object *jsonv.Object, key string) any {
 	if object == nil {
 		return nil
 	}
@@ -218,17 +218,17 @@ func field(object *pyjson.Object, key string) any {
 }
 
 // objectOf liefert einen Wert als Objekt oder nil.
-func objectOf(value any) *pyjson.Object {
-	if object, ok := value.(*pyjson.Object); ok {
+func objectOf(value any) *jsonv.Object {
+	if object, ok := value.(*jsonv.Object); ok {
 		return object
 	}
 	return nil
 }
 
-// arrayOf entspricht `value or []` für Listen.
+// arrayOf liefert Listen unverändert, sonst eine leere Liste.
 func arrayOf(value any) []any {
 	switch typed := value.(type) {
-	case pyjson.Array:
+	case jsonv.Array:
 		return typed
 	case []any:
 		return typed
@@ -236,8 +236,8 @@ func arrayOf(value any) []any {
 	return nil
 }
 
-// truthy meldet, ob ein Wert gesetzt ist.
-func truthy(value any) bool {
+// isTruthy meldet, ob ein Wert gesetzt ist.
+func isTruthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:
 		return false
@@ -251,11 +251,11 @@ func truthy(value any) bool {
 		return typed != 0
 	case float64:
 		return typed != 0
-	case pyjson.Array:
+	case jsonv.Array:
 		return len(typed) > 0
 	case []any:
 		return len(typed) > 0
-	case *pyjson.Object:
+	case *jsonv.Object:
 		return typed != nil && typed.Len() > 0
 	}
 	return true
@@ -263,7 +263,7 @@ func truthy(value any) bool {
 
 // stringOf liefert den Text eines gesetzten Werts, sonst einen leeren Text.
 func stringOf(value any) (string, error) {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return "", nil
 	}
 	return strValue(value)
@@ -288,9 +288,9 @@ func strValue(value any) (string, error) {
 	return "", fmt.Errorf("Wert lässt sich nicht als Text schreiben (%T)", value)
 }
 
-// intOrZero entspricht `int(value or 0)` für Zähler und Positionen.
+// intOrZero liest einen Zähler oder eine Position, sonst 0.
 func intOrZero(value any) (int64, error) {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return 0, nil
 	}
 	switch typed := value.(type) {
@@ -323,7 +323,7 @@ func foreignTilde(path string) bool {
 	return path != "~" && !strings.HasPrefix(path, "~/")
 }
 
-// expandUser entspricht os.path.expanduser.
+// expandUser ersetzt ein führendes `~` durch das Benutzerverzeichnis.
 func expandUser(path string) string {
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -338,9 +338,8 @@ func squeezeSpaces(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// RegenerateAll entspricht store._regenerate_all: alle Lesemodelle aus der
-// Datenbank neu schreiben und `meta.rev` einmal zählen. Der Aufrufer hält die
-// Dateisperre und die Transaktion.
+// RegenerateAll schreibt alle Lesemodelle neu und zählt `meta.rev` einmal. Der
+// Aufrufer hält die Dateisperre und die Transaktion.
 func RegenerateAll(db *store.DB, tx *store.Tx) error {
 	ids, err := db.AllTicketIDs()
 	if err != nil {

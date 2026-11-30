@@ -193,6 +193,15 @@ func TestVerifyDetach_zweites_verify_wartet_auf_denselben_lauf(t *testing.T) {
 	c.True(attached, "Zweiter Aufruf nahm den Lauf nicht wieder auf\nstdout:\n%s\nstderr:\n%s\nläufe: %v",
 		second.Output(), second.Errors(), vdRuns(c, tid))
 
+	// Beide Aufrufer nennen den Lauf: Wer ihn startet, meldet ihn genauso wie
+	// der Wartende; keiner darf bis zum Ergebnis stumm warten.
+	both := c.WaitFor(func() bool {
+		return strings.Contains(first.Errors(), "Lauf #"+itoa(runID)) &&
+			strings.Contains(second.Errors(), "Lauf #"+itoa(runID))
+	}, 30*time.Second)
+	c.True(both, "Nicht beide Aufrufe nannten den Lauf\nfirst stderr:\n%s\nsecond stderr:\n%s",
+		first.Errors(), second.Errors())
+
 	// Solange der erste Lauf lebt, entsteht kein zweiter für denselben Stand.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

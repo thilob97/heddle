@@ -9,8 +9,8 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/index"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/proc"
-	"github.com/thilob97/heddle/internal/pyjson"
 )
 
 func init() {
@@ -57,7 +57,7 @@ func cmdAutopilot(args []string, env Env) error {
 	return errUsage
 }
 
-// autopilotStatus entspricht cmd_autopilot für die Aktion `status`.
+// autopilotStatus gibt den gespeicherten Autopilot-Status aus, als JSON oder Text.
 func autopilotStatus(env Env, p parsed) error {
 	db, err := openDB()
 	if err != nil {
@@ -69,7 +69,7 @@ func autopilotStatus(env Env, p parsed) error {
 		return err
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.MarshalString(state)
+		text, err := jsonv.MarshalString(state)
 		if err != nil {
 			return err
 		}
@@ -100,7 +100,7 @@ func autopilotStatus(env Env, p parsed) error {
 	return nil
 }
 
-// autopilotLog entspricht cmd_autopilot für die Aktion `log`.
+// autopilotLog gibt die letzten Autopilot-Protokollzeilen aus, als JSON oder Text.
 func autopilotLog(env Env, p parsed, limit int) error {
 	db, err := openDB()
 	if err != nil {
@@ -112,18 +112,18 @@ func autopilotLog(env Env, p parsed, limit int) error {
 		return err
 	}
 	if p.switches["--json"] {
-		items := make(pyjson.Array, 0, len(rows))
+		items := make(jsonv.Array, 0, len(rows))
 		for _, row := range rows {
 			var at any
 			if row.At.Valid {
 				at = row.At.Int64
 			}
-			items = append(items, pyjson.New().
+			items = append(items, jsonv.New().
 				Set("id", row.ID).
 				Set("at", at).
 				Set("line", row.Line))
 		}
-		text, err := pyjson.MarshalString(items)
+		text, err := jsonv.MarshalString(items)
 		if err != nil {
 			return err
 		}
@@ -165,7 +165,7 @@ func cmdAlarm(args []string, env Env) error {
 		return err
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.MarshalString(state)
+		text, err := jsonv.MarshalString(state)
 		if err != nil {
 			return err
 		}
@@ -178,9 +178,9 @@ func cmdAlarm(args []string, env Env) error {
 		return nil
 	}
 	alarms, _ := state.Get("alarms")
-	if array, ok := alarms.(pyjson.Array); ok {
+	if array, ok := alarms.(jsonv.Array); ok {
 		for _, value := range array {
-			alarm, _ := value.(*pyjson.Object)
+			alarm, _ := value.(*jsonv.Object)
 			text, _ := alarm.Get("text")
 			fmt.Fprintln(env.Stdout, displayText(text))
 		}
@@ -188,8 +188,8 @@ func cmdAlarm(args []string, env Env) error {
 	return nil
 }
 
-// autopilotLive entspricht autopilot.is_live: Läuft das Terminal
-// `autopilot`? Fehlt `hc` oder antwortet es nicht, gilt es als nicht aktiv.
+// autopilotLive prüft, ob das Terminal `autopilot` läuft. Fehlt `hc` oder
+// antwortet es nicht, gilt es als nicht aktiv.
 func autopilotLive() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -197,21 +197,21 @@ func autopilotLive() bool {
 	if err != nil {
 		return false
 	}
-	parsed, err := pyjson.Parse(output)
+	parsed, err := jsonv.Parse(output)
 	if err != nil {
 		return false
 	}
-	object, ok := parsed.(*pyjson.Object)
+	object, ok := parsed.(*jsonv.Object)
 	if !ok {
 		return false
 	}
 	terminals, _ := object.Get("terminals")
-	array, ok := terminals.(pyjson.Array)
+	array, ok := terminals.(jsonv.Array)
 	if !ok {
 		return false
 	}
 	for _, value := range array {
-		row, ok := value.(*pyjson.Object)
+		row, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}

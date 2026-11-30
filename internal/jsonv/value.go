@@ -1,8 +1,8 @@
-// Das geordnete JSON-Wertmodell für Stellen, die Zahlen in ihrer
-// Python-Schreibweise durchreichen müssen (Roster, Team- und
-// Blaupausenfelder). Objekte behalten ihre Einfügereihenfolge, Zahlen ihre
-// rohe Form; geschrieben wird über denselben Encoder wie Marshal.
-package pyjson
+// Das geordnete JSON-Wertmodell für Felder, die Zahlen unverändert
+// durchreichen (Roster, Team und Blaupausen). Objekte behalten ihre
+// Einfügereihenfolge, Zahlen ihre rohe Form; geschrieben wird über denselben
+// Encoder wie Marshal.
+package jsonv
 
 import (
 	"bytes"
@@ -17,7 +17,7 @@ import (
 // Kind ist die Art eines JSON-Werts.
 type Kind uint8
 
-// Die Arten entsprechen den Werten, die json.loads in Python liefert.
+// Die Arten entsprechen den JSON-Werttypen.
 const (
 	NullKind Kind = iota
 	BoolKind
@@ -27,10 +27,10 @@ const (
 	ObjectKind
 )
 
-// Value ist ein JSON-Wert mit Python-Form.
+// Value ist ein JSON-Wert mit erhaltener Zahlenform.
 type Value struct {
 	Kind  Kind
-	Text  string       // Inhalt eines Strings oder Zahl in Python-Schreibweise
+	Text  string       // Inhalt eines Strings oder Zahl in fertiger Schreibweise
 	Flag  bool         // Wert eines Schalters
 	Items []Value      // Elemente einer Liste
 	Obj   *ValueObject // Felder eines Objekts
@@ -57,7 +57,7 @@ func (o *ValueObject) Get(key string) (Value, bool) {
 	return value, ok
 }
 
-// GetOr liest ein Feld wie `dict.get`: fehlt es, kommt null.
+// GetOr liest ein Feld; fehlt es, kommt null.
 func (o *ValueObject) GetOr(key string) Value {
 	if value, ok := o.vals[key]; ok {
 		return value
@@ -76,7 +76,7 @@ func (o *ValueObject) Set(key string, value Value) {
 	o.vals[key] = value
 }
 
-// Clone kopiert das Objekt flach wie `dict(entry)`.
+// Clone kopiert das Objekt flach.
 func (o *ValueObject) Clone() *ValueObject {
 	copied := &ValueObject{keys: append([]string(nil), o.keys...), vals: make(map[string]Value, len(o.vals))}
 	for key, value := range o.vals {
@@ -140,26 +140,26 @@ func (v Value) ItemsOrNil() []Value {
 	return v.Items
 }
 
-// PyStr entspricht str(v) für skalare Werte. Objekte und Listen lehnt es ab,
-// weil Python sie in eigener Syntax ausgeben würde; Aufrufer melden das als
-// Bedienfehler.
-func (v Value) PyStr() (string, error) {
+// ScalarText gibt einen skalaren Wert als Text zurück: Zeichenketten und
+// Zahlen unverändert, Schalter als true/false, null als leere Zeichenkette.
+// Objekte und Listen lehnt es ab; Aufrufer melden das als Bedienfehler.
+func (v Value) ScalarText() (string, error) {
 	switch v.Kind {
 	case StringKind, NumberKind:
 		return v.Text, nil
 	case BoolKind:
 		if v.Flag {
-			return "True", nil
+			return "true", nil
 		}
-		return "False", nil
+		return "false", nil
 	case NullKind:
-		return "None", nil
+		return "", nil
 	}
 	return "", errors.New("Wert ist kein Text (Objekt oder Liste)")
 }
 
-// Truthy entspricht der Wahrheitsprüfung von Python.
-func (v Value) Truthy() bool {
+// IsTruthy meldet, ob der Wert als wahr gilt.
+func (v Value) IsTruthy() bool {
 	switch v.Kind {
 	case BoolKind:
 		return v.Flag
@@ -175,7 +175,7 @@ func (v Value) Truthy() bool {
 	return false
 }
 
-// numberTruthy prüft eine Zahl in Python-Schreibweise auf „nicht null“.
+// numberTruthy prüft eine Zahl auf „nicht null“.
 func numberTruthy(text string) bool {
 	if strings.ContainsAny(text, ".eE") {
 		value, err := strconv.ParseFloat(text, 64)
@@ -184,8 +184,8 @@ func numberTruthy(text string) bool {
 	return text != "0"
 }
 
-// Decode liest JSON wie json.loads: Objektfelder in Dokumentreihenfolge,
-// Zahlen als Ganzzahl oder Gleitkomma.
+// Decode liest JSON: Objektfelder in Dokumentreihenfolge, Zahlen als
+// Ganzzahl oder Gleitkomma.
 func Decode(data []byte) (Value, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
@@ -255,7 +255,7 @@ func decodeValue(decoder *json.Decoder) (Value, error) {
 	return Value{}, errors.New("unbekannter JSON-Wert")
 }
 
-// numberFromText hält die Python-Form einer Zahl fest.
+// numberFromText hält die Schreibweise einer Zahl fest.
 func numberFromText(text string) (Value, error) {
 	if !strings.ContainsAny(text, ".eE") {
 		number, ok := new(big.Int).SetString(text, 10)
@@ -268,10 +268,10 @@ func numberFromText(text string) (Value, error) {
 	if err != nil && !errors.Is(err, strconv.ErrRange) {
 		return Value{}, err
 	}
-	return Value{Kind: NumberKind, Text: Float(value)}, nil
+	return Value{Kind: NumberKind, Text: FormatFloat(value)}, nil
 }
 
-// Dump formatiert wie json.dumps(value, ensure_ascii=False, indent=2).
+// Dump liefert die eingerückte Darstellung eines geordneten Werts.
 func Dump(value Value) []byte {
 	data, err := Marshal(value)
 	if err != nil {
@@ -280,14 +280,14 @@ func Dump(value Value) []byte {
 	return data
 }
 
-// WriteJSON schreibt Dump mit abschließendem Zeilenumbruch wie `print`.
+// WriteJSON schreibt Dump mit abschließendem Zeilenumbruch.
 func WriteJSON(writer io.Writer, value Value) error {
 	_, err := writer.Write(append(Dump(value), '\n'))
 	return err
 }
 
 // asAny bildet den geordneten Wert auf das Wertmodell von Marshal ab; Zahlen
-// bleiben als RawNumber in ihrer rohen Python-Form erhalten.
+// bleiben als RawNumber in ihrer rohen Form erhalten.
 func (v Value) asAny() any {
 	switch v.Kind {
 	case BoolKind:

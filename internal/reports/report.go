@@ -1,5 +1,5 @@
-// Statistik wie fablib.analytics.report: Durchsatz, Kosten je Agent,
-// Prüfungen, Läufe und Liegezeiten über die letzten Kalendertage.
+// Statistik: Durchsatz, Kosten je Agent, Prüfungen, Läufe und Liegezeiten
+// über die letzten Kalendertage.
 package reports
 
 import (
@@ -9,13 +9,12 @@ import (
 	"time"
 
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// doneKinds und staleVerdict entsprechen analytics.DONE_KINDS und
-// analytics.STALE_VERDICT.
+// doneKinds enthält die Abschluss-Arten, staleVerdict das verworfene Urteil.
 var doneKinds = []string{"accept", "accept_noop"}
 
 const (
@@ -23,12 +22,12 @@ const (
 	topCount     = 10
 )
 
-// localDay entspricht analytics._day: lokales Datum als ISO-Text.
+// localDay liefert das lokale Datum als ISO-Text.
 func localDay(ms int64) string {
 	return time.UnixMilli(ms).In(time.Local).Format("2006-01-02")
 }
 
-// dayList entspricht analytics._days.
+// dayList liefert die letzten count Kalendertage als ISO-Texte.
 func dayList(now int64, count int) []string {
 	today := time.UnixMilli(now).In(time.Local)
 	days := make([]string, 0, count)
@@ -38,7 +37,7 @@ func dayList(now int64, count int) []string {
 	return days
 }
 
-// startMS entspricht analytics._start_ms: lokale Mitternacht des ersten Tags.
+// startMS liefert die lokale Mitternacht des ersten Tages in Millisekunden.
 func startMS(now int64, count int) int64 {
 	today := time.UnixMilli(now).In(time.Local)
 	first := today.AddDate(0, 0, -(count - 1))
@@ -46,7 +45,7 @@ func startMS(now int64, count int) int64 {
 	return midnight.UnixMilli()
 }
 
-// median entspricht analytics._median; gerade Längen halbieren ab.
+// median liefert den Median; bei gerader Länge wird abgerundet gemittelt.
 func median(values []int64) int64 {
 	ordered := append([]int64(nil), values...)
 	sort.Slice(ordered, func(left, right int) bool { return ordered[left] < ordered[right] })
@@ -60,9 +59,9 @@ func median(values []int64) int64 {
 	return (ordered[middle-1] + ordered[middle]) / 2
 }
 
-// numberOrZero entspricht analytics._number.
+// numberOrZero liefert die Zahl oder 0, wenn der Wert keine Zahl ist.
 func numberOrZero(value any) float64 {
-	if !truthy(value) {
+	if !isTruthy(value) {
 		return 0
 	}
 	if result, ok := number(value); ok {
@@ -77,9 +76,9 @@ func numberOrZero(value any) float64 {
 	return 0
 }
 
-// ReportOptions bündelt die Eingaben von analytics.report.
+// ReportOptions bündelt die Eingaben der Statistik.
 type ReportOptions struct {
-	Tickets  []*pyjson.Object
+	Tickets  []*jsonv.Object
 	Events   []store.Event
 	Runs     []store.Run
 	Reviewer string
@@ -91,8 +90,8 @@ type ReportOptions struct {
 	Fabric   *string
 }
 
-// Report entspricht analytics.report mit fresh=True.
-func Report(options ReportOptions) (*pyjson.Object, error) {
+// Report berechnet die Statistik über den gewählten Zeitraum.
+func Report(options ReportOptions) (*jsonv.Object, error) {
 	now := options.Now
 	days := options.Days
 	if days < 1 {
@@ -120,8 +119,8 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 			fabricOf[team.Name] = team.Fabric
 		}
 	}
-	cache := map[string]*pyjson.Object{}
-	costOf := func(ticket *pyjson.Object) *pyjson.Object {
+	cache := map[string]*jsonv.Object{}
+	costOf := func(ticket *jsonv.Object) *jsonv.Object {
 		id := fieldText(field(ticket, "id"))
 		if cached, ok := cache[id]; ok {
 			return cached
@@ -130,7 +129,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		cache[id] = cost
 		return cost
 	}
-	var teamRows pyjson.Array
+	var teamRows jsonv.Array
 	if options.Team == nil {
 		teamRows = buildTeamRows(tickets, teamOf, costOf, options.Events, inRange, fabricOf)
 	}
@@ -138,7 +137,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	runs := options.Runs
 	if options.Team != nil {
 		team := *options.Team
-		var filtered []*pyjson.Object
+		var filtered []*jsonv.Object
 		for _, ticket := range tickets {
 			if teamOf[fieldText(field(ticket, "id"))] == team {
 				filtered = append(filtered, ticket)
@@ -168,7 +167,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 				allowed[name] = true
 			}
 		}
-		var filtered []*pyjson.Object
+		var filtered []*jsonv.Object
 		for _, ticket := range tickets {
 			if allowed[teamOf[fieldText(field(ticket, "id"))]] {
 				filtered = append(filtered, ticket)
@@ -190,16 +189,16 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 			}
 		}
 		runs = filterRuns(runs, ids, repos)
-		filteredRows := pyjson.Array{}
+		filteredRows := jsonv.Array{}
 		for _, value := range teamRows {
-			row, ok := value.(*pyjson.Object)
+			row, ok := value.(*jsonv.Object)
 			if ok && fieldText(field(row, "fabric")) == fabric {
 				filteredRows = append(filteredRows, row)
 			}
 		}
 		teamRows = filteredRows
 	}
-	byID := map[string]*pyjson.Object{}
+	byID := map[string]*jsonv.Object{}
 	for _, ticket := range tickets {
 		if id := fieldText(field(ticket, "id")); id != "" {
 			byID[id] = ticket
@@ -214,9 +213,9 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	// -- Durchsatz
 	createdAt := map[string]int64{}
 	doneAt := map[string]int64{}
-	perDay := map[string]*pyjson.Object{}
+	perDay := map[string]*jsonv.Object{}
 	for _, day := range dayNames {
-		perDay[day] = pyjson.New().
+		perDay[day] = jsonv.New().
 			Set("day", day).
 			Set("created", int64(0)).
 			Set("done", int64(0)).
@@ -258,7 +257,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		}
 		cycles = append(cycles, finished-started)
 	}
-	statusCounts := pyjson.New()
+	statusCounts := jsonv.New()
 	for _, ticket := range tickets {
 		status := fieldText(field(ticket, "status"))
 		if status == "" {
@@ -279,7 +278,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	}
 	agents := map[string]*agentRow{}
 	var agentOrder []string
-	ticketCosts := pyjson.Array{}
+	ticketCosts := jsonv.Array{}
 	type dayCost struct {
 		order  []string
 		values map[string]float64
@@ -294,9 +293,9 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		cost := costOf(ticket)
 		totalCost += numberOrZero(field(cost, "total"))
 		ticketRange := 0.0
-		sessions, _ := field(cost, "sessions").(pyjson.Array)
+		sessions, _ := field(cost, "sessions").(jsonv.Array)
 		for _, value := range sessions {
-			session, ok := value.(*pyjson.Object)
+			session, ok := value.(*jsonv.Object)
 			if !ok {
 				continue
 			}
@@ -305,7 +304,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 			if name == "" {
 				name = "?"
 			}
-			started := intOr0(field(session, "started_at"))
+			started := intOrZero(field(session, "started_at"))
 			entry, ok := agents[name]
 			if !ok {
 				entry = &agentRow{name: name, tickets: map[string]bool{}}
@@ -328,20 +327,20 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		}
 		rangeCost += ticketRange
 		if ticketRange > 0 {
-			ticketCosts = append(ticketCosts, pyjson.New().
+			ticketCosts = append(ticketCosts, jsonv.New().
 				Set("id", field(ticket, "id")).
 				Set("title", fieldOrEmpty(field(ticket, "title"))).
 				Set("cost", roundPy(ticketRange, 6)))
 		}
 	}
-	agentRows := make([]*pyjson.Object, 0, len(agentOrder))
+	agentRows := make([]*jsonv.Object, 0, len(agentOrder))
 	for _, name := range agentOrder {
 		entry := agents[name]
 		share := 0.0
 		if rangeCost != 0 {
 			share = roundPy(entry.rangeSum/rangeCost, 4)
 		}
-		agentRows = append(agentRows, pyjson.New().
+		agentRows = append(agentRows, jsonv.New().
 			Set("name", entry.name).
 			Set("total", roundPy(entry.total, 6)).
 			Set("range", roundPy(entry.rangeSum, 6)).
@@ -361,16 +360,16 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		}
 		return fieldText(field(l, "name")) < fieldText(field(r, "name"))
 	})
-	agentValues := pyjson.Array{}
+	agentValues := jsonv.Array{}
 	for _, row := range agentRows {
 		agentValues = append(agentValues, row)
 	}
-	perDayCosts := pyjson.Array{}
+	perDayCosts := jsonv.Array{}
 	for _, day := range costDayOrder {
 		entry := costDays[day]
 		names := append([]string(nil), entry.order...)
 		sort.Strings(names)
-		agentCosts := pyjson.New()
+		agentCosts := jsonv.New()
 		var sum float64
 		for _, name := range entry.order {
 			sum += entry.values[name]
@@ -380,19 +379,19 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		}
 		var total any
 		if len(entry.order) == 0 {
-			total = int64(0) // Pythons sum([]) ist die ganze Zahl 0
+			total = int64(0) // Summe ohne Einträge ist die ganze Zahl 0
 		} else {
 			total = roundPy(sum, 6)
 		}
-		perDayCosts = append(perDayCosts, pyjson.New().
+		perDayCosts = append(perDayCosts, jsonv.New().
 			Set("day", day).
 			Set("agents", agentCosts).
 			Set("total", total))
 	}
-	sortedTickets := append(pyjson.Array(nil), ticketCosts...)
+	sortedTickets := append(jsonv.Array(nil), ticketCosts...)
 	sort.SliceStable(sortedTickets, func(left, right int) bool {
-		leftCost := floatOf(field(sortedTickets[left].(*pyjson.Object), "cost"))
-		rightCost := floatOf(field(sortedTickets[right].(*pyjson.Object), "cost"))
+		leftCost := floatOf(field(sortedTickets[left].(*jsonv.Object), "cost"))
+		rightCost := floatOf(field(sortedTickets[right].(*jsonv.Object), "cost"))
 		return leftCost > rightCost
 	})
 	if len(sortedTickets) > topCount {
@@ -400,7 +399,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	}
 
 	// -- Prüfungen
-	verdicts := pyjson.New().Set("pass", int64(0)).Set("fail", int64(0))
+	verdicts := jsonv.New().Set("pass", int64(0)).Set("fail", int64(0))
 	rounds := map[string]int64{}
 	var roundOrder []string
 	var stale, rejects int64
@@ -428,7 +427,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 			stale++
 		}
 	}
-	topRounds := make([]*pyjson.Object, 0, len(roundOrder))
+	topRounds := make([]*jsonv.Object, 0, len(roundOrder))
 	var roundTotal int64
 	for _, tid := range roundOrder {
 		roundTotal += rounds[tid]
@@ -436,7 +435,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		if ticket, ok := byID[tid]; ok {
 			title = fieldOrEmpty(field(ticket, "title"))
 		}
-		topRounds = append(topRounds, pyjson.New().
+		topRounds = append(topRounds, jsonv.New().
 			Set("id", tid).
 			Set("title", title).
 			Set("verdicts", rounds[tid]))
@@ -452,7 +451,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	if len(topRounds) > topCount {
 		topRounds = topRounds[:topCount]
 	}
-	topRoundsValues := pyjson.Array{}
+	topRoundsValues := jsonv.Array{}
 	for _, row := range topRounds {
 		topRoundsValues = append(topRoundsValues, row)
 	}
@@ -462,15 +461,15 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	}
 
 	// -- Prüfläufe
-	runDays := map[string]*pyjson.Object{}
+	runDays := map[string]*jsonv.Object{}
 	for _, day := range dayNames {
-		runDays[day] = pyjson.New().
+		runDays[day] = jsonv.New().
 			Set("day", day).
 			Set("pass", int64(0)).
 			Set("fail", int64(0)).
 			Set("aborted", int64(0))
 	}
-	runCounts := pyjson.New().
+	runCounts := jsonv.New().
 		Set("pass", int64(0)).
 		Set("fail", int64(0)).
 		Set("aborted", int64(0)).
@@ -521,11 +520,11 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	if finished != 0 {
 		passRate = roundPy(float64(intField(runCounts, "pass"))/float64(finished), 4)
 	}
-	runPerDay := pyjson.Array{}
+	runPerDay := jsonv.Array{}
 	for _, day := range dayNames {
 		runPerDay = append(runPerDay, runDays[day])
 	}
-	sortedTriggers := pyjson.New()
+	sortedTriggers := jsonv.New()
 	triggerNames := make([]string, 0, len(triggers))
 	for name := range triggers {
 		triggerNames = append(triggerNames, name)
@@ -534,9 +533,9 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	for _, name := range triggerNames {
 		sortedTriggers.Set(name, triggers[name])
 	}
-	abortRows := make([]*pyjson.Object, 0, len(reasonOrder))
+	abortRows := make([]*jsonv.Object, 0, len(reasonOrder))
 	for _, reason := range reasonOrder {
-		abortRows = append(abortRows, pyjson.New().
+		abortRows = append(abortRows, jsonv.New().
 			Set("reason", reason).
 			Set("count", reasons[reason]))
 	}
@@ -546,7 +545,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	if len(abortRows) > topCount {
 		abortRows = abortRows[:topCount]
 	}
-	abortValues := pyjson.Array{}
+	abortValues := jsonv.Array{}
 	for _, row := range abortRows {
 		abortValues = append(abortValues, row)
 	}
@@ -557,7 +556,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	labels := map[string]string{}
 	var stageOrder []string
 	var waitTotals []int64
-	// Python iteriert done_at in der Reihenfolge, in der die Ereignisse es
+	// doneOrder behält die Reihenfolge bei, in der die Ereignisse done_at
 	// gefüllt haben.
 	doneOrder := doneOrderInEventOrder(events, doneAt)
 	for _, tid := range doneOrder {
@@ -567,10 +566,10 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 			continue
 		}
 		waits := index.Waits(ticket, rowsByTicket[tid], options.Reviewer, now)
-		waitTotals = append(waitTotals, intOr0(field(waits, "total_ms")))
-		stages, _ := field(waits, "stages").(pyjson.Array)
+		waitTotals = append(waitTotals, intOrZero(field(waits, "total_ms")))
+		stages, _ := field(waits, "stages").(jsonv.Array)
 		for _, value := range stages {
-			stage, ok := value.(*pyjson.Object)
+			stage, ok := value.(*jsonv.Object)
 			if !ok {
 				continue
 			}
@@ -583,17 +582,17 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 				label = key
 			}
 			labels[key] = label
-			stageSum[key] += intOr0(field(stage, "ms"))
+			stageSum[key] += intOrZero(field(stage, "ms"))
 			stageCount[key]++
 		}
 	}
-	stageRows := pyjson.Array{}
+	stageRows := jsonv.Array{}
 	for _, key := range stageOrder {
 		average := int64(0)
 		if stageCount[key] != 0 {
 			average = stageSum[key] / stageCount[key]
 		}
-		stageRows = append(stageRows, pyjson.New().
+		stageRows = append(stageRows, jsonv.New().
 			Set("key", key).
 			Set("label", labels[key]).
 			Set("avg_ms", average))
@@ -606,7 +605,7 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		}
 		avgWait = sum / int64(len(waitTotals))
 	}
-	overview := pyjson.New().
+	overview := jsonv.New().
 		Set("tickets", int64(len(tickets))).
 		Set("status", statusCounts).
 		Set("created", totalOf(perDay, dayNames, "created")).
@@ -616,32 +615,32 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 		Set("cycle_median_ms", median(cycles)).
 		Set("cycle_avg_ms", averageInt(cycles)).
 		Set("pass_rate", passRate)
-	throughput := pyjson.Array{}
+	throughput := jsonv.Array{}
 	for _, day := range dayNames {
 		throughput = append(throughput, perDay[day])
 	}
-	reviewValues := pyjson.New().
+	reviewValues := jsonv.New().
 		Set("verdicts", verdicts).
 		Set("rejects", rejects).
 		Set("stale_verdicts", stale).
 		Set("rounds_avg", roundsAvg).
 		Set("top_rounds", topRoundsValues)
-	pipelineValues := pyjson.New().
+	pipelineValues := jsonv.New().
 		Set("counts", runCounts).
 		Set("per_day", runPerDay).
 		Set("triggers", sortedTriggers).
 		Set("duration_median_ms", median(durations)).
 		Set("abort_reasons", abortValues)
-	waitValues := pyjson.New().
+	waitValues := jsonv.New().
 		Set("tickets", int64(len(waitTotals))).
 		Set("avg_total_ms", avgWait).
 		Set("stages", stageRows)
-	costValues := pyjson.New().
+	costValues := jsonv.New().
 		Set("agents", agentValues).
 		Set("per_day", perDayCosts).
 		Set("top_tickets", sortedTickets)
 
-	result := pyjson.New().
+	result := jsonv.New().
 		Set("generated_at", now).
 		Set("days", int64(days)).
 		Set("team", optionalString(options.Team)).
@@ -657,21 +656,21 @@ func Report(options ReportOptions) (*pyjson.Object, error) {
 	return result, nil
 }
 
-// ticketCost entspricht analytics._ticket_cost mit fresh=True.
-func ticketCost(ticket *pyjson.Object, now int64) *pyjson.Object {
-	if truthy(field(ticket, "worktree")) && truthy(field(ticket, "sessions")) {
+// ticketCost liefert die Kosten eines Tickets, bei Bedarf neu gesammelt.
+func ticketCost(ticket *jsonv.Object, now int64) *jsonv.Object {
+	if isTruthy(field(ticket, "worktree")) && isTruthy(field(ticket, "sessions")) {
 		return index.Collect(ticket, now)
 	}
-	if cost, ok := field(ticket, "cost").(*pyjson.Object); ok {
+	if cost, ok := field(ticket, "cost").(*jsonv.Object); ok {
 		return cost
 	}
-	return pyjson.New()
+	return jsonv.New()
 }
 
-// buildTeamRows entspricht analytics._team_rows.
-func buildTeamRows(tickets []*pyjson.Object, teamOf map[string]string,
-	costOf func(*pyjson.Object) *pyjson.Object, events []store.Event,
-	inRange func(int64) bool, fabricOf map[string]string) pyjson.Array {
+// buildTeamRows erzeugt die Statistikzeilen je Team.
+func buildTeamRows(tickets []*jsonv.Object, teamOf map[string]string,
+	costOf func(*jsonv.Object) *jsonv.Object, events []store.Event,
+	inRange func(int64) bool, fabricOf map[string]string) jsonv.Array {
 	type row struct {
 		name      string
 		fabric    string
@@ -724,10 +723,10 @@ func buildTeamRows(tickets []*pyjson.Object, teamOf map[string]string,
 		}
 		return order[left] < order[right]
 	})
-	values := pyjson.Array{}
+	values := jsonv.Array{}
 	for _, name := range order {
 		entry := rows[name]
-		values = append(values, pyjson.New().
+		values = append(values, jsonv.New().
 			Set("name", entry.name).
 			Set("fabric", entry.fabric).
 			Set("cost_range", roundPy(entry.costRange, 6)).
@@ -738,16 +737,16 @@ func buildTeamRows(tickets []*pyjson.Object, teamOf map[string]string,
 	return values
 }
 
-// rangeCost entspricht analytics._range_cost.
-func rangeCost(cost *pyjson.Object, inRange func(int64) bool) float64 {
+// rangeCost summiert die Kosten der Sessions im Zeitraum.
+func rangeCost(cost *jsonv.Object, inRange func(int64) bool) float64 {
 	var sum float64
-	sessions, _ := field(cost, "sessions").(pyjson.Array)
+	sessions, _ := field(cost, "sessions").(jsonv.Array)
 	for _, value := range sessions {
-		session, ok := value.(*pyjson.Object)
+		session, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
-		if inRange(intOr0(field(session, "started_at"))) {
+		if inRange(intOrZero(field(session, "started_at"))) {
 			sum += numberOrZero(field(session, "cost"))
 		}
 	}
@@ -804,13 +803,13 @@ func isDoneKind(kind string) bool {
 	return false
 }
 
-func increment(object *pyjson.Object, key string) {
+func increment(object *jsonv.Object, key string) {
 	value, _ := object.Get(key)
 	current, _ := value.(int64)
 	object.Set(key, current+1)
 }
 
-func intOr0(value any) int64 {
+func intOrZero(value any) int64 {
 	switch typed := value.(type) {
 	case int64:
 		return typed
@@ -848,7 +847,7 @@ func doneOrderInEventOrder(events []store.Event, doneAt map[string]int64) []stri
 	return order
 }
 
-func totalOf(days map[string]*pyjson.Object, order []string, key string) int64 {
+func totalOf(days map[string]*jsonv.Object, order []string, key string) int64 {
 	var sum int64
 	for _, day := range order {
 		sum += intField(days[day], key)
@@ -874,7 +873,7 @@ func optionalString(value *string) any {
 	return *value
 }
 
-func nullableArray(value pyjson.Array) any {
+func nullableArray(value jsonv.Array) any {
 	if value == nil {
 		return nil
 	}

@@ -56,7 +56,7 @@ func TestClipDecisionsBehaeltDieNeuesten(t *testing.T) {
 	}
 }
 
-func TestRundenWiePython(t *testing.T) {
+func TestRunden(t *testing.T) {
 	if got := roundPy(2.5, 0); got != 2 {
 		t.Errorf("round(2.5): %v", got)
 	}

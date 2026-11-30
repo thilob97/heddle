@@ -12,10 +12,10 @@ import (
 
 	"github.com/thilob97/heddle/internal/clock"
 	"github.com/thilob97/heddle/internal/gitflow"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
 	"github.com/thilob97/heddle/internal/preview"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
@@ -25,7 +25,7 @@ func init() {
 	register("accept", cmdAccept)
 }
 
-// cmdAccept entspricht cli.cmd_accept.
+// cmdAccept nimmt ein Ticket ab: Prüfung, Merge und PR.
 func cmdAccept(args []string, env Env) error {
 	p, err := parse(args, spec{switches: []string{"--pr-only"}})
 	if err != nil || len(p.rest) != 1 {
@@ -147,7 +147,7 @@ func cmdAccept(args []string, env Env) error {
 		}
 		ticket.Set("status", "done")
 		ticket = withoutKey(ticket, "stall")
-		ticket.Set("waiting", pyjson.Array{})
+		ticket.Set("waiting", jsonv.Array{})
 		ticket.Set("no_change", true)
 		text := "ohne Änderung abgeschlossen: " + branch + " hat keine Commits über " + base
 		if err := stageComment(ticket, "mensch", text, known, &events); err != nil {
@@ -253,7 +253,7 @@ func cmdAccept(args []string, env Env) error {
 					}
 				}
 			}
-			ticket.Set("pr", pyjson.New().Set("url", url).Set("state", "open"))
+			ticket.Set("pr", jsonv.New().Set("url", url).Set("state", "open"))
 			if err := stageComment(ticket, "mensch", "PR geöffnet: "+url, known, &events); err != nil {
 				return err
 			}
@@ -423,7 +423,7 @@ func cmdAccept(args []string, env Env) error {
 			ticket.Set("status", "done")
 			ticket = withoutKey(ticket, "stall")
 			ticket = withoutKey(ticket, "no_change")
-			ticket.Set("waiting", pyjson.Array{})
+			ticket.Set("waiting", jsonv.Array{})
 			stageEvent(&events, "accept", id, "mensch", "",
 				branch+" → "+base+" via PR "+url+" @ "+short(mergedCommit), "")
 			acceptStep(ticket, steps, "done")
@@ -499,7 +499,7 @@ func cmdAccept(args []string, env Env) error {
 			var text string
 			if len(conflictFiles) > 0 || expected == "" || tree != expected {
 				var wecken func(*store.Tx) ([]wake.Result, error)
-				var mergeRecordObj *pyjson.Object
+				var mergeRecordObj *jsonv.Object
 				mergeRecordObj, text, wecken, kept, err = acceptMergeChanged(
 					db, ticket, data, known, top, baseRef, reviewHead, &events)
 				if err != nil {
@@ -571,7 +571,7 @@ func cmdAccept(args []string, env Env) error {
 		ticket.Set("status", "done")
 		ticket = withoutKey(ticket, "stall")
 		ticket = withoutKey(ticket, "no_change")
-		ticket.Set("waiting", pyjson.Array{})
+		ticket.Set("waiting", jsonv.Array{})
 		stageEvent(&events, "accept", id, "mensch", "",
 			branch+" → "+base+" @ "+short(merged), "")
 		acceptStep(ticket, steps, "done")
@@ -612,50 +612,49 @@ func autostartUnblocked(db *store.DB, id string, env Env) error {
 }
 
 // prField entspricht `(ticket.get("pr") or {}).get(key) or ""`.
-func prField(ticket *pyjson.Object, key string) string {
+func prField(ticket *jsonv.Object, key string) string {
 	return objectText(objectOfField(ticket, "pr"), key)
 }
 
 // objectOfField entspricht `ticket.get(key)`, wenn es ein Objekt ist.
-func objectOfField(ticket *pyjson.Object, key string) *pyjson.Object {
+func objectOfField(ticket *jsonv.Object, key string) *jsonv.Object {
 	value, _ := ticket.Get(key)
-	object, _ := value.(*pyjson.Object)
+	object, _ := value.(*jsonv.Object)
 	return object
 }
 
-// acceptSteps entspricht cli._accept_steps.
-func acceptSteps(ticket *pyjson.Object) *pyjson.Object {
+// acceptSteps liefert das `accept`-Objekt des Tickets und legt es bei Bedarf an.
+func acceptSteps(ticket *jsonv.Object) *jsonv.Object {
 	accept := objectOfField(ticket, "accept")
 	if accept == nil {
-		accept = pyjson.New()
+		accept = jsonv.New()
 		ticket.Set("accept", accept)
 	}
 	steps := objectOfField(accept, "steps")
 	if steps == nil {
-		steps = pyjson.New()
+		steps = jsonv.New()
 		accept.Set("steps", steps)
 	}
 	return steps
 }
 
-// acceptStep entspricht cli._accept_step: erfolgreich erledigter Schritt mit
-// Zeitstempel.
-func acceptStep(ticket *pyjson.Object, steps *pyjson.Object, name string) *pyjson.Object {
+// acceptStep vermerkt einen erfolgreich erledigten Schritt mit Zeitstempel.
+func acceptStep(ticket *jsonv.Object, steps *jsonv.Object, name string) *jsonv.Object {
 	at, _ := clock.NowMS()
-	step := pyjson.New().Set("at", at)
+	step := jsonv.New().Set("at", at)
 	steps.Set(name, step)
 	return step
 }
 
-func hasStep(steps *pyjson.Object, name string) bool {
+func hasStep(steps *jsonv.Object, name string) bool {
 	return objectOfField(steps, name) != nil
 }
 
-func acceptStepText(steps *pyjson.Object, name, key string) string {
+func acceptStepText(steps *jsonv.Object, name, key string) string {
 	return objectText(objectOfField(steps, name), key)
 }
 
-// syncBase entspricht cli._sync_base.
+// syncBase holt origin und liefert die aktualisierte Basis.
 func syncBase(top, base string) (string, error) {
 	if err := gitflow.Fetch(top, "origin"); err != nil {
 		return "", err
@@ -696,8 +695,9 @@ func syncBase(top, base string) (string, error) {
 	return gitflow.Head(top), nil
 }
 
-// acceptClean entspricht cli._accept_clean.
-func acceptClean(ticket *pyjson.Object, top, branch, remote string) ([]string, error) {
+// acceptClean räumt Branch, Worktree und Vorschau des Tickets ab und beendet
+// dessen Sessions.
+func acceptClean(ticket *jsonv.Object, top, branch, remote string) ([]string, error) {
 	id := textField(ticket, "id")
 	if remote == "always" || (remote == "if-present" &&
 		gitflow.RemoteRef(top, "origin", branch) != "") {
@@ -721,15 +721,16 @@ func acceptClean(ticket *pyjson.Object, top, branch, remote string) ([]string, e
 	return ended, nil
 }
 
-// stopPreview entspricht cli._stop_preview.
+// stopPreview beendet die laufende Vorschau des Tickets, falls es eine gibt.
 func stopPreview(ticketID string) {
 	if dirExists(preview.Root(ticketID)) {
 		_, _ = preview.Stop(ticketID)
 	}
 }
 
-// acceptCheckFailed entspricht cli._accept_check_failed.
-func acceptCheckFailed(ticket *pyjson.Object, report preview.ModReport,
+// acceptCheckFailed hält einen roten Prüflauf am Ticket fest: Kommentar an den
+// Menschen, Weckereignis an den Zuständigen.
+func acceptCheckFailed(ticket *jsonv.Object, report preview.ModReport,
 	known map[string]bool, events *[]ticketEvent) {
 	id := textField(ticket, "id")
 	output := report.Output
@@ -757,8 +758,8 @@ func acceptCheckFailed(ticket *pyjson.Object, report preview.ModReport,
 	stageEvent(events, "wake", id, "mensch", target, "rücksetzen: check rot", reason)
 }
 
-// prBody entspricht cli._pr_body.
-func prBody(db *store.DB, ticket *pyjson.Object, branch string) (string, error) {
+// prBody baut den PR-Text aus den Ereignissen des Tickets.
+func prBody(db *store.DB, ticket *jsonv.Object, branch string) (string, error) {
 	id := textField(ticket, "id")
 	rows, err := db.EventRows()
 	if err != nil {
@@ -813,37 +814,37 @@ func prBody(db *store.DB, ticket *pyjson.Object, branch string) (string, error) 
 	return strings.Join(lines, "\n"), nil
 }
 
-// markPRMerged entspricht cli._mark_pr_merged.
-func markPRMerged(ticket *pyjson.Object, url, merged string,
+// markPRMerged vermerkt den gemergten PR am Ticket und kommentiert ihn.
+func markPRMerged(ticket *jsonv.Object, url, merged string,
 	known map[string]bool, events *[]ticketEvent) {
 	id := textField(ticket, "id")
-	ticket.Set("pr", pyjson.New().Set("url", url).Set("state", "merged").
+	ticket.Set("pr", jsonv.New().Set("url", url).Set("state", "merged").
 		Set("commit", merged))
 	_ = stageComment(ticket, "mensch", "PR gemergt: "+url, known, events)
 	stageEvent(events, "pr", id, "mensch", "", "PR gemergt: "+url, "")
 }
 
-// prFailure entspricht cli._pr_failure.
-func prFailure(ticket *pyjson.Object, reason, url string,
+// prFailure vermerkt einen fehlgeschlagenen PR-Merge am Ticket.
+func prFailure(ticket *jsonv.Object, reason, url string,
 	known map[string]bool, events *[]ticketEvent) {
 	reason = strings.TrimSpace(reason)
 	prefix := "PR-Merge ist fehlgeschlagen: "
 	reason = strings.TrimPrefix(reason, prefix)
 	text := "PR-Merge fehlgeschlagen: " + reason + " — PR: " + url
 	id := textField(ticket, "id")
-	ticket.Set("pr", pyjson.New().Set("url", url).Set("state", "open"))
+	ticket.Set("pr", jsonv.New().Set("url", url).Set("state", "open"))
 	_ = stageComment(ticket, "mensch", text, known, events)
 	stageEvent(events, "pr", id, "mensch", "", text, "")
 }
 
-// prCleanupFailure entspricht cli._pr_cleanup_failure.
-func prCleanupFailure(ticket *pyjson.Object, reason, url string,
+// prCleanupFailure vermerkt einen gemergten PR, dessen Aufräumen unvollständig blieb.
+func prCleanupFailure(ticket *jsonv.Object, reason, url string,
 	known map[string]bool, events *[]ticketEvent) {
 	text := "PR gemergt, Aufräumen unvollständig: " + strings.TrimSpace(reason) +
 		" — PR: " + url + "; heddle accept erneut ausführen"
 	id := textField(ticket, "id")
 	current := objectOfField(ticket, "pr")
-	pr := pyjson.New()
+	pr := jsonv.New()
 	if current != nil {
 		for _, key := range current.Keys() {
 			value, _ := current.Get(key)
@@ -857,8 +858,9 @@ func prCleanupFailure(ticket *pyjson.Object, reason, url string,
 	stageEvent(events, "pr", id, "mensch", "", text, "")
 }
 
-// acceptMergeGate entspricht cli._accept_merge_gate.
-func acceptMergeGate(db *store.DB, ticket *pyjson.Object, data *roster.Data,
+// acceptMergeGate vergleicht den Merge-Stand mit dem geprüften Tree und stößt
+// bei Abweichung die erneute Abnahme an.
+func acceptMergeGate(db *store.DB, ticket *jsonv.Object, data *roster.Data,
 	known map[string]bool, top, ref, reviewHead, rev string,
 	events *[]ticketEvent, env Env) (string, error) {
 	id := textField(ticket, "id")
@@ -898,10 +900,11 @@ func acceptMergeGate(db *store.DB, ticket *pyjson.Object, data *roster.Data,
 	return rev, nil
 }
 
-// acceptMergeChanged entspricht cli._accept_merge_changed.
-func acceptMergeChanged(db *store.DB, ticket *pyjson.Object, data *roster.Data,
+// acceptMergeChanged prüft eine geänderte Basis erneut und entscheidet, ob das
+// Urteil gültig bleibt oder das Ticket zurückgeht.
+func acceptMergeChanged(db *store.DB, ticket *jsonv.Object, data *roster.Data,
 	known map[string]bool, top, ref, head string, events *[]ticketEvent) (
-	*pyjson.Object, string, func(*store.Tx) ([]wake.Result, error), bool, error) {
+	*jsonv.Object, string, func(*store.Tx) ([]wake.Result, error), bool, error) {
 	id := textField(ticket, "id")
 	base := textField(ticket, "base")
 	branch := textField(ticket, "branch")
@@ -910,7 +913,7 @@ func acceptMergeChanged(db *store.DB, ticket *pyjson.Object, data *roster.Data,
 		return nil, "", nil, false, asUserError(err)
 	}
 	unrelated, hasUnrelated := unrelatedBaseChange(ticket, top, ref, head)
-	var merge *pyjson.Object
+	var merge *jsonv.Object
 	var report pipeline.Result
 	haveReport := false
 	if len(files) == 0 && hasUnrelated {
@@ -1031,8 +1034,8 @@ func acceptMergeChanged(db *store.DB, ticket *pyjson.Object, data *roster.Data,
 	return merge, text, wecken, false, nil
 }
 
-// dropReview entspricht cli._drop_review.
-func dropReview(ticket *pyjson.Object) {
+// dropReview setzt das Ticket auf doing zurück und räumt Stillstandsmarken ab.
+func dropReview(ticket *jsonv.Object) {
 	ticket.Set("status", "doing")
 	*ticket = *withoutKey(ticket, "stall")
 	waiting := ticketStringArray(ticket, "waiting")
@@ -1046,8 +1049,9 @@ func dropReview(ticket *pyjson.Object) {
 	*ticket = *withoutKey(ticket, "verdict")
 }
 
-// unrelatedBaseChange entspricht cli._unrelated_base_change.
-func unrelatedBaseChange(ticket *pyjson.Object, repo, ref, head string) ([]string, bool) {
+// unrelatedBaseChange meldet die Basisdateien, wenn sich nur die Basis
+// unabhängig geändert hat.
+func unrelatedBaseChange(ticket *jsonv.Object, repo, ref, head string) ([]string, bool) {
 	merge := objectOfField(ticket, "merge")
 	oldBase := objectText(merge, "base")
 	checked := objectText(merge, "branch")
@@ -1084,8 +1088,8 @@ func unrelatedBaseChange(ticket *pyjson.Object, repo, ref, head string) ([]strin
 	return baseFiles, true
 }
 
-// ticketReviewer entspricht cli._ticket_reviewer.
-func ticketReviewer(ticket *pyjson.Object, data *roster.Data) string {
+// ticketReviewer liefert den Prüfer des Ticket-Teams, sonst den Standardprüfer.
+func ticketReviewer(ticket *jsonv.Object, data *roster.Data) string {
 	name := ""
 	if team, ok, err := wake.TeamForTicket(data, ticket); err == nil && ok {
 		name = strings.TrimSpace(team.Reviewer)
@@ -1096,20 +1100,20 @@ func ticketReviewer(ticket *pyjson.Object, data *roster.Data) string {
 	return name
 }
 
-// hintRE entspricht cli._HINT_RE.
+// hintRE erkennt Hinweiszeilen des Prüfers.
 var hintRE = regexp.MustCompile(`(?i)^\s*hinweis\b`)
 
-// reviewerHints entspricht cli._reviewer_hints.
-func reviewerHints(ticket *pyjson.Object, data *roster.Data) []string {
+// reviewerHints sammelt die Hinweiszeilen des Prüfers aus den Kommentaren.
+func reviewerHints(ticket *jsonv.Object, data *roster.Data) []string {
 	reviewer := strings.ToLower(ticketReviewer(ticket, data))
 	if reviewer == "" {
 		return nil
 	}
 	hints := []string{}
 	raw, _ := ticket.Get("comments")
-	list, _ := raw.(pyjson.Array)
+	list, _ := raw.(jsonv.Array)
 	for _, value := range list {
-		comment, ok := value.(*pyjson.Object)
+		comment, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -1125,8 +1129,8 @@ func reviewerHints(ticket *pyjson.Object, data *roster.Data) []string {
 	return hints
 }
 
-// wakeHintsAfterCommit entspricht cli._wake_hints_after_commit.
-func wakeHintsAfterCommit(db *store.DB, ticket *pyjson.Object, data *roster.Data,
+// wakeHintsAfterCommit weckt den Prüfer nach dem Commit, wenn Hinweise offen sind.
+func wakeHintsAfterCommit(db *store.DB, ticket *jsonv.Object, data *roster.Data,
 	rev string) ([]wake.Result, error) {
 	hints := reviewerHints(ticket, data)
 	if len(hints) == 0 {
@@ -1163,7 +1167,7 @@ func wakeHintsAfterCommit(db *store.DB, ticket *pyjson.Object, data *roster.Data
 }
 
 // shellFor baut die Felder, die verifyMergeState/mergeRecord lesen.
-func shellFor(ticket *pyjson.Object) *ticketShell {
+func shellFor(ticket *jsonv.Object) *ticketShell {
 	return &ticketShell{
 		ticket:   ticket,
 		id:       textField(ticket, "id"),
@@ -1173,7 +1177,7 @@ func shellFor(ticket *pyjson.Object) *ticketShell {
 	}
 }
 
-// treeSHA entspricht git.tree_sha ohne Umweg über die Fehlerform.
+// treeSHA liefert den Tree-Hash zu einer Referenz oder "" bei Fehler.
 func treeSHA(repo, ref string) string {
 	out, code := gitText(repo, "rev-parse", "--verify", ref+"^{tree}")
 	if code != 0 {
@@ -1225,19 +1229,19 @@ func eventField(value sql.NullString) string {
 	return value.String
 }
 
-// mustScalar entspricht `str(value)` für einfache Werte.
+// mustScalar liefert den Text eines einfachen Werts.
 func mustScalar(value any) string {
 	text, _ := scalarText(value)
 	return text
 }
 
-// rosterString entspricht `str(roster.get(key) or "")`.
+// rosterString liest ein Textfeld; fehlt es, kommt "".
 func rosterString(root *roster.Object, key string) string {
 	if root == nil {
 		return ""
 	}
 	value := root.GetOr(key)
-	if value.Kind != pyjson.StringKind {
+	if value.Kind != jsonv.StringKind {
 		return ""
 	}
 	return value.Text

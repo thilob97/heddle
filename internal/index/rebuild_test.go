@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -49,15 +49,15 @@ func TestBuildLeereAblage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := pyjson.MarshalCompact(payload)
+	line, err := jsonv.MarshalCompact(payload)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"version": 1, "generated_at": 1800000000000, ` +
-		`"tick": {"last_tick": null, "age_ms": null, "limit_ms": 300000, "stale": false}, ` +
-		`"paused": false, ` +
-		`"alarm": {"active": false, "count": 0, "alarms": []}, ` +
-		`"tickets": [], "inbox": [], "roster": [], "teams": [], "fabrics": [], "events": []}`
+	want := `{"version":1,"generated_at":1800000000000,` +
+		`"tick":{"last_tick":null,"age_ms":null,"limit_ms":300000,"stale":false},` +
+		`"paused":false,` +
+		`"alarm":{"active":false,"count":0,"alarms":[]},` +
+		`"tickets":[],"inbox":[],"roster":[],"teams":[],"fabrics":[],"events":[]}`
 	if string(line) != want {
 		t.Fatalf("Build =\n%s\nwill\n%s", line, want)
 	}
@@ -80,11 +80,11 @@ func TestBuildMitRosterUndTicket(t *testing.T) {
 		t.Fatal(err)
 	}
 	tickets, _ := payload.Get("tickets")
-	entries, _ := tickets.(pyjson.Array)
+	entries, _ := tickets.(jsonv.Array)
 	if len(entries) != 1 {
 		t.Fatalf("tickets = %#v", tickets)
 	}
-	entry, _ := entries[0].(*pyjson.Object)
+	entry, _ := entries[0].(*jsonv.Object)
 	if team, _ := entry.Get("team"); team != "t" {
 		t.Errorf("team = %#v", team)
 	}
@@ -92,11 +92,11 @@ func TestBuildMitRosterUndTicket(t *testing.T) {
 		t.Errorf("fabric = %#v", fabric)
 	}
 	rosterRows, _ := payload.Get("roster")
-	rows, _ := rosterRows.(pyjson.Array)
+	rows, _ := rosterRows.(jsonv.Array)
 	if len(rows) != 1 {
 		t.Fatalf("roster = %#v", rosterRows)
 	}
-	row, _ := rows[0].(*pyjson.Object)
+	row, _ := rows[0].(*jsonv.Object)
 	if program, _ := row.Get("program"); program != "omp" {
 		t.Errorf("program = %#v", program)
 	}
@@ -104,16 +104,16 @@ func TestBuildMitRosterUndTicket(t *testing.T) {
 		t.Errorf("model = %#v", model)
 	}
 	teamRows, _ := payload.Get("teams")
-	teams, _ := teamRows.(pyjson.Array)
+	teams, _ := teamRows.(jsonv.Array)
 	if len(teams) != 1 {
 		t.Fatalf("teams = %#v", teamRows)
 	}
-	teamRow, _ := teams[0].(*pyjson.Object)
+	teamRow, _ := teams[0].(*jsonv.Object)
 	if limit, _ := teamRow.Get("max_sessions"); limit != 2 {
 		t.Errorf("max_sessions = %#v", limit)
 	}
 	fabricRows, _ := payload.Get("fabrics")
-	fabrics, _ := fabricRows.(pyjson.Array)
+	fabrics, _ := fabricRows.(jsonv.Array)
 	if len(fabrics) != 1 || fabrics[0] != "standard" {
 		t.Fatalf("fabrics = %#v", fabricRows)
 	}
@@ -147,7 +147,7 @@ func TestTickStateUndPause(t *testing.T) {
 }
 
 func TestSplitArgv(t *testing.T) {
-	program, model := splitArgv(pyjson.Array{"omp", "--model=a", "--x", "--model", "b", "c"})
+	program, model := splitArgv(jsonv.Array{"omp", "--model=a", "--x", "--model", "b", "c"})
 	if program != "omp" || model != "b" {
 		t.Fatalf("splitArgv = %q, %q", program, model)
 	}
@@ -169,15 +169,15 @@ func TestBuildGrenztEreignisseAuf300(t *testing.T) {
 		t.Fatal(err)
 	}
 	events, _ := payload.Get("events")
-	rows, _ := events.(pyjson.Array)
+	rows, _ := events.(jsonv.Array)
 	if len(rows) != 300 {
 		t.Fatalf("events = %d", len(rows))
 	}
-	first, _ := rows[0].(*pyjson.Object)
+	first, _ := rows[0].(*jsonv.Object)
 	if at, _ := first.Get("at"); at != int64(5) {
 		t.Errorf("erstes at = %#v", at)
 	}
-	if !strings.Contains(string(mustMarshal(t, payload)), `"events": [`) {
+	if !strings.Contains(string(mustMarshal(t, payload)), `"events":[`) {
 		t.Fatal("events fehlen")
 	}
 }
@@ -185,8 +185,8 @@ func TestBuildGrenztEreignisseAuf300(t *testing.T) {
 func TestInboxVorschlaegeErstAlleLehren(t *testing.T) {
 	t.Setenv("HEDDLE_NOW", "1800000000000")
 	db := openTestDB(t)
-	// Gleiches `at` über Tickets: Python hängt erst alle Lehren, dann alle
-	// Entscheidungen an; stabil sortiert bleibt diese Reihenfolge erhalten.
+	// Gleiches `at` über Tickets: erst kommen alle Lehren, dann alle
+	// Entscheidungen; stabil sortiert bleibt diese Reihenfolge erhalten.
 	mustExec(t, db, `INSERT INTO tickets(id,number,data,title,status,updated_at) VALUES
 		('T-1',1,'{"decision_proposals":[{"id":"d1","at":5000,"by":"ada","text":"D","reason":"r"}]}','A','draft',5000),
 		('T-2',2,'{"lesson_proposals":[{"id":"l1","at":5000,"by":"zap","text":"L1"}]}','B','draft',5000),
@@ -197,10 +197,10 @@ func TestInboxVorschlaegeErstAlleLehren(t *testing.T) {
 	}
 	got := make([]string, 0, len(entries))
 	for _, value := range entries {
-		entry, _ := value.(*pyjson.Object)
+		entry, _ := value.(*jsonv.Object)
 		kind, _ := entry.Get("kind")
 		ticket, _ := entry.Get("ticket")
-		got = append(got, pyStr(kind)+":"+pyStr(ticket))
+		got = append(got, formatText(kind)+":"+formatText(ticket))
 	}
 	want := []string{"lesson:T-2", "lesson:T-3", "decision:T-1"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -210,7 +210,7 @@ func TestInboxVorschlaegeErstAlleLehren(t *testing.T) {
 
 func mustMarshal(t *testing.T, value any) []byte {
 	t.Helper()
-	data, err := pyjson.MarshalCompact(value)
+	data, err := jsonv.MarshalCompact(value)
 	if err != nil {
 		t.Fatal(err)
 	}

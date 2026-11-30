@@ -6,16 +6,16 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
 	"github.com/thilob97/heddle/internal/pipeline"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
 )
 
-// commitTicketRevision entspricht cli._commit: Revision vergleichen, fremde
-// Kommentare übernehmen, speichern und die neue Revision liefern.
-func commitTicketRevision(db *store.DB, ticket *pyjson.Object, rev string) (string, error) {
+// commitTicketRevision vergleicht die Revision, übernimmt fremde Kommentare,
+// speichert und liefert die neue Revision.
+func commitTicketRevision(db *store.DB, ticket *jsonv.Object, rev string) (string, error) {
 	var updated string
 	id := textField(ticket, "id")
 	err := db.Locked(func(tx *store.Tx) error {
@@ -50,10 +50,9 @@ func commitTicketRevision(db *store.DB, ticket *pyjson.Object, rev string) (stri
 	return updated, nil
 }
 
-// runAfterCommit entspricht cli._run_after_commit: Wecken erst nach dem
-// erfolgreichen Commit; Kommentare und Ereignisse des Weckens zieht ein
-// zweiter Commit nach.
-func runAfterCommit(db *store.DB, ticket *pyjson.Object, rev string,
+// runAfterCommit führt die Weckaktion erst nach dem erfolgreichen Commit aus;
+// Kommentare und Ereignisse des Weckens zieht ein zweiter Commit nach.
+func runAfterCommit(db *store.DB, ticket *jsonv.Object, rev string,
 	action func(*store.Tx) error) (string, error) {
 	if action == nil {
 		return rev, nil
@@ -95,26 +94,26 @@ func runAfterCommit(db *store.DB, ticket *pyjson.Object, rev string,
 	return updated, nil
 }
 
-// takeFreshComments entspricht cli._take_fresh_comments: inzwischen
-// hinzugekommene Kommentare übernehmen, eigene nicht doppeln.
-func takeFreshComments(ticket, fresh *pyjson.Object) {
+// takeFreshComments übernimmt inzwischen hinzugekommene Kommentare, ohne
+// eigene zu doppeln.
+func takeFreshComments(ticket, fresh *jsonv.Object) {
 	own := map[commentKey]bool{}
 	raw, _ := ticket.Get("comments")
-	if list, ok := raw.(pyjson.Array); ok {
+	if list, ok := raw.(jsonv.Array); ok {
 		for _, value := range list {
-			if comment, ok := value.(*pyjson.Object); ok {
+			if comment, ok := value.(*jsonv.Object); ok {
 				own[commentKeyOf(comment)] = true
 			}
 		}
 	}
 	freshRaw, _ := fresh.Get("comments")
-	freshList, _ := freshRaw.(pyjson.Array)
-	appended := pyjson.Array{}
-	if list, ok := raw.(pyjson.Array); ok {
+	freshList, _ := freshRaw.(jsonv.Array)
+	appended := jsonv.Array{}
+	if list, ok := raw.(jsonv.Array); ok {
 		appended = append(appended, list...)
 	}
 	for _, value := range freshList {
-		comment, ok := value.(*pyjson.Object)
+		comment, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -134,7 +133,7 @@ type commentKey struct {
 	text   string
 }
 
-func commentKeyOf(comment *pyjson.Object) commentKey {
+func commentKeyOf(comment *jsonv.Object) commentKey {
 	at, _ := comment.Get("at")
 	author, _ := comment.Get("author")
 	text, _ := comment.Get("text")
@@ -148,9 +147,9 @@ func scalarKey(value any) string {
 	case string:
 		return typed
 	case int64:
-		return pyjson.Float(float64(typed))
+		return jsonv.FormatFloat(float64(typed))
 	case float64:
-		return pyjson.Float(typed)
+		return jsonv.FormatFloat(typed)
 	case bool:
 		if typed {
 			return "True"
@@ -160,16 +159,15 @@ func scalarKey(value any) string {
 	return ""
 }
 
-// addCommentMentions entspricht wake.add_comment mit vorab aufgelösten
-// Erwähnungen.
-func addCommentMentions(db *store.DB, tx *store.Tx, ticket *pyjson.Object,
+// addCommentMentions schreibt einen Kommentar und löst die Erwähnungen vorab auf.
+func addCommentMentions(db *store.DB, tx *store.Tx, ticket *jsonv.Object,
 	author, text string, known map[string]bool) error {
 	return lifecycle.AddCommentWithMentions(db, tx, ticket, author, text,
 		wake.Mentions(text, known))
 }
 
-// commitHandoverComment entspricht dem Kommentar-Commit im Konflikt- und
-// Rot-Pfad von cmd_handover.
+// commitHandoverComment schreibt den Kommentar im Konflikt- und Rot-Pfad von
+// cmdHandover mit Revisionsprüfung.
 func commitHandoverComment(db *store.DB, shell *ticketShell, actor, text string,
 	known map[string]bool, rev string) error {
 	return db.Locked(func(tx *store.Tx) error {
@@ -195,8 +193,8 @@ func commitHandoverComment(db *store.DB, shell *ticketShell, actor, text string,
 	})
 }
 
-// mergeRedText entspricht cli._merge_red_text.
-func mergeRedText(ticket *pyjson.Object, base, ref, head, tree string, report pipeline.Result) string {
+// mergeRedText baut den roten Merge-Text aus Prüfbericht und Zuständigem.
+func mergeRedText(ticket *jsonv.Object, base, ref, head, tree string, report pipeline.Result) string {
 	assignee := textField(ticket, "assignee")
 	if assignee == "" {
 		assignee = "zuständig"
@@ -214,9 +212,8 @@ func mergeRedText(ticket *pyjson.Object, base, ref, head, tree string, report pi
 		"`heddle verify " + id + "` und erneut `heddle handover " + id + "`."
 }
 
-// ticketEvent ist ein noch nicht geschriebenes Ereignis. Python sammelt sie
-// in `store.deferred_events()` und schreibt sie beim Commit; ein CAS-Konflikt
-// verwirft sie dann.
+// ticketEvent ist ein noch nicht geschriebenes Ereignis. Ereignisse werden bis
+// zum Commit gesammelt; ein CAS-Konflikt verwirft die Sammlung.
 type ticketEvent struct {
 	kind   string
 	ticket string
@@ -226,22 +223,22 @@ type ticketEvent struct {
 	reason string
 }
 
-// stageComment entspricht wake.add_comment ohne sofortigen Schreibzugriff:
-// Kommentar am Ticket, Autor aus `waiting`, Stillstand weg, Ereignis gepuffert.
-func stageComment(ticket *pyjson.Object, author, text string, known map[string]bool,
+// stageComment schreibt den Kommentar nur in das Ticket im Speicher: Autor aus
+// `waiting`, Stillstand weg, Ereignis gepuffert.
+func stageComment(ticket *jsonv.Object, author, text string, known map[string]bool,
 	events *[]ticketEvent) error {
 	at, err := clock.NowMS()
 	if err != nil {
 		return err
 	}
 	rawComments, _ := ticket.Get("comments")
-	comments, ok := rawComments.(pyjson.Array)
+	comments, ok := rawComments.(jsonv.Array)
 	if !ok && rawComments != nil {
 		return UserError{Msg: "Ticket-Feld comments ist keine Liste"}
 	}
 	number := int64(len(comments))
 	for _, value := range comments {
-		comment, ok := value.(*pyjson.Object)
+		comment, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -252,17 +249,17 @@ func stageComment(ticket *pyjson.Object, author, text string, known map[string]b
 		}
 	}
 	number++
-	mentions := pyjson.Array{}
+	mentions := jsonv.Array{}
 	for _, name := range wake.Mentions(text, known) {
 		mentions = append(mentions, name)
 	}
-	comment := pyjson.New().
+	comment := jsonv.New().
 		Set("n", number).
 		Set("at", at).
 		Set("author", author).
 		Set("text", text).
 		Set("mentions", mentions)
-	appended := make(pyjson.Array, 0, len(comments)+1)
+	appended := make(jsonv.Array, 0, len(comments)+1)
 	appended = append(appended, comments...)
 	appended = append(appended, comment)
 	ticket.Set("comments", appended)
@@ -287,8 +284,9 @@ func stageEvent(events *[]ticketEvent, kind, ticket, actor, target, text, reason
 		target: target, text: text, reason: reason})
 }
 
-// commitTicketEvents entspricht cli._commit samt gepufferten Ereignissen.
-func commitTicketEvents(db *store.DB, ticket *pyjson.Object, rev string,
+// commitTicketEvents speichert Ticket und gepufferte Ereignisse mit
+// Revisionsprüfung.
+func commitTicketEvents(db *store.DB, ticket *jsonv.Object, rev string,
 	events *[]ticketEvent) (string, error) {
 	var updated string
 	id := textField(ticket, "id")

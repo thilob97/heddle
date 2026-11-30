@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
 )
 
@@ -21,7 +21,7 @@ func event(at int64, kind, ticket, actor, target, text string) store.Event {
 }
 
 func TestWaitsMisstDreiStufen(t *testing.T) {
-	ticket := pyjson.New().Set("id", "T-1")
+	ticket := jsonv.New().Set("id", "T-1")
 	events := []store.Event{
 		event(0, "status", "T-1", "", "", "todo → doing"),
 		event(1000, "handover", "T-1", "", "", ""),
@@ -52,7 +52,7 @@ func TestWaitsMisstDreiStufen(t *testing.T) {
 		"    }\n" +
 		"  ]\n" +
 		"}"
-	got, err := pyjson.MarshalString(waits)
+	got, err := jsonv.MarshalString(waits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestWaitsMisstDreiStufen(t *testing.T) {
 }
 
 func TestWaitsFailOeffnetArbeit(t *testing.T) {
-	ticket := pyjson.New().Set("id", "T-1")
+	ticket := jsonv.New().Set("id", "T-1")
 	events := []store.Event{
 		event(0, "status", "T-1", "", "", "todo -> doing"),
 		event(500, "verdict", "T-1", "", "", "fail: rot"),
@@ -78,7 +78,7 @@ func TestWaitsFailOeffnetArbeit(t *testing.T) {
 	}
 }
 
-func TestFormateWiePython(t *testing.T) {
+func TestFormate(t *testing.T) {
 	costs := []any{nil, int64(0), 0.0, 0.42, 0.1, int64(1), int64(5), 5.5, -0.5}
 	want := []string{"—", "$0.00", "$0.00", "$0.4200", "$0.1000", "$1.00", "$5.00", "$5.50", "$0.00"}
 	for index, value := range costs {
@@ -125,7 +125,7 @@ func TestEntryReihenfolgeUndVorgaben(t *testing.T) {
 		t.Errorf("comment_count = %v", field(entry, "comment_count"))
 	}
 	last := asObject(field(entry, "last_comment"))
-	if got := len([]rune(pyStr(field(last, "text")))); got != 500 {
+	if got := len([]rune(formatText(field(last, "text")))); got != 500 {
 		t.Errorf("Textlänge = %d, will 500", got)
 	}
 	mentions := asArray(field(last, "mentions"))
@@ -150,7 +150,7 @@ func TestTicketVorgabenUndKommentarRueckfall(t *testing.T) {
 	if field(ticket, "status") != "draft" || field(ticket, "title") != "" {
 		t.Fatalf("Vorgaben = %v", ticket)
 	}
-	object, err := pyjson.MarshalString(ticket)
+	object, err := jsonv.MarshalString(ticket)
 	if err != nil {
 		t.Fatal(err)
 	}

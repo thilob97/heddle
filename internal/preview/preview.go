@@ -1,10 +1,8 @@
-// Vorschau-Instanzen je Worktree (fablib/preview.py): eigener Home-Ordner,
+// Vorschau-Instanzen je Worktree: eigener Home-Ordner,
 // eigener Core und eigene Screenshots unter /tmp/heddle-preview/<ID>.
 //
-// Portiert sind der Zustand, das Beenden und die Mod-Prüfung, weil `accept`,
-// `close` und `drop` sie brauchen. `preview start|shot` samt Demo-Daten bleibt
-// bei der Python-CLI (siehe ROADMAP-Bericht): dort steckt das Seeden einer
-// eigenen Datenbank und Fensterkonfiguration, das kein Git-Ablauf ist.
+// Enthalten sind Zustand, Beenden, Mod-Prüfung sowie `preview start|shot`
+// samt Demo-Daten; `accept`, `close` und `drop` nutzen sie.
 package preview
 
 import (
@@ -25,7 +23,7 @@ import (
 	"github.com/thilob97/heddle/internal/proc"
 )
 
-// Werte aus fablib/preview.py.
+// Werte der Vorschau.
 const (
 	App          = "herdr-app"
 	HC           = "hc"
@@ -38,7 +36,7 @@ const (
 
 var copyItems = []string{"settings.json", "keys.json", "layouts", "mods", "fabric"}
 
-// Root entspricht preview.root.
+// Root liefert den Vorschau-Ordner der Ticket-ID.
 func Root(ticketID string) string {
 	base := envconfig.Get("HEDDLE_PREVIEW_ROOT")
 	if base == "" {
@@ -47,7 +45,7 @@ func Root(ticketID string) string {
 	return filepath.Join(base, shortID(ticketID, RootMax, ""))
 }
 
-// shortID entspricht preview._short_id.
+// shortID kürzt die Ticket-ID auf das Limit, notfalls auf ein SHA-1-Präfix.
 func shortID(ticketID string, limit int, prefix string) string {
 	text := prefix + ticketID
 	if len(text) <= limit {
@@ -69,24 +67,23 @@ func shortID(ticketID string, limit int, prefix string) string {
 	return base + digest[:keep]
 }
 
-// Home entspricht preview.home.
+// Home liefert den Home-Ordner der Vorschau.
 func Home(ticketID string) string { return filepath.Join(Root(ticketID), "home") }
 
-// HeddleHome entspricht preview.heddle_home.
+// HeddleHome liefert das Datenverzeichnis der Vorschau.
 func HeddleHome(ticketID string) string {
 	return filepath.Join(Home(ticketID), "data", "fabric")
 }
 
-// StatePath entspricht preview.state_path.
+// StatePath liefert den Pfad der Zustandsdatei preview.json.
 func StatePath(ticketID string) string {
 	return filepath.Join(Root(ticketID), "preview.json")
 }
 
-// State ist preview.json als offene Map (die Python-CLI schreibt mehr Felder).
+// State ist preview.json als offene Map; unbekannte Felder bleiben erhalten.
 type State map[string]any
 
-// LoadState entspricht preview.load_state; fehlende oder kaputte Dateien
-// ergeben nil.
+// LoadState liest den Zustand; fehlende oder kaputte Dateien ergeben nil.
 func LoadState(ticketID string) State {
 	data, err := os.ReadFile(StatePath(ticketID))
 	if err != nil {
@@ -103,7 +100,7 @@ func LoadState(ticketID string) State {
 	return State(object)
 }
 
-// SessionName entspricht preview._session_name.
+// SessionName baut den Terminalnamen der Vorschau, bei Bedarf gekürzt.
 func SessionName(ticketID string) string {
 	readable := "heddlep-" + regexp.MustCompile(`[^a-z0-9]`).ReplaceAllString(strings.ToLower(ticketID), "-")
 	if len(readable) <= SessionMax {
@@ -113,7 +110,8 @@ func SessionName(ticketID string) string {
 	return "heddlep" + hex.EncodeToString(sum[:])[:SessionMax-4]
 }
 
-// environment entspricht preview.environment.
+// environment liefert die Umgebung der Vorschau ohne Terminal-Variablen der
+// Sitzung.
 func environment(state State) []string {
 	removed := map[string]bool{
 		"HC_TERMINAL_SOCKET": true, "HC_SCOPE": true,
@@ -172,8 +170,8 @@ func pidOf(value any) (int, bool) {
 	return 0, false
 }
 
-// owned entspricht preview._owned: Prozessgruppe nur, wenn die gespeicherte
-// PID noch der eigene Prozess ist.
+// owned liefert die Prozessgruppe nur, wenn die gespeicherte PID noch der
+// gestartete eigene Prozess ist.
 func owned(state State) (int, bool) {
 	pid, ok := pidOf(state["pid"])
 	if !ok || !pidAlive(pid) {
@@ -217,8 +215,8 @@ func owned(state State) (int, bool) {
 	return group, true
 }
 
-// terminate entspricht preview._terminate; ein Hinweis bedeutet, dass nichts
-// signalisiert wurde.
+// terminate beendet die Vorschau-Prozessgruppe; ein Hinweis bedeutet, dass
+// nichts signalisiert wurde.
 func terminate(state State) string {
 	pid, ok := pidOf(state["pid"])
 	if !ok || !pidAlive(pid) {
@@ -242,7 +240,7 @@ func terminate(state State) string {
 	return ""
 }
 
-// detail entspricht preview._detail.
+// detail formatiert stderr, sonst stdout, sonst den Exit-Code als Meldung.
 func detail(stdout, stderr string, code int) string {
 	text := strings.TrimSpace(stderr)
 	if text == "" {
@@ -254,8 +252,8 @@ func detail(stdout, stderr string, code int) string {
 	return text
 }
 
-// Stop entspricht preview.stop: Prozess beenden, Core stoppen, Ordner
-// entfernen. Der Hinweis geht wie bei Python nach stderr.
+// Stop beendet den Prozess, stoppt den Core und entfernt den Ordner. Der
+// Hinweis geht nach stderr.
 func Stop(ticketID string) (State, error) {
 	state := LoadState(ticketID)
 	base := Root(ticketID)
@@ -291,7 +289,7 @@ func Stop(ticketID string) (State, error) {
 	return state, nil
 }
 
-// ModReport entspricht dem Dict aus preview.check_mods.
+// ModReport ist das Ergebnis der Mod-Prüfung.
 type ModReport struct {
 	OK     bool
 	State  string
@@ -307,7 +305,7 @@ type ModRow struct {
 	Output string
 }
 
-// CheckMods entspricht preview.check_mods.
+// CheckMods prüft die Mods des Repos und liefert Befund und Ausgabe.
 func CheckMods(repoTop string) ModReport {
 	folder := filepath.Join(repoTop, "mods")
 	names := []string{}

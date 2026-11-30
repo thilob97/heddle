@@ -1,4 +1,4 @@
-// Die Ereignisabfragen `count_wakes` und `event_has_text` aus store.py.
+// Die Ereignisabfragen `count_wakes` und `event_has_text`.
 package wake
 
 import (

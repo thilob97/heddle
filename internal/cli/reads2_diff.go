@@ -1,13 +1,13 @@
 package cli
 
 // `diff`: Änderungen des Tickets gegenüber der Basis, Nachweise aus Anhängen
-// und Handover-Ereignissen – wie cli.cmd_diff.
+// und Handover-Ereignissen.
 
 import (
 	"fmt"
 
 	"github.com/thilob97/heddle/internal/index"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
 )
 
@@ -37,8 +37,8 @@ func cmdDiff(args []string, env Env) error {
 			return reportsUserError(err)
 		}
 		if p.switches["--json"] {
-			payload := pyjson.New().Set("path", path).Set("diff", text)
-			line, err := pyjson.MarshalCompact(payload)
+			payload := jsonv.New().Set("path", path).Set("diff", text)
+			line, err := jsonv.MarshalCompact(payload)
 			if err != nil {
 				return err
 			}
@@ -53,7 +53,7 @@ func cmdDiff(args []string, env Env) error {
 		return reportsUserError(err)
 	}
 	if p.switches["--json"] {
-		line, err := pyjson.MarshalCompact(result.DiffPayload())
+		line, err := jsonv.MarshalCompact(result.DiffPayload())
 		if err != nil {
 			return err
 		}
@@ -88,7 +88,7 @@ func cmdDiff(args []string, env Env) error {
 		fmt.Fprintln(env.Stdout, "keine")
 	}
 	for _, value := range result.Proofs {
-		proof, ok := value.(*pyjson.Object)
+		proof, ok := value.(*jsonv.Object)
 		if !ok {
 			continue
 		}

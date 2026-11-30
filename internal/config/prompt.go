@@ -29,7 +29,7 @@ func LoadForPrompt(db *store.DB) (*PromptSession, error) {
 	return &PromptSession{data: data, expansion: expansion}, nil
 }
 
-// SavePrompt entspricht prompts.save. Rückgabe: Schlüssel, Bytes, unbekannte
+// SavePrompt speichert den Prompt. Rückgabe: Schlüssel, Bytes, unbekannte
 // Platzhalter.
 func (s *PromptSession) SavePrompt(db *store.DB, actor, name, text string, team *string) (string, int, []string, error) {
 	key := ""
@@ -59,7 +59,7 @@ func (s *PromptSession) SavePrompt(db *store.DB, actor, name, text string, team 
 	return key, size, roster.UnknownPlaceholders(text), nil
 }
 
-// SaveTemplate entspricht templates.save.
+// SaveTemplate speichert die Vorlage.
 func SaveTemplate(db *store.DB, actor, name, text string) (string, int, error) {
 	value, err := roster.ValidateTemplateName(name)
 	if err != nil {

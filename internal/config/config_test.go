@@ -198,8 +198,8 @@ func TestAddAgentSchreibtAlles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, _ := entry.Obj.GetOr("name").PyStr()
-	color, _ := entry.Obj.GetOr("color").PyStr()
+	name, _ := entry.Obj.GetOr("name").ScalarText()
+	color, _ := entry.Obj.GetOr("color").ScalarText()
 	if name != "mira" || color != "c3" {
 		t.Fatalf("Eintrag = %s %s", name, color)
 	}
@@ -456,7 +456,7 @@ func TestTeamAddUndSettingsPruefungen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if name, _ := entry.Obj.GetOr("name").PyStr(); name != "zwei" {
+	if name, _ := entry.Obj.GetOr("name").ScalarText(); name != "zwei" {
 		t.Fatalf("Team = %q", name)
 	}
 	// Der Orchestrator-Prompt des ersten Teams wird übernommen.

@@ -1,4 +1,4 @@
-// Slots für gleichzeitige Prüfläufe wie fablib.verifyslots: dauerhafte
+// Slots für gleichzeitige Prüfläufe: dauerhafte
 // `flock`-Dateien unter `<HEDDLE_HOME>/verify-slots`, Besitzdateien unter
 // `verify-runs`, Startfenster unter `verify-starts`.
 package pipeline
@@ -19,7 +19,7 @@ import (
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// Slot-Grenzen wie verifyslots.
+// Slot-Grenzen der Prüfläufe.
 const (
 	DefaultMaxVerify    = 2
 	MinVerify           = 1
@@ -28,7 +28,7 @@ const (
 	acquireWaitInterval = 30.0
 )
 
-// waitTimeout entspricht verifyslots.wait_timeout.
+// waitTimeout liefert die Wartefrist aus HEDDLE_VERIFY_WAIT, sonst die Vorgabe.
 func waitTimeout() float64 {
 	raw := strings.TrimSpace(envconfig.Get("HEDDLE_VERIFY_WAIT"))
 	if raw == "" {
@@ -41,8 +41,8 @@ func waitTimeout() float64 {
 	return value
 }
 
-// Limit entspricht verifyslots.limit: Roster-`max_verify`, sonst 2; nie ein
-// Fehler nach außen.
+// Limit liefert das Roster-`max_verify`, sonst 2; Fehler ergeben den
+// Vorgabewert.
 func Limit(db *store.DB) int {
 	if db == nil {
 		return DefaultMaxVerify
@@ -61,7 +61,7 @@ func Limit(db *store.DB) int {
 	return expansion.MaxVerify
 }
 
-// slotDir entspricht verifyslots.slot_dir.
+// slotDir liefert und erzeugt den Ordner der Prüfslots unter dem Home.
 func slotDir() string {
 	home, err := store.Home()
 	if err != nil {
@@ -72,7 +72,7 @@ func slotDir() string {
 	return path
 }
 
-// runDir entspricht verifyslots.run_dir.
+// runDir liefert und erzeugt den Ordner der Besitzdateien.
 func runDir() string {
 	home, err := store.Home()
 	if err != nil {
@@ -83,12 +83,12 @@ func runDir() string {
 	return path
 }
 
-// runPath entspricht verifyslots.run_path.
+// runPath liefert die Besitzdatei eines Laufs.
 func runPath(runID int64) string {
 	return filepath.Join(runDir(), fmt.Sprintf("run-%d.lock", runID))
 }
 
-// startDir entspricht verifyslots.start_dir.
+// startDir liefert und erzeugt den Ordner der Startfenster.
 func startDir() string {
 	home, err := store.Home()
 	if err != nil {
@@ -101,7 +101,7 @@ func startDir() string {
 
 var unsafeStartChars = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
 
-// startPath entspricht verifyslots.start_path.
+// startPath liefert die Startfenster-Datei für Ticket und HEAD.
 func startPath(ticket, head string) string {
 	if head == "" {
 		head = "ohne-head"
@@ -154,8 +154,7 @@ func writePID(file *os.File) {
 	_, _ = file.WriteString(strconv.Itoa(os.Getpid()))
 }
 
-// StartClaim entspricht verifyslots.start_claim: das kurze Startfenster für
-// Ticket und HEAD serialisieren.
+// StartClaim serialisiert das kurze Startfenster für Ticket und HEAD.
 func StartClaim(ticket, head string) (*LockFile, error) {
 	path := startPath(ticket, head)
 	file, err := openLock(path)
@@ -170,7 +169,8 @@ func StartClaim(ticket, head string) (*LockFile, error) {
 	return &LockFile{path: path, file: file}, nil
 }
 
-// ClaimRun entspricht verifyslots.claim_run.
+// claimRun hält die Besitzdatei eines Laufs und schreibt die eigene PID
+// hinein.
 func claimRun(runID int64) (*RunLock, error) {
 	path := runPath(runID)
 	file, err := openLock(path)
@@ -185,7 +185,7 @@ func claimRun(runID int64) (*RunLock, error) {
 	return &RunLock{LockFile: &LockFile{path: path, file: file}, RunID: runID}, nil
 }
 
-// Abandoned entspricht verifyslots.abandoned.
+// Abandoned meldet, ob kein Besitzer mehr die Datei des Laufs hält.
 func Abandoned(runID int64) (bool, error) {
 	file, err := openLock(runPath(runID))
 	if err != nil {
@@ -205,7 +205,8 @@ func Abandoned(runID int64) (bool, error) {
 	return true, nil
 }
 
-// tryAcquire entspricht verifyslots._try_acquire.
+// tryAcquire versucht der Reihe nach die Slot-Dateien und liefert den ersten
+// freien Slot.
 func tryAcquire(directory string, count int) (*Slot, error) {
 	for index := range count {
 		path := filepath.Join(directory, fmt.Sprintf("slot-%d.lock", index))
@@ -228,8 +229,8 @@ func tryAcquire(directory string, count int) (*Slot, error) {
 	return nil, nil
 }
 
-// Acquire entspricht verifyslots.acquire: onWait läuft genau einmal, bevor
-// gewartet wird; onPoll alle `pollEvery` Sekunden.
+// Acquire wartet auf einen freien Slot; onWait läuft genau einmal, bevor
+// gewartet wird, onPoll alle `pollEvery` Sekunden.
 func Acquire(limit int, onWait func(), timeout *float64, onPoll func(), pollEvery float64) (*Slot, error) {
 	count := limit
 	if count < MinVerify {

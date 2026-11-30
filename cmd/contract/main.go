@@ -1,4 +1,4 @@
-// Command contract schreibt heddles eigenen Vertrag: den argparse-Baum und
+// Command contract schreibt heddles eigenen Vertrag: den Kommandobaum und
 // das SQLite-Schema einer frisch angelegten Ablage. Der Befehlskatalog kommt
 // aus `heddle commands --json` (make contract).
 package main

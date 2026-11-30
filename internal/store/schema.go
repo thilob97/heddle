@@ -154,10 +154,10 @@ var schemaStatements = []string{
     )`,
 }
 
-// flowSchemaStatements entspricht store._FLOW_SCHEMA.
+// flowSchemaStatements enthält die Anweisungen für die Workflow-Tabellen.
 var flowSchemaStatements = schemaStatements[17:22]
 
-// pipelineSchemaStatements entspricht store._PIPELINE_SCHEMA.
+// pipelineSchemaStatements enthält die Anweisungen für die Pipeline-Tabellen.
 var pipelineSchemaStatements = schemaStatements[22:]
 
 // defaultPrompt ist ein mitgelieferter Prompt einer frischen Datenbank.
@@ -172,7 +172,8 @@ type defaultTemplate struct {
 	Text string
 }
 
-// freshPrompts entspricht prompts.DEFAULTS in der Reihenfolge der Definition.
+// freshPrompts sind die mitgelieferten Prompts in der Reihenfolge der
+// Definition.
 var freshPrompts = []defaultPrompt{
 	{
 		Path: "prompts/preamble.md",
@@ -191,7 +192,7 @@ var freshPrompts = []defaultPrompt{
 	},
 }
 
-// freshTemplates entspricht templates.DEFAULTS in der Reihenfolge der
+// freshTemplates sind die mitgelieferten Vorlagen in der Reihenfolge der
 // Definition.
 var freshTemplates = []defaultTemplate{
 	{

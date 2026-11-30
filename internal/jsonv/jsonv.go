@@ -1,9 +1,9 @@
-// Package pyjson liest und schreibt JSON so, wie die Python-CLI es tut:
-// Schlüsselreihenfolge bleibt erhalten, Umlaute bleiben unescaped, Zahlen
-// werden wie `json.dumps(..., ensure_ascii=False, indent=2)` formatiert.
-// Die Python-Ablage schreibt ihre Tickets selbst als JSON; ohne erhaltene
-// Reihenfolge wäre `show --json` nicht byte-gleich.
-package pyjson
+// Package jsonv liest und schreibt JSON mit erhaltener Schlüsselreihenfolge.
+// Die Ausgabe folgt den Konventionen von encoding/json: zwei Leerzeichen
+// Einrückung für die lesbare Form, keine Leerzeichen in der kompakten Form,
+// UTF-8 direkt statt \u-Fluchten und keine HTML-Maskierung. Zahlen werden in
+// ihrer kürzesten Darstellung geschrieben.
+package jsonv
 
 import (
 	"bytes"
@@ -14,11 +14,10 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // Object ist ein JSON-Objekt mit Einfügereihenfolge. Ein erneutes Setzen
-// desselben Schlüssels behält – wie ein Python-dict – seine Position.
+// desselben Schlüssels behält seine Position.
 type Object struct {
 	keys []string
 	vals map[string]any
@@ -27,8 +26,9 @@ type Object struct {
 // Array ist eine JSON-Liste.
 type Array []any
 
-// RawNumber ist eine Zahl in bereits fertiger Python-Schreibweise. Das Roster
-// reicht Zahlen aus seinem JSON so durch, ohne sie neu zu formatieren.
+// RawNumber ist eine Zahl in bereits fertiger Schreibweise. Sie wird
+// unverändert ausgegeben, damit durchgereichte Zahlen nicht neu formatiert
+// werden.
 type RawNumber string
 
 // New erzeugt ein leeres Objekt.
@@ -61,8 +61,7 @@ func (o *Object) Has(key string) bool {
 	return ok
 }
 
-// Delete entfernt einen Schlüssel wie `dict.pop`; die Reihenfolge der übrigen
-// Schlüssel bleibt erhalten.
+// Delete entfernt einen Schlüssel; die Reihenfolge der übrigen bleibt.
 func (o *Object) Delete(key string) {
 	if o == nil {
 		return
@@ -176,8 +175,8 @@ func parseValue(dec *json.Decoder) (any, error) {
 	return token, nil
 }
 
-// Marshal schreibt einen Wert wie `json.dumps(value, ensure_ascii=False,
-// indent=2)` – ohne abschließenden Zeilenumbruch.
+// Marshal schreibt einen Wert eingerückt mit zwei Leerzeichen – ohne
+// abschließenden Zeilenumbruch.
 func Marshal(value any) ([]byte, error) {
 	var out bytes.Buffer
 	if err := encode(&out, value, 0, false); err != nil {
@@ -195,8 +194,7 @@ func MarshalString(value any) (string, error) {
 	return string(data), nil
 }
 
-// MarshalCompact schreibt wie `json.dumps(value, ensure_ascii=False)`: ohne
-// Einrückung, mit den Trennzeichen ", " und ": ".
+// MarshalCompact schreibt ohne Einrückung und ohne Leerzeichen.
 func MarshalCompact(value any) ([]byte, error) {
 	var out bytes.Buffer
 	if err := encode(&out, value, 0, true); err != nil {
@@ -205,8 +203,7 @@ func MarshalCompact(value any) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// MarshalLine ist MarshalCompact mit abschließendem Zeilenumbruch wie
-// store._json_line (`json.dumps(...) + "\n"`).
+// MarshalLine ist MarshalCompact mit abschließendem Zeilenumbruch.
 func MarshalLine(value any) (string, error) {
 	data, err := MarshalCompact(value)
 	if err != nil {
@@ -243,7 +240,10 @@ func encode(out *bytes.Buffer, value any, depth int, compact bool) error {
 	case uint64:
 		out.WriteString(strconv.FormatUint(typed, 10))
 	case float64:
-		out.WriteString(Float(typed))
+		if math.IsNaN(typed) || math.IsInf(typed, 0) {
+			return fmt.Errorf("jsonv: %v lässt sich nicht als JSON schreiben", typed)
+		}
+		out.WriteString(FormatFloat(typed))
 	case Value:
 		if err := encode(out, typed.asAny(), depth, compact); err != nil {
 			return err
@@ -265,15 +265,16 @@ func encode(out *bytes.Buffer, value any, depth int, compact bool) error {
 		for index, key := range typed.keys {
 			if index > 0 {
 				out.WriteByte(',')
-				if compact {
-					out.WriteByte(' ')
-				}
 			}
 			if !compact {
 				indent(out, depth+1)
 			}
 			writeString(out, key)
-			out.WriteString(": ")
+			if compact {
+				out.WriteByte(':')
+			} else {
+				out.WriteString(": ")
+			}
 			if err := encode(out, typed.vals[key], depth+1, compact); err != nil {
 				return err
 			}
@@ -291,9 +292,6 @@ func encode(out *bytes.Buffer, value any, depth int, compact bool) error {
 		for index, item := range typed {
 			if index > 0 {
 				out.WriteByte(',')
-				if compact {
-					out.WriteByte(' ')
-				}
 			}
 			if !compact {
 				indent(out, depth+1)
@@ -311,7 +309,7 @@ func encode(out *bytes.Buffer, value any, depth int, compact bool) error {
 			return err
 		}
 	default:
-		return fmt.Errorf("pyjson: nicht unterstützter Typ %T", value)
+		return fmt.Errorf("jsonv: nicht unterstützter Typ %T", value)
 	}
 	return nil
 }
@@ -345,90 +343,12 @@ func writeString(out *bytes.Buffer, text string) {
 	out.WriteByte('"')
 }
 
-// Float formatiert wie Pythons repr(float): kürzeste Darstellung, mit
-// wissenschaftlicher Schreibweise ab 1e16 und unter 1e-4, sonst Dezimalform
-// mit angehängtem „.0“ für ganze Werte.
-func Float(value float64) string {
-	switch {
-	case math.IsNaN(value):
-		return "NaN"
-	case math.IsInf(value, 1):
-		return "Infinity"
-	case math.IsInf(value, -1):
-		return "-Infinity"
-	}
-	sign := ""
-	if math.Signbit(value) {
-		sign = "-"
-		value = -value
-	}
-	if value == 0 {
-		return sign + "0.0"
-	}
-	raw := strconv.FormatFloat(value, 'e', -1, 64)
-	mantissa, exponentText, _ := strings.Cut(raw, "e")
-	exponent, err := strconv.Atoi(exponentText)
-	if err != nil {
-		return raw
-	}
-	digits := strings.Replace(mantissa, ".", "", 1)
-	if exponent < -4 || exponent >= 16 {
-		text := digits[:1]
-		if len(digits) > 1 {
-			text += "." + digits[1:]
-		}
-		signText := "+"
-		if exponent < 0 {
-			signText = "-"
-			exponent = -exponent
-		}
-		return sign + text + "e" + signText + fmt.Sprintf("%02d", exponent)
-	}
-	if exponent >= 0 {
-		if len(digits) <= exponent+1 {
-			return sign + digits + strings.Repeat("0", exponent+1-len(digits)) + ".0"
-		}
-		return sign + digits[:exponent+1] + "." + digits[exponent+1:]
-	}
-	return sign + "0." + strings.Repeat("0", -exponent-1) + digits
+// FormatFloat schreibt eine Fließkommazahl in der kürzesten Darstellung, die
+// sie wieder einliest (strconv mit Format 'g' und Präzision -1).
+func FormatFloat(value float64) string {
+	return strconv.FormatFloat(value, 'g', -1, 64)
 }
 
-// Repr formatiert eine Zeichenkette wie Pythons repr(): bevorzugt einfache
-// Anführungszeichen, wechselt bei enthaltenem ' zu doppelten.
-func Repr(text string) string {
-	quote := "'"
-	if strings.Contains(text, "'") && !strings.Contains(text, `"`) {
-		quote = `"`
-	}
-	var out strings.Builder
-	out.WriteString(quote)
-	for _, runeValue := range text {
-		switch runeValue {
-		case '\\':
-			out.WriteString(`\\`)
-		case '\n':
-			out.WriteString(`\n`)
-		case '\r':
-			out.WriteString(`\r`)
-		case '\t':
-			out.WriteString(`\t`)
-		default:
-			if runeValue == rune(quote[0]) {
-				out.WriteByte('\\')
-				out.WriteRune(runeValue)
-				continue
-			}
-			if runeValue < 0x20 || runeValue == 0x7f {
-				fmt.Fprintf(&out, `\x%02x`, runeValue)
-				continue
-			}
-			if runeValue == utf8.RuneError {
-				out.WriteString(`\ufffd`)
-				continue
-			}
-			out.WriteRune(runeValue)
-		}
-	}
-	out.WriteString(quote)
-	return out.String()
-}
+// Quote gibt einen Text als Zeichenkette mit Anführungszeichen und
+// Maskierungen zurück.
+func Quote(text string) string { return strconv.Quote(text) }

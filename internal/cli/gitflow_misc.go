@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/gitflow"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
-	"github.com/thilob97/heddle/internal/pyjson"
 )
 
 func init() {
@@ -17,7 +17,7 @@ func init() {
 	register("issue", cmdIssue)
 }
 
-// cmdMap entspricht cli.cmd_map.
+// cmdMap erneuert `.fabric/map.md` für den Repo-Pfad.
 func cmdMap(args []string, env Env) error {
 	p, err := parse(args, spec{values: []string{"--from"}})
 	if err != nil || len(p.rest) > 1 {
@@ -54,7 +54,7 @@ func cmdMap(args []string, env Env) error {
 	return nil
 }
 
-// cmdIssue entspricht cli.cmd_issue.
+// cmdIssue listet die Issues eines Repos.
 func cmdIssue(args []string, env Env) error {
 	if len(args) == 0 || args[0] != "list" {
 		return errUsage
@@ -84,7 +84,7 @@ func cmdIssue(args []string, env Env) error {
 		return gitflowError(err)
 	}
 	if p.switches["--json"] {
-		text, err := pyjson.MarshalString(rows)
+		text, err := jsonv.MarshalString(rows)
 		if err != nil {
 			return err
 		}
@@ -92,7 +92,7 @@ func cmdIssue(args []string, env Env) error {
 		return nil
 	}
 	for _, row := range rows {
-		object, ok := row.(*pyjson.Object)
+		object, ok := row.(*jsonv.Object)
 		if !ok {
 			continue
 		}
@@ -109,7 +109,7 @@ func cmdIssue(args []string, env Env) error {
 	return nil
 }
 
-// absRepoCLI entspricht cli._abs_repo samt Fehlertexten.
+// absRepoCLI löst `~` und relative Repo-Pfade auf; Fehler werden zu errUsage.
 func absRepoCLI(raw string) (string, error) {
 	if strings.HasPrefix(raw, "~") && raw != "~" && !strings.HasPrefix(raw, "~/") {
 		return "", errUsage

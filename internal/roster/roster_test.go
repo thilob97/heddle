@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
 func mustDecode(t *testing.T, raw string) Value {
@@ -17,11 +17,11 @@ func mustDecode(t *testing.T, raw string) Value {
 	return value
 }
 
-func TestDumpWieJsonDumps(t *testing.T) {
+func TestDump(t *testing.T) {
 	raw := `{"b": 1, "a": 2.0, "c": {"z": "ä", "y": [1e16, 0.0001]}, "d": -0, "e": "x\"y\\z\n\t\u0001"}`
 	want := "{\n" +
 		"  \"b\": 1,\n" +
-		"  \"a\": 2.0,\n" +
+		"  \"a\": 2,\n" +
 		"  \"c\": {\n" +
 		"    \"z\": \"ä\",\n" +
 		"    \"y\": [\n" +
@@ -44,24 +44,24 @@ func TestDumpLeereWerte(t *testing.T) {
 	}
 }
 
-func TestPyFloatWieRepr(t *testing.T) {
+func TestFormatFloat(t *testing.T) {
 	cases := map[float64]string{
-		2:       "2.0",
-		0:       "0.0",
+		2:       "2",
+		0:       "0",
 		1.5:     "1.5",
 		1e16:    "1e+16",
-		1e15:    "1000000000000000.0",
+		1e15:    "1e+15",
 		1e-4:    "0.0001",
 		0.00001: "1e-05",
-		1.234e5: "123400.0",
+		1.234e5: "123400",
 	}
 	for value, want := range cases {
-		if got := pyjson.Float(value); got != want {
-			t.Errorf("Float(%v) = %q, will %q", value, got, want)
+		if got := jsonv.FormatFloat(value); got != want {
+			t.Errorf("FormatFloat(%v) = %q, will %q", value, got, want)
 		}
 	}
-	if got := pyjson.Float(-1e16); got != "-1e+16" {
-		t.Errorf("Float(-1e16) = %q", got)
+	if got := jsonv.FormatFloat(-1e16); got != "-1e+16" {
+		t.Errorf("FormatFloat(-1e16) = %q", got)
 	}
 }
 
@@ -182,10 +182,10 @@ func TestBlueprintUndTeamRows(t *testing.T) {
 	}
 	// expand_team trägt Zusatzfelder der Blaupause mit, in Originalreihenfolge.
 	if carried := teams[0].Obj.GetOr("agents").Items[0]; carried.Obj.Keys()[0] != "note" ||
-		carried.Obj.GetOr("note").Text != "2.0" {
+		carried.Obj.GetOr("note").Text != "2" {
 		t.Fatalf("Zusatzfeld fehlt: %s", Dump(carried))
 	}
-	if !teams[0].Obj.GetOr("prompt_shared").Truthy() {
+	if !teams[0].Obj.GetOr("prompt_shared").IsTruthy() {
 		t.Fatalf("prompt_shared fehlt: %s", Dump(teams[0]))
 	}
 	shared := stringListForTest(t, teams[0].Obj.GetOr("shared_with"))

@@ -3,7 +3,7 @@ package lifecycle
 
 import "testing"
 
-func TestHasMentionWiePython(t *testing.T) {
+func TestHasMention(t *testing.T) {
 	cases := map[string]bool{
 		"hallo welt":             false,
 		"@zap schau mal":         true,

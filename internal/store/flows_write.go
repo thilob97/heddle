@@ -9,16 +9,17 @@ import (
 	"strconv"
 
 	"github.com/thilob97/heddle/internal/clock"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
-// FlowDefinitionSave entspricht store.flow_definition_save.
-func (db *DB) FlowDefinitionSave(tx *Tx, name string, data *pyjson.Object) error {
+// FlowDefinitionSave speichert die Definition samt Zeitstempel; ein gleicher
+// Name wird überschrieben.
+func (db *DB) FlowDefinitionSave(tx *Tx, name string, data *jsonv.Object) error {
 	at, err := clock.NowMS()
 	if err != nil {
 		return err
 	}
-	encoded, err := pyjson.MarshalCompact(data)
+	encoded, err := jsonv.MarshalCompact(data)
 	if err != nil {
 		return err
 	}
@@ -29,9 +30,9 @@ func (db *DB) FlowDefinitionSave(tx *Tx, name string, data *pyjson.Object) error
 	return err
 }
 
-// FlowDefinitionLoad entspricht store.flow_definition_load: `name` und
-// `updated_at` werden ergänzt, kaputtes JSON zählt als leeres Objekt.
-func (db *DB) FlowDefinitionLoad(name string) (*pyjson.Object, bool, error) {
+// FlowDefinitionLoad liefert die Definition und ergänzt `name` und
+// `updated_at`; kaputtes JSON zählt als leeres Objekt.
+func (db *DB) FlowDefinitionLoad(name string) (*jsonv.Object, bool, error) {
 	var rowName string
 	var data sql.NullString
 	var updatedAt sql.NullInt64
@@ -44,16 +45,16 @@ func (db *DB) FlowDefinitionLoad(name string) (*pyjson.Object, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	object, ok := flowParse(data, pyjson.New()).(*pyjson.Object)
+	object, ok := flowParse(data, jsonv.New()).(*jsonv.Object)
 	if !ok {
-		object = pyjson.New()
+		object = jsonv.New()
 	}
 	object.Set("name", rowName)
 	object.Set("updated_at", nullIntValue(updatedAt))
 	return object, true, nil
 }
 
-// FlowDefinitionDelete entspricht store.flow_definition_delete.
+// FlowDefinitionDelete löscht die Definition und meldet, ob sie existierte.
 func (db *DB) FlowDefinitionDelete(tx *Tx, name string) (bool, error) {
 	result, err := tx.Exec("DELETE FROM workflows WHERE name=?", name)
 	if err != nil {
@@ -66,8 +67,8 @@ func (db *DB) FlowDefinitionDelete(tx *Tx, name string) (bool, error) {
 	return affected > 0, nil
 }
 
-// FlowRunList entspricht store.flow_run_list ohne die Schritte; die Engine
-// liest die Schritte nur bei Bedarf.
+// FlowRunList liefert die Läufe ohne die Schritte; die Engine liest die
+// Schritte nur bei Bedarf.
 func (db *DB) FlowRunList(workflow *string) ([]FlowRun, error) {
 	sqlText := "SELECT id,workflow,status,reason,dry,data,started_at,updated_at " +
 		"FROM flow_runs ORDER BY id"
@@ -96,17 +97,18 @@ func (db *DB) FlowRunList(workflow *string) ([]FlowRun, error) {
 		run.Reason = reason.String
 		run.StartedAt = nullIntValue(startedAt)
 		run.UpdatedAt = nullIntValue(updatedAt)
-		if object, ok := flowParse(data, pyjson.New()).(*pyjson.Object); ok {
+		if object, ok := flowParse(data, jsonv.New()).(*jsonv.Object); ok {
 			run.Data = object
 		} else {
-			run.Data = pyjson.New()
+			run.Data = jsonv.New()
 		}
 		out = append(out, run)
 	}
 	return out, rows.Err()
 }
 
-// FlowRunLoad entspricht store.flow_run_load samt `_flow_run_dict`.
+// FlowRunLoad liefert einen Lauf mit seinen Daten als Objekt; `false` heißt,
+// der Lauf existiert nicht.
 func (db *DB) FlowRunLoad(runID int64) (*FlowRun, bool, error) {
 	var run FlowRun
 	var reason sql.NullString
@@ -127,17 +129,18 @@ func (db *DB) FlowRunLoad(runID int64) (*FlowRun, bool, error) {
 	run.Reason = reason.String
 	run.StartedAt = nullIntValue(startedAt)
 	run.UpdatedAt = nullIntValue(updatedAt)
-	if object, ok := flowParse(data, pyjson.New()).(*pyjson.Object); ok {
+	if object, ok := flowParse(data, jsonv.New()).(*jsonv.Object); ok {
 		run.Data = object
 	} else {
-		run.Data = pyjson.New()
+		run.Data = jsonv.New()
 	}
 	return &run, true, nil
 }
 
-// FlowRunNew entspricht store.flow_run_new: Status `running`, leere Ursache.
-func (db *DB) FlowRunNew(tx *Tx, workflow string, data *pyjson.Object, dry bool, at int64) (int64, error) {
-	encoded, err := pyjson.MarshalCompact(data)
+// FlowRunNew legt einen Lauf mit Status `running` und leerer Ursache an und
+// liefert seine ID.
+func (db *DB) FlowRunNew(tx *Tx, workflow string, data *jsonv.Object, dry bool, at int64) (int64, error) {
+	encoded, err := jsonv.MarshalCompact(data)
 	if err != nil {
 		return 0, err
 	}
@@ -155,13 +158,13 @@ func (db *DB) FlowRunNew(tx *Tx, workflow string, data *pyjson.Object, dry bool,
 	return result.LastInsertId()
 }
 
-// FlowRunSave entspricht store.flow_run_save.
+// FlowRunSave schreibt Daten, Status und Ursache des Laufs samt `updated_at`.
 func (db *DB) FlowRunSave(tx *Tx, run *FlowRun) error {
 	at, err := clock.NowMS()
 	if err != nil {
 		return err
 	}
-	encoded, err := pyjson.MarshalCompact(run.Data)
+	encoded, err := jsonv.MarshalCompact(run.Data)
 	if err != nil {
 		return err
 	}
@@ -171,8 +174,8 @@ func (db *DB) FlowRunSave(tx *Tx, run *FlowRun) error {
 	return err
 }
 
-// FlowStepAdd entspricht store.flow_step_add: Position ist das nächste freie
-// Feld, `data` wird als JSON abgelegt; die Position kommt zurück.
+// FlowStepAdd hängt einen Schritt an der nächsten freien Position an, legt
+// `data` als JSON ab und liefert die Position.
 func (db *DB) FlowStepAdd(tx *Tx, runID int64, node, kind, status string, data any) (int64, error) {
 	var next int64
 	if err := tx.QueryRow(
@@ -184,7 +187,7 @@ func (db *DB) FlowStepAdd(tx *Tx, runID int64, node, kind, status string, data a
 	if err != nil {
 		return 0, err
 	}
-	encoded, err := pyjson.MarshalCompact(data)
+	encoded, err := jsonv.MarshalCompact(data)
 	if err != nil {
 		return 0, err
 	}
@@ -198,9 +201,8 @@ func (db *DB) FlowStepAdd(tx *Tx, runID int64, node, kind, status string, data a
 	return next, nil
 }
 
-// MetaSetTx entspricht dem Schreiben in store.meta_set ohne die
-// Revisionszählung der Schlüssel aus store.REV_KEYS: Workflow-Marken zählen
-// `meta.rev` nicht hoch.
+// MetaSetTx schreibt einen `meta`-Wert ohne Revisionszählung: Workflow-Marken
+// zählen `meta.rev` nicht hoch.
 func (db *DB) MetaSetTx(tx *Tx, key, value string) error {
 	_, err := tx.Exec(
 		"INSERT INTO meta(key,value) VALUES (?,?) "+
@@ -208,14 +210,13 @@ func (db *DB) MetaSetTx(tx *Tx, key, value string) error {
 	return err
 }
 
-// MetaDeleteTx entspricht dem Löschen in store.meta_delete ohne
-// Revisionszählung.
+// MetaDeleteTx löscht einen `meta`-Wert ohne Revisionszählung.
 func (db *DB) MetaDeleteTx(tx *Tx, key string) error {
 	_, err := tx.Exec("DELETE FROM meta WHERE key=?", key)
 	return err
 }
 
-// AppendEventAt entspricht store.event_append mit vorgegebenem Zeitpunkt; die
+// AppendEventAt fügt ein Ereignis mit vorgegebenem Zeitpunkt ein; die
 // Vorschau braucht feste Zeitstempel für ihre Demo-Ereignisse.
 func (db *DB) AppendEventAt(tx *Tx, at int64, kind, ticket, actor, target, text, reason string) error {
 	if !EventKinds[kind] {
@@ -224,8 +225,8 @@ func (db *DB) AppendEventAt(tx *Tx, at int64, kind, ticket, actor, target, text,
 	return insertEvent(tx, at, kind, ticket, actor, target, text, reason)
 }
 
-// EventRowsForTicket entspricht store.event_rows_for_ticket: nur Ereignisse
-// dieses Tickets, optional einer Art.
+// EventRowsForTicket liefert nur Ereignisse dieses Tickets, optional einer
+// Art.
 func (db *DB) EventRowsForTicket(tid string, kind *string) ([]Event, error) {
 	id, err := NormalizeID(tid)
 	if err != nil {
@@ -241,7 +242,7 @@ func (db *DB) EventRowsForTicket(tid string, kind *string) ([]Event, error) {
 			"WHERE ticket=? AND kind=? ORDER BY id", id, *kind)
 }
 
-// AllTicketIDs entspricht store._all_ids: alle IDs nach Nummer.
+// AllTicketIDs liefert alle IDs nach Nummer.
 func (db *DB) AllTicketIDs() ([]string, error) {
 	rows, err := db.SQL.Query("SELECT id FROM tickets ORDER BY number")
 	if err != nil {
@@ -259,8 +260,9 @@ func (db *DB) AllTicketIDs() ([]string, error) {
 	return ids, rows.Err()
 }
 
-// pyIntOr parses Python-like integer text, including underscores.
-func pyIntOr(text string, fallback int64) int64 {
+// intOr liest Ganzzahltext und ignoriert Unterstriche; unlesbarer Text
+// liefert den Vorgabewert.
+func intOr(text string, fallback int64) int64 {
 	cleaned := make([]byte, 0, len(text))
 	for _, char := range []byte(text) {
 		if char == '_' {

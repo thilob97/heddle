@@ -558,9 +558,9 @@ func TestPrAccept_accept_weckt_orchestrator_mit_pruefer_hinweisen(t *testing.T) 
 	c.SetupGh()
 	_, tid, _ := reviewTicket(c)
 	c.OK("comment", tid, "--from", "ada",
-		"hinweis fabric/fablib/store.py:596 — Hinweis eins")
+		"hinweis fabric/internal/store/store.go:596 — Hinweis eins")
 	c.OK("comment", tid, "--from", "ada",
-		"hinweis fabric/tests/test_sqlite.py:261 — Hinweis zwei")
+		"hinweis fabric/tests/store_test.go:261 — Hinweis zwei")
 	mark := c.Mark()
 	c.ClearLog()
 
@@ -570,8 +570,8 @@ func TestPrAccept_accept_weckt_orchestrator_mit_pruefer_hinweisen(t *testing.T) 
 	sends := c.HCCalls("send")
 	c.Equal(1, len(sends))
 	text := sends[0][2]
-	c.Contains(text, "store.py:596")
-	c.Contains(text, "test_sqlite.py:261")
+	c.Contains(text, "store.go:596")
+	c.Contains(text, "store_test.go:261")
 	c.Contains(text, tid)
 	var wakes []acceptance.Event
 	for _, row := range c.WakeSince(mark, tid) {
@@ -588,7 +588,7 @@ func TestPrAccept_accept_ohne_pruefer_hinweis_weckt_orchestrator_nicht(t *testin
 	c.SetupGh()
 	_, tid, _ := reviewTicket(c)
 	c.OK("comment", tid, "--from", "ada",
-		"blocker fabric/fablib/store.py:596 — das ist blockierend")
+		"blocker fabric/internal/store/store.go:596 — das ist blockierend")
 	mark := c.Mark()
 	c.ClearLog()
 

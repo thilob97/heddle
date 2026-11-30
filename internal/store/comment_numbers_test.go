@@ -1,24 +1,24 @@
 // Kommentarnummern beim Schreiben: ungültige, boolesche und doppelte Werte
-// werden wie in `store._write_comments` fortlaufend ersetzt.
+// werden fortlaufend ersetzt.
 package store
 
 import (
 	"testing"
 
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 )
 
 func TestKommentarNummernRandfaelle(t *testing.T) {
 	db := openLockTestDB(t)
-	ticket := pyjson.New().
+	ticket := jsonv.New().
 		Set("id", "T-1").
 		Set("title", "Nummern").
 		Set("status", "todo").
-		Set("comments", pyjson.Array{
-			pyjson.New().Set("n", int64(-2)).Set("text", "ungueltig"),
-			pyjson.New().Set("n", true).Set("text", "bool"),
-			pyjson.New().Set("n", int64(1)).Set("text", "eins"),
-			pyjson.New().Set("n", int64(1)).Set("text", "doppelt"),
+		Set("comments", jsonv.Array{
+			jsonv.New().Set("n", int64(-2)).Set("text", "ungueltig"),
+			jsonv.New().Set("n", true).Set("text", "bool"),
+			jsonv.New().Set("n", int64(1)).Set("text", "eins"),
+			jsonv.New().Set("n", int64(1)).Set("text", "doppelt"),
 		})
 	err := db.Locked(func(tx *Tx) error {
 		return WriteTicket(tx, "T-1", ticket)

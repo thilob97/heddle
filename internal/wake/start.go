@@ -1,6 +1,5 @@
-// Agenten- und Orchestratorstarts wie fablib/agents.py: `hc run` im Worktree
-// oder im Orchestrator-Ordner, dazu Herdrs Seitenleiste und Claudes
-// Vertrauensmarke.
+// Agenten- und Orchestratorstarts: `hc run` im Worktree oder im
+// Orchestrator-Ordner, dazu Herdrs Seitenleiste und Claudes Vertrauensmarke.
 package wake
 
 import (
@@ -11,12 +10,12 @@ import (
 
 	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/hc"
-	"github.com/thilob97/heddle/internal/pyjson"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/store"
 )
 
-// StartResult ist das Ergebnis eines Starts (agents.start_agent).
+// StartResult ist das Ergebnis eines Agentenstarts.
 type StartResult struct {
 	Result   string
 	Terminal *string
@@ -25,38 +24,38 @@ type StartResult struct {
 	Warning  string
 }
 
-// OrchestratorStart ist das Ergebnis von agents.start_orchestrator.
+// OrchestratorStart ist das Ergebnis eines Orchestratorstarts.
 type OrchestratorStart struct {
 	Terminal *string
 	Name     string
 	Warning  string
 }
 
-// journalStart ist der Startzustand von wake.START_FAILED.
+// startFailed ist der Startzustand, wenn ein Start scheitert.
 const startFailed = "unterdrückt: start fehlgeschlagen"
 
-// objectAddress entspricht `answer.get("address")`.
-func objectAddress(answer pyjson.Value) *string {
+// objectAddress liest das Feld `address` aus der Antwort.
+func objectAddress(answer jsonv.Value) *string {
 	if !answer.IsObject() {
 		return nil
 	}
 	value := answer.Obj.GetOr("address")
-	if !value.Truthy() {
+	if !value.IsTruthy() {
 		return nil
 	}
-	text, err := value.PyStr()
+	text, err := value.ScalarText()
 	if err != nil {
 		return nil
 	}
 	return &text
 }
 
-// rowAddress entspricht `row.get("address") or target`.
-func rowAddress(row pyjson.Value, target string) string {
+// rowAddress liest `address` aus der Zeile, sonst `target`.
+func rowAddress(row jsonv.Value, target string) string {
 	if row.IsObject() {
 		address := row.Obj.GetOr("address")
-		if address.Truthy() {
-			if text, err := address.PyStr(); err == nil {
+		if address.IsTruthy() {
+			if text, err := address.ScalarText(); err == nil {
 				return text
 			}
 		}
@@ -64,9 +63,10 @@ func rowAddress(row pyjson.Value, target string) string {
 	return target
 }
 
-// startVisible entspricht agents._start_visible.
+// startVisible startet ein Terminal mit Prompt und Labels und platziert es in
+// Herdrs Seitenleiste.
 func startVisible(db *store.DB, tx *store.Tx, name, cwd string, argv []string,
-	prompt *string, labels [][2]string, tabName string) (pyjson.Value, string, error) {
+	prompt *string, labels [][2]string, tabName string) (jsonv.Value, string, error) {
 	warning := ""
 	var place *hc.Placement
 	placement := func() (hc.Placement, error) {
@@ -92,7 +92,7 @@ func startVisible(db *store.DB, tx *store.Tx, name, cwd string, argv []string,
 	}
 	answer, err := hc.Run(name, cwd, argv, prompt, labels, true)
 	if err != nil {
-		return pyjson.Value{}, warning, err
+		return jsonv.Value{}, warning, err
 	}
 	if place != nil {
 		if err := hc.Finish(*place, tabName); err != nil {
@@ -102,9 +102,10 @@ func startVisible(db *store.DB, tx *store.Tx, name, cwd string, argv []string,
 	return answer, warning, nil
 }
 
-// StartAgent entspricht agents.start_agent.
+// StartAgent startet einen Agenten an einem Ticket oder weckt ihn, wenn er
+// schon läuft.
 func StartAgent(db *store.DB, tx *store.Tx, data *roster.Data,
-	ticket *pyjson.Object, agentName string) (StartResult, error) {
+	ticket *jsonv.Object, agentName string) (StartResult, error) {
 	team, err := TeamForTicketStrict(data, ticket)
 	if err != nil {
 		return StartResult{}, err
@@ -115,7 +116,7 @@ func StartAgent(db *store.DB, tx *store.Tx, data *roster.Data,
 	}
 	live, err := hc.Live()
 	if err != nil {
-		live = map[string]pyjson.Value{}
+		live = map[string]jsonv.Value{}
 	}
 	id, err := ticketTextValue(ticket, "id")
 	if err != nil {
@@ -195,7 +196,7 @@ func StartAgent(db *store.DB, tx *store.Tx, data *roster.Data,
 	}, nil
 }
 
-// StartOrchestrator entspricht agents.start_orchestrator.
+// StartOrchestrator startet den Orchestrator eines Teams.
 func StartOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, teamName string) (OrchestratorStart, error) {
 	var team Team
 	var ok bool
@@ -250,8 +251,8 @@ func StartOrchestrator(db *store.DB, tx *store.Tx, data *roster.Data, teamName s
 	return OrchestratorStart{Terminal: objectAddress(answer), Name: name, Warning: warning}, nil
 }
 
-// RememberSession entspricht agents.remember_session.
-func RememberSession(ticket *pyjson.Object, agent, name string, terminal *string) error {
+// RememberSession trägt eine Session im Ticket ein oder aktualisiert sie.
+func RememberSession(ticket *jsonv.Object, agent, name string, terminal *string) error {
 	raw, _ := ticket.Get("sessions")
 	sessions := arrayOf(raw)
 	found := false
@@ -294,18 +295,18 @@ func RememberSession(ticket *pyjson.Object, agent, name string, terminal *string
 	if terminal != nil {
 		terminalValue = *terminal
 	}
-	session := pyjson.New().
+	session := jsonv.New().
 		Set("agent", agent).
 		Set("terminal", terminalValue).
 		Set("name", name).
 		Set("started_at", at)
 	sessions = append(sessions, session)
-	ticket.Set("sessions", pyjson.Array(sessions))
+	ticket.Set("sessions", jsonv.Array(sessions))
 	return nil
 }
 
 // replaceSession tauscht eine Session im Ticket aus.
-func replaceSession(sessions []any, name string, fresh *pyjson.Object) {
+func replaceSession(sessions []any, name string, fresh *jsonv.Object) {
 	for index, value := range sessions {
 		session := objectOf(value)
 		if session == nil {
@@ -320,17 +321,17 @@ func replaceSession(sessions []any, name string, fresh *pyjson.Object) {
 }
 
 // arrayOfMust liest ein Listenfeld erneut als `any`-Liste.
-func arrayOfMust(ticket *pyjson.Object, key string) []any {
+func arrayOfMust(ticket *jsonv.Object, key string) []any {
 	raw, _ := ticket.Get(key)
 	return arrayOf(raw)
 }
 
-// isClaude entspricht claude.is_claude: Programmname, auch als Pfad.
+// isClaude meldet, ob das Programm Claude ist, auch als Pfad.
 func isClaude(argv []string) bool {
 	return len(argv) > 0 && filepath.Base(argv[0]) == "claude"
 }
 
-// claudePath entspricht claude.config_path.
+// claudePath liefert den Pfad zu Claudes Konfigurationsdatei.
 func claudePath() string {
 	raw := envconfig.Get("HEDDLE_CLAUDE_JSON")
 	if raw == "" {
@@ -348,13 +349,13 @@ func claudePath() string {
 	return absolute
 }
 
-// claudeWarn entspricht claude._warn.
+// claudeWarn gibt eine Warnung auf stderr aus.
 func claudeWarn(text string) {
 	fmt.Fprintf(os.Stderr, "Warnung: %s\n", text)
 }
 
-// ensureTrust entspricht claude.ensure_trust: nur der eine Schlüssel,
-// atomar ersetzt.
+// ensureTrust markiert den Ordner in Claudes Konfiguration als vertrauenswürdig
+// und ersetzt dabei nur diesen Schlüssel atomar.
 func ensureTrust(folder string) bool {
 	if folder == "" {
 		return false
@@ -383,8 +384,8 @@ func ensureTrust(folder string) bool {
 			claudeWarn(path + " ist nicht lesbar (" + err.Error() + "); Claude fragt nach dem Vertrauen")
 			return false
 		}
-		parsed, err := pyjson.Parse(raw)
-		data, ok := parsed.(*pyjson.Object)
+		parsed, err := jsonv.Parse(raw)
+		data, ok := parsed.(*jsonv.Object)
 		if err != nil || !ok {
 			detail := "kein JSON-Objekt"
 			if err != nil {
@@ -397,7 +398,7 @@ func ensureTrust(folder string) bool {
 			return true
 		}
 		markTrusted(data, folder)
-		encoded, err := pyjson.Marshal(data)
+		encoded, err := jsonv.Marshal(data)
 		if err != nil {
 			claudeWarn(path + " ist kein gültiges JSON (" + err.Error() + "); Datei bleibt unverändert")
 			return false
@@ -440,8 +441,8 @@ func ensureTrust(folder string) bool {
 	return false
 }
 
-// claudeTrusted entspricht claude._already_trusted.
-func claudeTrusted(data *pyjson.Object, folder string) bool {
+// claudeTrusted meldet, ob der Ordner in Claudes Konfiguration vertraut ist.
+func claudeTrusted(data *jsonv.Object, folder string) bool {
 	projects, _ := data.Get("projects")
 	object := objectOf(projects)
 	if object == nil {
@@ -456,18 +457,18 @@ func claudeTrusted(data *pyjson.Object, folder string) bool {
 	return ok && value == true
 }
 
-// markTrusted entspricht claude._mark.
-func markTrusted(data *pyjson.Object, folder string) {
+// markTrusted setzt die Vertrauensmarke für den Ordner.
+func markTrusted(data *jsonv.Object, folder string) {
 	projectsValue, _ := data.Get("projects")
 	projects := objectOf(projectsValue)
 	if projects == nil {
-		projects = pyjson.New()
+		projects = jsonv.New()
 		data.Set("projects", projects)
 	}
 	entryValue, _ := projects.Get(folder)
 	entry := objectOf(entryValue)
 	if entry == nil {
-		entry = pyjson.New()
+		entry = jsonv.New()
 		projects.Set(folder, entry)
 	}
 	entry.Set("hasTrustDialogAccepted", true)

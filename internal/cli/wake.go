@@ -1,5 +1,4 @@
-// `wake`, `reject` und die Weckpfade von `new` und `comment` – wie
-// cli.cmd_wake, cli.cmd_reject und cli.cmd_new/cmd_comment mit Erwähnungen.
+// `wake`, `reject` und die Weckpfade von `new` und `comment` mit Erwähnungen.
 package cli
 
 import (
@@ -8,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/hc"
+	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
-	"github.com/thilob97/heddle/internal/pyjson"
 	"github.com/thilob97/heddle/internal/store"
 	"github.com/thilob97/heddle/internal/wake"
 )
@@ -62,7 +61,7 @@ func parseWake(args []string) (id, name, text, from string, retry, ok bool) {
 	return id, name, text, from, retry, true
 }
 
-// cmdWake entspricht cli.cmd_wake.
+// cmdWake weckt einen Agenten zu einem Ticket.
 func cmdWake(args []string, env Env) error {
 	id, name, rawText, rawFrom, retry, ok := parseWake(args)
 	if !ok {
@@ -120,15 +119,15 @@ func cmdWake(args []string, env Env) error {
 	return nil
 }
 
-// printWakeResults entspricht cli._print_wake_results.
+// printWakeResults gibt je Agent eine Zeile aus.
 func printWakeResults(env Env, results []wake.Result) {
 	for _, result := range results {
 		fmt.Fprintf(env.Stdout, "@%s: %s\n", result.Name, result.Line)
 	}
 }
 
-// newWithWake entspricht cmd_new ohne --no-wake: Entwurf anlegen,
-// @orchestrator-Kommentar anhängen und den Orchestrator wecken.
+// newWithWake legt einen Entwurf an, hängt den @orchestrator-Kommentar an und
+// weckt den Orchestrator.
 func newWithWake(db *store.DB, in lifecycle.NewInput, env Env) (string, error) {
 	roster, err := wake.LoadRosterOptional(db)
 	if err != nil {
@@ -142,7 +141,7 @@ func newWithWake(db *store.DB, in lifecycle.NewInput, env Env) (string, error) {
 		fmt.Fprintln(env.Stderr,
 			"Warnung: Roster fehlt (heddle.db/config.roster); @orchestrator wird nicht geweckt")
 	}
-	return lifecycle.NewWith(db, in, func(tx *store.Tx, ticket *pyjson.Object) error {
+	return lifecycle.NewWith(db, in, func(tx *store.Tx, ticket *jsonv.Object) error {
 		text := "@orchestrator bitte ausformulieren und verteilen"
 		if parent, ok := ticket.Get("parent"); ok {
 			if parentID, ok := parent.(string); ok && parentID != "" {
@@ -161,7 +160,7 @@ func newWithWake(db *store.DB, in lifecycle.NewInput, env Env) (string, error) {
 	})
 }
 
-// runComment entspricht cli.cmd_comment samt Erwähnungen.
+// runComment schreibt den Kommentar und weckt Erwähnungen.
 func runComment(db *store.DB, rawID, actor, text string, noWake bool, env Env) error {
 	if wake.Trim(text) == "" {
 		return UserError{Msg: "Der Kommentar ist leer"}
@@ -205,7 +204,7 @@ func runComment(db *store.DB, rawID, actor, text string, noWake bool, env Env) e
 	return nil
 }
 
-// cmdReject entspricht cli.cmd_reject: zurückweisen und den Agenten wecken.
+// cmdReject weist ein Ticket zurück und weckt den Agenten.
 func cmdReject(args []string, env Env) error {
 	p, err := parseTicket(args, spec{})
 	if err != nil || len(p.rest) != 2 {
@@ -295,7 +294,7 @@ func cmdReject(args []string, env Env) error {
 	return nil
 }
 
-// lessonWakeText entspricht cli._lesson_wake_text.
+// lessonWakeText baut den Wecktext für eine Lehre.
 func lessonWakeText(id, title, kind, actor, summary string) string {
 	return "Ticket " + id + " „" + title + "“: " + kind + " von " + actor + ": " +
 		"„" + clipRunes(summary, 300) + "“. Formuliere daraus eine Lehre als einen " +

@@ -1,4 +1,4 @@
-// Lesemodelle und `meta.rev` beim Speichern: store.save schreibt das
+// Lesemodelle und `meta.rev` beim Speichern: Das Speichern schreibt das
 // Ticketmodell und erhöht die Revision; `index` schreibt das Indexmodell.
 package store_test
 

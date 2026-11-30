@@ -5,6 +5,7 @@ package proc
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,28 +56,26 @@ func TestCommandBatchWithDetach(t *testing.T) {
 	}
 }
 
-func writePythonBatch(t *testing.T, dir, name string) {
+// writeStubBatch legt ein Batchskript ab, das den Hilfsprozess der
+// Testbinärdatei aufruft (Neustart über -test.run=TestHelperProcess).
+func writeStubBatch(t *testing.T, dir, name string) {
 	t.Helper()
-	python, err := exec.LookPath("python")
+	exe, err := os.Executable()
 	if err != nil {
-		python, err = exec.LookPath("python3")
-	}
-	if err != nil {
-		t.Skip("python fehlt")
-	}
-	script := "import json\nprint(json.dumps({\"ok\": True}))\n"
-	if err := os.WriteFile(filepath.Join(dir, name+".py"), []byte(script), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	body := "@echo off\r\n\"" + python + "\" \"%~dp0" + name + ".py\" issue view 5\r\nexit /b %ERRORLEVEL%\r\n"
+	body := "@echo off\r\n" +
+		"set GO_WANT_HELPER_PROCESS=1\r\n" +
+		"\"" + exe + "\" -test.run=TestHelperProcess -- issue view 5\r\n" +
+		"exit /b %ERRORLEVEL%\r\n"
 	if err := os.WriteFile(filepath.Join(dir, name+".cmd"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestCommandBatchPythonDetach(t *testing.T) {
+func TestCommandBatchStubDetach(t *testing.T) {
 	dir := t.TempDir()
-	writePythonBatch(t, dir, "probe3")
+	writeStubBatch(t, dir, "probe3")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	out := runProbe(t, "probe3", true)
 	if strings.TrimSpace(out) != `{"ok": true}` {
@@ -84,9 +83,9 @@ func TestCommandBatchPythonDetach(t *testing.T) {
 	}
 }
 
-func TestCommandBatchPythonNoDetach(t *testing.T) {
+func TestCommandBatchStubNoDetach(t *testing.T) {
 	dir := t.TempDir()
-	writePythonBatch(t, dir, "probe4")
+	writeStubBatch(t, dir, "probe4")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	out := runProbe(t, "probe4", false)
 	if strings.TrimSpace(out) != `{"ok": true}` {
@@ -94,24 +93,49 @@ func TestCommandBatchPythonNoDetach(t *testing.T) {
 	}
 }
 
-func TestPythonDirektMehrzeiligesArgument(t *testing.T) {
-	// Der Starter der Abnahmesuite ruft Python direkt (ohne cmd.exe); so
+// TestHelperProcess ist kein eigenständiger Test: Der Elternprozess startet
+// die Testbinärdatei mit -test.run=TestHelperProcess neu und nutzt sie als
+// Stub. `echo-args` gibt die Argumente nach `--` als JSON-Liste aus, sonst
+// kommt die feste Erfolgsantwort.
+func TestHelperProcess(t *testing.T) {
+	if os.Getenv("GO_WANT_HELPER_PROCESS") != "1" {
+		return
+	}
+	args := helperArgs(os.Args)
+	if len(args) > 0 && args[0] == "echo-args" {
+		out, err := json.Marshal(args[1:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(string(out))
+		os.Exit(0)
+	}
+	fmt.Println(`{"ok": true}`)
+	os.Exit(0)
+}
+
+// helperArgs liefert die Argumente hinter dem ersten `--`.
+func helperArgs(argv []string) []string {
+	for i, arg := range argv {
+		if arg == "--" {
+			return argv[i+1:]
+		}
+	}
+	return nil
+}
+
+func TestDirektMehrzeiligesArgument(t *testing.T) {
+	// Der Aufrufer startet den Stub direkt (ohne cmd.exe); so
 	// bleibt ein mehrzeiliges Argument unverändert.
-	python, err := exec.LookPath("python")
+	exe, err := os.Executable()
 	if err != nil {
-		python, err = exec.LookPath("python3")
-	}
-	if err != nil {
-		t.Skip("python fehlt")
-	}
-	dir := t.TempDir()
-	script := filepath.Join(dir, "probe7.py")
-	if err := os.WriteFile(script, []byte("import json, sys\nprint(json.dumps(sys.argv[1:]))\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	want := "Fertig\n\n## Checks\n- grün"
 	var out bytes.Buffer
-	cmd := exec.Command(python, script, want)
+	cmd := exec.Command(exe, "-test.run=TestHelperProcess", "--", "echo-args", want)
+	cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	if err := cmd.Run(); err != nil {

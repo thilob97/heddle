@@ -31,6 +31,17 @@ var (
 	separatorRE   = regexp.MustCompile(`^(?:={4,}|-{4,})$`)
 )
 
+// Kleine Nähte für Unit-Tests: dieselben Funktionen, aber austauschbar.
+// Produktionspfad bleibt unverändert; Tests ersetzen sie und stellen sie
+// anschließend wieder her.
+var (
+	headFn            = head
+	ensureCleanMainFn = EnsureCleanMain
+	pipelineRunFn     = pipeline.Run
+	runShFn           = sh
+	sleepFn           = time.Sleep
+)
+
 // runCommand entspricht autopilot._run: Exit, stdout und stderr getrennt.
 func runCommand(args []string, cwd string, timeout time.Duration) (int, string, string) {
 	if cwd == "" {
@@ -176,7 +187,7 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	pr := objectOf(valueOf(ticket, "pr"))
 	resuming := (steps != nil && steps.Len() > 0) ||
 		textOf(valueOf(pr, "state")) == "merged"
-	current := head(textOf(valueOf(ticket, "worktree")))
+	current := headFn(textOf(valueOf(ticket, "worktree")))
 	noChange := false
 	if !resuming {
 		noChange = truthy(valueOf(ticket, "no_change"))
@@ -212,7 +223,7 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 		return false, nil
 	}
 	if !noChange {
-		clean, err := EnsureCleanMain(db, repo)
+		clean, err := ensureCleanMainFn(db, repo)
 		if err != nil {
 			return false, err
 		}
@@ -223,7 +234,7 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	if conflictSent[tid] == current {
 		return false, nil
 	}
-	code, out := sh(0, selfpath.Executable(), "accept", tid)
+	code, out := runShFn(0, selfpath.Executable(), "accept", tid)
 	if _, err := Log(db, fmt.Sprintf("accept %s: exit %d: %s",
 		tid, code, lastChars(out, 300))); err != nil {
 		return false, err
@@ -237,7 +248,7 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 			if agent == "" {
 				agent = "orchestrator"
 			}
-			sh(defaultTimeout, selfpath.Executable(), "comment", tid, "--from", "mensch", "--",
+			runShFn(defaultTimeout, selfpath.Executable(), "comment", tid, "--from", "mensch", "--",
 				"@"+agent+" Autopilot: Die Abnahme scheitert an einem Merge-Konflikt mit main. "+
 					"Bitte main in deinen Branch mergen (git fetch origin && git merge origin/main), "+
 					"Konflikte auflösen, heddle verify "+tid+" --from "+agent+", danach die Prüferin erneut "+
@@ -287,7 +298,7 @@ func TryAccept(db *store.DB, ticket *pyjson.Object) (bool, error) {
 	}
 	message = append(message, errorQuote(stdout, stderr))
 	message = append(message, fmt.Sprintf("Lauf: #%d (heddle run show %d)", runID, runID))
-	sh(defaultTimeout, selfpath.Executable(), "comment", tid, "--from", "mensch", "--",
+	runShFn(defaultTimeout, selfpath.Executable(), "comment", tid, "--from", "mensch", "--",
 		strings.Join(message, "\n"))
 	if _, err := Log(db, fmt.Sprintf("ROT nach %s: %s; Abnahmen pausiert", tid, reason)); err != nil {
 		return false, err
@@ -556,7 +567,7 @@ func CheckMain(db *store.DB, repo string) (bool, string, string, int64, string, 
 		repo = repoRoot("")
 	}
 	timeout := 900.0
-	result, err := pipeline.Run(db, repo, pipeline.RunOptions{
+	result, err := pipelineRunFn(db, repo, pipeline.RunOptions{
 		Trigger: "main", Repo: repo, Timeout: &timeout,
 	})
 	if err != nil {
@@ -568,8 +579,8 @@ func CheckMain(db *store.DB, repo string) (bool, string, string, int64, string, 
 	if _, err := Log(db, "main rot, zweite Prüfung"); err != nil {
 		return false, "", "", 0, "", err
 	}
-	time.Sleep(60 * time.Second)
-	result, err = pipeline.Run(db, repo, pipeline.RunOptions{
+	sleepFn(60 * time.Second)
+	result, err = pipelineRunFn(db, repo, pipeline.RunOptions{
 		Trigger: "main", Repo: repo, Timeout: &timeout,
 	})
 	if err != nil {

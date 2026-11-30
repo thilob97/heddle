@@ -30,7 +30,7 @@ func Once(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author, text 
 
 // CountWakes entspricht events.count_wakes.
 func CountWakes(tx *store.Tx, ticket, target string, since int64) (int, error) {
-	return countWakes(tx, ticket, target, since)
+	return countWakes(tx, ticket, target, since, delivered)
 }
 
 // Message entspricht wake.message.

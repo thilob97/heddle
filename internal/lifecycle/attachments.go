@@ -26,13 +26,14 @@ var mimeBySuffix = map[string]string{
 	".webp": "image/webp",
 }
 
-// pyMime entspricht store._mime.
+// pyMime entspricht store._mime: unbekannte Endungen sind
+// application/octet-stream, nicht ein Fehler.
 func pyMime(name string) (string, error) {
 	suffix := strings.ToLower(filepath.Ext(name))
 	if mime, ok := mimeBySuffix[suffix]; ok {
 		return mime, nil
 	}
-	return "", failf("Unbekannter Anhangstyp: %s", suffix)
+	return "application/octet-stream", nil
 }
 
 // attachmentModels entspricht store.attachment_models samt Materialisierung.

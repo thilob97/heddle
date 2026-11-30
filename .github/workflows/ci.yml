@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -26,41 +26,13 @@ jobs:
         shell: bash
         run: test -z "$(gofmt -l .)"
       - run: go vet ./...
-      - run: go test ./...
-      - run: go build ./cmd/heddle
-  acceptance:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Abnahmesuite gegen bin/heddle
-        run: ./scripts/acceptance.sh
-  acceptance-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Abnahmesuite gegen bin/heddle
-        run: ./scripts/acceptance.sh
-  acceptance-windows:
-    runs-on: windows-latest
-    env:
-      HEDDLE_TEST_JOBS: 6
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Abnahmesuite gegen bin/heddle.exe
+      - name: Unit-Tests
         shell: bash
-        run: ./scripts/acceptance.sh
+        run: go test $(go list ./... | grep -v /tests/acceptance)
+      - name: Abnahmesuite
+        shell: bash
+        run: go test -count=1 -timeout 45m ./tests/acceptance/
+      - run: go build ./cmd/heddle
   install-offline:
     strategy:
       fail-fast: false

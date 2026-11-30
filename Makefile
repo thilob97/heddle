@@ -34,14 +34,17 @@ install:
 dist:
 	@DIST_VERSION="$(DIST_VERSION)" FORCE="$(FORCE)" ./scripts/dist.sh
 
+# Unit-Tests aller Pakete außer der Abnahmesuite.
 test:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && false)
 	go vet ./...
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-	HEDDLE_CONFIG="$$tmp/config.toml" XDG_CONFIG_HOME="$$tmp/xdg" go test ./...
+	HEDDLE_CONFIG="$$tmp/config.toml" XDG_CONFIG_HOME="$$tmp/xdg" \
+	go test $$(go list ./... | grep -v /tests/acceptance)
 
+# Abnahmesuite: baut heddle und prüft es von außen (tests/acceptance).
 acceptance:
-	./scripts/acceptance.sh
+	go test -count=1 ./tests/acceptance/
 
 # Schreibt den Vertrag aus heddle selbst: Befehlskatalog, argparse-Baum und
 # das Schema einer frischen Ablage. Der Baum in internal/contract/parser.json

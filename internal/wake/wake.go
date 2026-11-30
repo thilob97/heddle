@@ -283,7 +283,7 @@ func one(db *store.DB, tx *store.Tx, ticket *pyjson.Object, name, author, text s
 	if err != nil {
 		return "", "", nil, "", err
 	}
-	count, err := countWakes(tx, id, name, now-pingWindow)
+	count, err := countWakes(tx, id, name, now-pingWindow, delivered)
 	if err != nil {
 		return "", "", nil, "", err
 	}
@@ -551,13 +551,13 @@ func tickDisabled(db *store.DB) (bool, error) {
 }
 
 // countWakes entspricht events.count_wakes.
-func countWakes(tx *store.Tx, ticket, target string, since int64) (int, error) {
-	if len(delivered) == 0 {
+func countWakes(tx *store.Tx, ticket, target string, since int64, texts []string) (int, error) {
+	if len(texts) == 0 {
 		return 0, nil
 	}
-	marks := strings.TrimSuffix(strings.Repeat("?,", len(delivered)), ",")
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(texts)), ",")
 	args := []any{ticket, target, since}
-	for _, text := range delivered {
+	for _, text := range texts {
 		args = append(args, text)
 	}
 	row := tx.QueryRow(

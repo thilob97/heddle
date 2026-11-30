@@ -107,6 +107,25 @@ func vdStepStates(c *acc.Case, runID int) []string {
 	return out
 }
 
+// vdLockOwner liest die PID aus der Besitzdatei. Bewusst nur den Anfang:
+// Windows sperrt Byte 64 per LockFileEx, und ein Lesevorgang, der darüber
+// hinausreicht (Go liest Dateien mindestens 512 Byte weit), scheitert dort mit
+// "another process has locked a portion of the file".
+func vdLockOwner(c *acc.Case, path string) int {
+	c.T.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		c.T.Fatalf("öffne %s: %v", path, err)
+	}
+	defer file.Close()
+	buffer := make([]byte, 32)
+	n, err := file.Read(buffer)
+	if n == 0 {
+		c.T.Fatalf("lese %s: %v", path, err)
+	}
+	return acc.Int(acc.DecodeAny(c, strings.TrimSpace(string(buffer[:n]))))
+}
+
 // vdChecks liefert die Checks des Tickets.
 func vdChecks(c *acc.Case, tid string) map[string]any {
 	out := acc.Obj(c.Ticket(tid), "checks")
@@ -212,7 +231,7 @@ func TestVerifyDetach_getoeteter_lauf_bleibt_ein_abbruch(t *testing.T) {
 	runID := acc.Int(rows[len(rows)-1], "id")
 	lock := filepath.Join(c.Home, "verify-runs", "run-"+itoa(runID)+".lock")
 	c.True(c.WaitFor(func() bool { return acc.Exists(lock) }, 30*time.Second), "Sperrdatei fehlt")
-	owner := acc.Int(acc.DecodeAny(c, strings.TrimSpace(c.ReadFile(lock))))
+	owner := vdLockOwner(c, lock)
 	c.True(owner > 0, "Besitzer unlesbar")
 	c.True(portKillHard(owner), "Laufprozess ließ sich nicht beenden")
 

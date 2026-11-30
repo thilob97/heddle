@@ -9,6 +9,19 @@ Der Name kommt vom Webstuhl: Die Litze (*heddle*) hebt gezielt einzelne Fäden
 an, damit der Schuss hindurchgeht – so wie der Orchestrator Arbeit an Agenten
 verteilt.
 
+## Oberfläche in Herdr
+
+Die Herdr-Mods für heddle – Fabric-Fenster, Seitenleiste, Toast und die
+gefilterte Agentenliste – liegen in
+[thilob97/heddle-herdr](https://github.com/thilob97/heddle-herdr). Sie finden
+CLI und Datenordner selbst (`HEDDLE_BIN`, `~/.local/bin`, Homebrew,
+`/usr/local/bin`, `/usr/bin`, `PATH`; Datenordner über
+`heddle config show --json`).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-herdr/main/install.sh | sh
+```
+
 ## Stand
 
 heddle ist eigenständig: Die frühere Python-CLI `fab` ist abgelöst, es gibt
@@ -16,13 +29,12 @@ keine Weitergabe mehr. Alle Befehle des Vertrags laufen nativ; `version` meldet
 Version, Build-Datum und Commit aus den Build-Angaben.
 
 - Datenbank: `$HEDDLE_HOME/heddle.db` (SQLite, Schema 5), Standard
-  `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`).
-- Alte Ablagen werden beim Öffnen migriert: Akteur `fab` → `heddle`,
-  Workflow-Aktion `fab` → `heddle`, Anhangspfade absolut, Lesemodelle neu.
-  Eine alte `fabric.db` im Datenordner wird zu `heddle.db` umbenannt.
+  `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`). Eine Datenbank
+  mit anderem Schema wird nicht geöffnet; `heddle migrate` legt eine frische
+  Datenbank an oder meldet den Stand der bestehenden.
 - Der Vertrag unter `docs/contract/` wird von heddle selbst erzeugt:
   `make contract` schreibt den Befehlskatalog (`heddle commands --json`), den
-  argparse-Baum und das Schema einer frischen Ablage.
+  Kommandobaum und das Schema einer frischen Ablage.
 
 ## Betrieb
 
@@ -255,11 +267,8 @@ Reine Testschalter bleiben Umgebungsvariablen und stehen nicht in der Datei:
 `HEDDLE_TEST_GUARD`, `HEDDLE_TEST_ROOT`, `HEDDLE_TEST_JOBS`,
 `HEDDLE_TEST_STARTED`, `HEDDLE_TEST_RELEASE`, `HEDDLE_NOW`,
 `HEDDLE_TICK_NO_LAUNCHCTL`, `HEDDLE_TICK_NO_SYSTEMCTL`,
-`HEDDLE_TICK_NO_SCHTASKS` und `HEDDLE_PREVIEW_ID`. Auch `HEDDLE_ROSTER` (Pfad
-der Altdatei für die einmalige Übernahme) bleibt eine reine
-Umgebungsvariable. Alte `FAB_*`-Variablen werden
-nicht mehr gelesen. Roster, Prompts, Vorlagen und Einstellungen bleiben in der
-Datenbank.
+`HEDDLE_TICK_NO_SCHTASKS` und `HEDDLE_PREVIEW_ID`. Roster, Prompts, Vorlagen
+und Einstellungen bleiben in der Datenbank.
 
 ## Entwickeln
 

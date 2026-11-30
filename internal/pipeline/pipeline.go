@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -551,13 +552,22 @@ func stalled(db *store.DB, run store.Run, stall, now float64) bool {
 	return now-last > stall+2*KillGrace+60
 }
 
-// readPID entspricht pipeline._read_pid.
+// readPID entspricht pipeline._read_pid. Die Besitzdatei ist auf Windows ab
+// Byte 64 gesperrt (siehe filelock); ein voller Lesevorgang scheitert dort mit
+// ERROR_LOCK_VIOLATION, weil Go Dateien mindestens 512 Byte weit liest. Deshalb
+// nur den PID-Bereich davor lesen.
 func readPID(path string) (int, bool) {
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return 0, false
 	}
-	text := strings.TrimSpace(string(data))
+	defer file.Close()
+	data := make([]byte, 64)
+	n, err := file.Read(data)
+	if n == 0 || (err != nil && err != io.EOF) {
+		return 0, false
+	}
+	text := strings.TrimSpace(string(data[:n]))
 	if text == "" {
 		return 0, false
 	}

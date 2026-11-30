@@ -1,6 +1,7 @@
 package acceptance_test
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -13,6 +14,18 @@ import (
 func configFileTicketID(c *acceptance.Case) string {
 	c.T.Helper()
 	return c.NewIn("Konfig-Heim", c.DefaultRepo(), "")
+}
+
+// configFileTOMLPath kodiert einen Pfad als TOML-Basic-String. Windows-Pfade
+// brauchen verdoppelte Backslashes; JSON liefert genau diese Maskierung (wie
+// json.dumps im Python-Orakel), aber keine TOML-fremden \x-Escapes.
+func configFileTOMLPath(c *acceptance.Case, path string) string {
+	c.T.Helper()
+	encoded, err := json.Marshal(path)
+	if err != nil {
+		c.T.Fatalf("Pfad kodieren: %v", err)
+	}
+	return string(encoded)
 }
 
 func TestConfigFile_hidden_config_und_xdg(t *testing.T) {
@@ -40,7 +53,7 @@ func TestConfigFile_hidden_config_und_xdg(t *testing.T) {
 func TestConfigFile_show_json_quellen(t *testing.T) {
 	t.Parallel()
 	c := acceptance.NewCase(t)
-	c.WriteFile(c.Config, "lock_timeout = 7\nhome = \""+c.Home+"\"\n")
+	c.WriteFile(c.Config, "lock_timeout = 7\nhome = "+configFileTOMLPath(c, c.Home)+"\n")
 	payload := acceptance.DecodeJSON[map[string]any](c,
 		c.OKEnv(map[string]string{"HEDDLE_HOME": ""}, "config", "show", "--json"))
 	c.Equal(c.Config, acceptance.Str(payload, "path"))
@@ -149,7 +162,7 @@ func TestConfigFile_home_aus_datei_fuer_list(t *testing.T) {
 	t.Parallel()
 	c := acceptance.NewCase(t)
 	tid := configFileTicketID(c)
-	c.WriteFile(c.Config, "home = \""+c.Home+"\"\n")
+	c.WriteFile(c.Config, "home = "+configFileTOMLPath(c, c.Home)+"\n")
 	result := c.OKEnv(map[string]string{"HEDDLE_HOME": ""}, "list")
 	c.Contains(result.Stdout, tid)
 }
@@ -159,7 +172,7 @@ func TestConfigFile_env_home_schlaegt_datei(t *testing.T) {
 	c := acceptance.NewCase(t)
 	tid := configFileTicketID(c)
 	other := c.Path("anderes-home")
-	c.WriteFile(c.Config, "home = \""+other+"\"\n")
+	c.WriteFile(c.Config, "home = "+configFileTOMLPath(c, other)+"\n")
 	result := c.OKEnv(map[string]string{"HEDDLE_HOME": c.Home}, "list")
 	c.Contains(result.Stdout, tid)
 }
@@ -169,7 +182,7 @@ func TestConfigFile_plist_backt_home_aus_datei(t *testing.T) {
 	darwinOnly(t)
 	c := acceptance.NewCase(t)
 	agents := c.Path("LaunchAgents")
-	c.WriteFile(c.Config, "home = \""+c.UnixStandardHome()+"\"\n")
+	c.WriteFile(c.Config, "home = "+configFileTOMLPath(c, c.UnixStandardHome())+"\n")
 	c.OKEnv(map[string]string{
 		"HEDDLE_HOME":              "",
 		"HEDDLE_LAUNCH_AGENTS_DIR": agents,
@@ -185,7 +198,7 @@ func TestConfigFile_unit_backt_home_aus_datei(t *testing.T) {
 	linuxOnly(t)
 	c := acceptance.NewCase(t)
 	units := c.Path("systemd-user")
-	c.WriteFile(c.Config, "home = \""+c.UnixStandardHome()+"\"\n")
+	c.WriteFile(c.Config, "home = "+configFileTOMLPath(c, c.UnixStandardHome())+"\n")
 	c.OKEnv(map[string]string{
 		"HEDDLE_HOME":              "",
 		"HEDDLE_SYSTEMD_USER_DIR":  units,

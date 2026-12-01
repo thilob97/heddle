@@ -149,6 +149,32 @@
       }
     },
     {
+      "name": "subagents",
+      "help": "Interne Subagenten laufender Sessions als Baum zeigen",
+      "parser": {
+        "program": "heddle subagents",
+        "description": "Interne Subagenten laufender Sessions als Baum zeigen",
+        "options": [
+          {
+            "name": "json",
+            "flags": [
+              "--json"
+            ],
+            "arity": "none",
+            "help": "maschinenlesbare Ausgabe"
+          }
+        ],
+        "arguments": [
+          {
+            "name": "id",
+            "label": "ID",
+            "arity": "optional",
+            "help": "nur Sessions dieses Tickets"
+          }
+        ]
+      }
+    },
+    {
       "name": "events",
       "help": "Ereignisse als Verlauf zeigen (neueste zuletzt)",
       "parser": {

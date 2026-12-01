@@ -8,6 +8,7 @@ import (
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
+	"github.com/thilob97/heddle/internal/subagents"
 )
 
 func init() { register("show", cmdShow) }
@@ -48,6 +49,7 @@ func cmdShow(args []string, env Env) error {
 	if p.switches["--json"] {
 		ticket.Set("cost", cost)
 		ticket.Set("waits", waits)
+		subagents.AttachSessions(db, ticket, now)
 		text, err := jsonv.MarshalString(ticket)
 		if err != nil {
 			return err

@@ -28,6 +28,30 @@ type KeyMap struct {
 	Comment  key.Binding
 	PageUp   key.Binding
 	PageDown key.Binding
+
+	// Palette, neues Ticket und Autopilot wirken außerhalb des Details.
+	Palette   key.Binding
+	NewTicket key.Binding
+	Autopilot key.Binding
+
+	// Autopilot-Seite.
+	AutopilotStart  key.Binding
+	AutopilotStop   key.Binding
+	AutopilotResume key.Binding
+
+	// Ticketdetail (detail.go).
+	DetailStatus    key.Binding
+	DetailAssign    key.Binding
+	DetailVerify    key.Binding
+	DetailDispatch  key.Binding
+	DetailWake      key.Binding
+	DetailAccept    key.Binding
+	DetailReject    key.Binding
+	DetailDrop      key.Binding
+	DetailDiff      key.Binding
+	DetailAttach    key.Binding
+	DetailProposals key.Binding
+	DetailChecks    key.Binding
 }
 
 // DefaultKeyMap liefert die Belegung.
@@ -117,6 +141,78 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("pgdown", "ctrl+d"),
 			key.WithHelp("PgDn", "seitenweise runter"),
 		),
+		Palette: key.NewBinding(
+			key.WithKeys(":"),
+			key.WithHelp(":", "Kommandopalette"),
+		),
+		NewTicket: key.NewBinding(
+			key.WithKeys("n"),
+			key.WithHelp("n", "neues Ticket"),
+		),
+		Autopilot: key.NewBinding(
+			key.WithKeys("ctrl+a", "A"),
+			key.WithHelp("ctrl+a", "Autopilot"),
+		),
+		AutopilotStart: key.NewBinding(
+			key.WithKeys("S", "s"),
+			key.WithHelp("S", "Autopilot starten"),
+		),
+		AutopilotStop: key.NewBinding(
+			key.WithKeys("E", "e", "x"),
+			key.WithHelp("E", "Autopilot stoppen"),
+		),
+		AutopilotResume: key.NewBinding(
+			key.WithKeys("u"),
+			key.WithHelp("u", "Autopilot fortsetzen"),
+		),
+		DetailStatus: key.NewBinding(
+			key.WithKeys("s"),
+			key.WithHelp("s", "Status setzen"),
+		),
+		DetailAssign: key.NewBinding(
+			key.WithKeys("a"),
+			key.WithHelp("a", "zuweisen"),
+		),
+		DetailVerify: key.NewBinding(
+			key.WithKeys("v"),
+			key.WithHelp("v", "prüfen"),
+		),
+		DetailDispatch: key.NewBinding(
+			key.WithKeys("d"),
+			key.WithHelp("d", "beauftragen"),
+		),
+		DetailWake: key.NewBinding(
+			key.WithKeys("w"),
+			key.WithHelp("w", "wecken"),
+		),
+		DetailAccept: key.NewBinding(
+			key.WithKeys("A"),
+			key.WithHelp("A", "abnehmen"),
+		),
+		DetailReject: key.NewBinding(
+			key.WithKeys("R"),
+			key.WithHelp("R", "zurückweisen"),
+		),
+		DetailDrop: key.NewBinding(
+			key.WithKeys("D"),
+			key.WithHelp("D", "verwerfen"),
+		),
+		DetailDiff: key.NewBinding(
+			key.WithKeys("x"),
+			key.WithHelp("x", "Diff"),
+		),
+		DetailAttach: key.NewBinding(
+			key.WithKeys("o"),
+			key.WithHelp("o", "Anhänge"),
+		),
+		DetailProposals: key.NewBinding(
+			key.WithKeys("V"),
+			key.WithHelp("V", "Vorschläge"),
+		),
+		DetailChecks: key.NewBinding(
+			key.WithKeys("C"),
+			key.WithHelp("C", "Prüflauf"),
+		),
 	}
 }
 
@@ -133,6 +229,15 @@ func (k KeyMap) HelpSections() []HelpSection {
 		{Title: "Ansichten", Bindings: []key.Binding{k.NextTab, k.PrevTab, k.Inbox, k.Tickets, k.Board}},
 		{Title: "Bewegen", Bindings: []key.Binding{k.Up, k.Down, k.Left, k.Right, k.Top, k.Bottom}},
 		{Title: "Posteingang und Listen", Bindings: []key.Binding{k.Open, k.Filter, k.Search}},
-		{Title: "Ticket", Bindings: []key.Binding{k.Comment, k.PageUp, k.PageDown, k.Back}},
+		{Title: "Aktionen", Bindings: []key.Binding{k.Palette, k.NewTicket, k.Autopilot}},
+		{Title: "Autopilot", Bindings: []key.Binding{k.AutopilotStart, k.AutopilotStop, k.AutopilotResume}},
+		{Title: "Ticket", Bindings: []key.Binding{
+			k.Comment, k.PageUp, k.PageDown,
+			k.DetailStatus, k.DetailAssign, k.DetailReject,
+			k.DetailVerify, k.DetailDispatch, k.DetailWake,
+			k.DetailAccept, k.DetailDrop, k.DetailDiff,
+			k.DetailAttach, k.DetailProposals, k.DetailChecks,
+			k.Back,
+		}},
 	}
 }

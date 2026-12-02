@@ -185,7 +185,16 @@ func AssignAction(ticket, name string) Action {
 
 // AcceptAction nimmt ein Ticket ab.
 func AcceptAction(ticket string) Action {
-	return Action{Args: []string{"accept", ticket}, Label: "Abnehmen", Timeout: DefaultLongTimeout}
+	return AcceptActionWithPR(ticket, false)
+}
+
+// AcceptActionWithPR nimmt ein Ticket lokal oder nur per GitHub-PR ab.
+func AcceptActionWithPR(ticket string, prOnly bool) Action {
+	args := []string{"accept", ticket}
+	if prOnly {
+		args = append(args, "--pr-only")
+	}
+	return Action{Args: args, Label: "Abnehmen", Timeout: DefaultLongTimeout}
 }
 
 // RejectAction weist ein Ticket mit Feedback zurück.

@@ -18,8 +18,16 @@ lesen, und schreibt nie selbst: Jede Aktion startet das laufende
 | `theme.go` | Farben, Agentenfarben c1…c6, Statusfarben |
 | `views.go` | Kopf-, Filter- und Statuszeile, Posteingang, Hilfe, Filter- und Eingabefelder |
 | `tickets.go` | Ticketliste |
-| `board.go` | Statusspalten |
-| `detail.go` | Ticketdetail, Markdown über Glamour |
+| `board.go` | Statusspalten, Karten mit Prüf-/Urteilspunkten, Wartemarke und Alter |
+| `detail.go` | Ticketdetail: Ansicht, Zeilenpuffer und Ladezustand |
+| `detail_sections.go` | Detailabschnitte: Kopf, Liegezeiten, Blocker, Prüflauf, Vorschläge, Text, Verlauf, Sitzungen, Anhänge, Änderungen |
+| `detail_extras.go` | Zusatzdaten in-process: `events`, Diff-Logik, `subagents`, Anhänge; Öffnen mit dem Systemöffner |
+| `detail_actions.go` | Detailtasten und modale Flächen: Status, Zuweisen, Prüfen, Beauftragen, Wecken, Abnahme, Zurückweisen, Verwerfen, Vorschläge, Anhänge, Prüflauf, Diff-Betrachter |
+| `markdown.go` | Markdown über goldmark-AST und Lip Gloss, ohne Syntaxhervorhebung |
+| `newticket.go` | Formular für Satz, Vorlage oder Issue samt Repo- und Weckwahl |
+| `autopilot.go` | Autopilot-Panel: Status, Log, Start/Ziel, Stopp, Fortsetzen |
+| `palette.go` | Kommandopalette (`:`) und Pager für Befehlsausgaben |
+| `flowmsg.go` | Nachrichten der Flüsse vor dem allgemeinen Update |
 | `util.go` | Breite, Kürzen, Auffüllen, Zeitangaben |
 
 Der Posteingang liegt in `views.go` (`inboxView`), weil er denselben
@@ -97,12 +105,17 @@ vom `Runner` an Befehle mit `--from` gehängt.
 ## Gestaltung und Grenzen
 
 - Deutsch, ruhig, dicht; Statusfarben und Agentenfarben c1…c6 wie im Board.
-- `NO_COLOR` und `TERM=dumb` schalten Farben ab; Glamour-Ausgabe wird dann
-  von Steuerzeichen befreit.
-- Mindestens 80×24. Das Board zeigt unter 112 Spalten drei Statusspalten,
-  `h`/`l` schiebt das Fenster.
+- `NO_COLOR` und `TERM=dumb` schalten Farben ab; die Markdown-Ausgabe wird
+  dann von Steuerzeichen befreit.
+- Mindestens 80×24. Das Board zeigt alle sechs Statusspalten; unter 72
+  Spalten schiebt `h`/`l` ein Fenster aus kompakten Spalten.
 - Maus ist nicht belegt; die Tastatur deckt alle Funktionen ab.
-- Noch nicht in dieser Stufe: Kommandopalette (`:`), Autopilot-Panel,
-  Subagentenbaum, Diff und die vollständigen Aktionsknöpfe. Sie hängen sich
-  an `pageView`, `detailLines` bzw. `startAction` an, ohne die Datenschicht
-  zu ändern.
+- Palette, neues Ticket, Autopilot und Pager sind modale Flächen über
+  `pageView` (`handleOverlayKeys`); sie ändern die Datenschicht nicht.
+- Der Befehlskatalog der Palette kommt aus `internal/contract` – dieselben
+  Bytes wie `heddle commands --json`.
+- Das Detail liest Zusatzdaten über `StoreSource.LoadDetailExtras` (Ereignisse,
+  Diff-Zusammenfassung, Subagenten, Anhänge) und `LoadDiffFile`; beides läuft
+  in-process neben dem Lesemodell. Die Abnahme ist erst möglich, wenn jede
+  Diff-Datei im Betrachter geöffnet wurde (`changeGate`), und fragt vorher
+  nach (`A`, `p` wechselt `--pr-only`).

@@ -72,9 +72,13 @@ heddle tui --from ich # eigener Akteur
 
 `1`/`2`/`3` wechseln die Ansicht, `j`/`k` bewegen, `enter` öffnet, `f` filtert
 nach Fabric, Team, Repo und Zuständigkeit, `/` sucht, `c` kommentiert im
-Ticket, `?` zeigt alle Tasten, `q` beendet. Farben folgen `NO_COLOR`; ab
-80×24 ist die Oberfläche vollständig. Der Aufbau für weitere Ansichten steht
-in [`internal/tui/ARCHITECTURE.md`](internal/tui/ARCHITECTURE.md).
+Ticket, `n` legt ein Ticket an (Satz, Vorlage oder GitHub-Issue, mit Repo- und
+Weckwahl), `ctrl+a` öffnet den Autopiloten, `:` die Kommandopalette mit allen
+Befehlen aus `heddle commands`, `?` zeigt alle Tasten, `q` beendet. Das Board
+zeigt alle sechs Statusspalten samt Prüf-/Urteilspunkten, Wartemarke und Alter.
+Farben folgen `NO_COLOR`; ab 80×24 ist die Oberfläche vollständig. Der
+Aufbau für weitere Ansichten steht in
+[`internal/tui/ARCHITECTURE.md`](internal/tui/ARCHITECTURE.md).
 
 ## Stand
 

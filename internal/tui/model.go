@@ -24,6 +24,7 @@ const (
 	pageTickets
 	pageBoard
 	pageDetail
+	pageAutopilot
 )
 
 // Options bestimmt Quellen, Zeitverhalten und Ein-/Ausgabe.
@@ -51,13 +52,21 @@ type Busy struct {
 	Started time.Time
 }
 
-// detailState hält das geöffnete Ticket und den Zeilenpuffer.
+// detailState hält das geöffnete Ticket, die Zusatzdaten (Ereignisse,
+// Subagenten, Änderungen) und den Zeilenpuffer.
 type detailState struct {
 	ID      string
 	Ticket  *TicketDetail
 	Err     error
 	Loading bool
 	Scroll  int
+
+	Extras        *DetailExtras
+	ExtrasLoading bool
+	ExtrasErr     error
+
+	// Viewed merkt sich die angesehenen Diff-Dateien (Abnahme-Gate).
+	Viewed map[string]bool
 
 	cacheWidth int
 	cacheKey   string
@@ -109,13 +118,20 @@ type Model struct {
 	searchOpen   bool
 	search       searchPrompt
 
-	helpOpen bool
-	composer *composer
-	detail   *detailState
-	busy     *Busy
-	spinner  spinner.Model
-	toast    *Toast
-	quitting bool
+	helpOpen     bool
+	helpScroll   int
+	composer     *composer
+	overlay      *detailOverlay
+	detail       *detailState
+	busy         *Busy
+	spinner      spinner.Model
+	toast        *Toast
+	newTicket    *ticketForm
+	autopilot    *autopilotPanel
+	palette      *paletteState
+	pager        *pagerState
+	pagerPending *pagerState
+	quitting     bool
 }
 
 // NewModel baut das Wurzelmodell.
@@ -216,6 +232,9 @@ func (m *Model) loadTicketCmd(id string) tea.Cmd {
 
 // Update verarbeitet Nachrichten und Tasten.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if cmd, handled := m.handleFlowMsg(msg); handled {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -236,7 +255,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.revPolling = true
-		return m, tea.Batch(m.revCmd(), m.pollTickCmd())
+		cmds := []tea.Cmd{m.revCmd(), m.pollTickCmd()}
+		if m.page == pageAutopilot && m.autopilot != nil && m.autopilot.start == nil &&
+			m.now().Sub(m.autopilot.loadedAt) >= 3*time.Second {
+			cmds = append(cmds, m.loadAutopilotCmd())
+		}
+		return m, tea.Batch(cmds...)
 
 	case revMsg:
 		m.revPolling = false
@@ -262,7 +286,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		SortTickets(m.snapshot.Index.Tickets)
 		m.clampCursors()
 		if m.page == pageDetail && m.detail != nil && !m.detail.Loading {
-			return m, m.loadTicketCmd(m.detail.ID)
+			return m, m.detailLoadCmds()
 		}
 		return m, nil
 
@@ -279,6 +303,45 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case extrasLoadedMsg:
+		if m.detail == nil || msg.id != m.detail.ID {
+			return m, nil
+		}
+		m.detail.ExtrasLoading = false
+		m.detail.ExtrasErr = msg.err
+		if msg.err == nil && msg.extras != nil {
+			m.detail.Extras = msg.extras
+			if m.detail.Viewed == nil {
+				m.detail.Viewed = map[string]bool{}
+			}
+		}
+		m.detail.cacheKey = ""
+		return m, nil
+
+	case diffFileMsg:
+		if m.detail == nil || msg.id != m.detail.ID {
+			return m, nil
+		}
+		if m.overlay != nil && m.overlay.kind == overlayDiffFile && m.overlay.path == msg.path {
+			m.overlay.loading = false
+			m.overlay.err = msg.err
+			m.overlay.text = msg.text
+			m.overlay.scroll = 0
+		}
+		if msg.err == nil && m.overlay != nil &&
+			m.overlay.kind == overlayDiffFile && m.overlay.path == msg.path {
+			m.markChangeViewed(msg.path)
+		}
+		return m, nil
+
+	case openDoneMsg:
+		if msg.err != nil {
+			m.setToast("Öffnen fehlgeschlagen: "+msg.err.Error(), true)
+			return m, nil
+		}
+		m.setToast("Geöffnet: "+shortPath(msg.path), false)
+		return m, nil
+
 	case actionDoneMsg:
 		m.busy = nil
 		m.setToast(msg.result.Message(), !msg.result.OK())
@@ -286,7 +349,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds := []tea.Cmd{m.loadIndexCmd()}
 			if m.page == pageDetail && m.detail != nil {
 				m.detail.Loading = true
-				cmds = append(cmds, m.loadTicketCmd(m.detail.ID))
+				cmds = append(cmds, m.loadTicketCmd(m.detail.ID), m.loadExtrasCmd(m.detail.ID))
 			}
 			return m, tea.Batch(cmds...)
 		}
@@ -311,6 +374,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	// Cursor-Blinken und andere Eingabenachrichten gehören der offenen Eingabe.
+	if m.overlay != nil {
+		if !m.overlay.inputActive() {
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.overlay.input, cmd = m.overlay.input.Update(msg)
+		return m, cmd
+	}
 	if m.composer != nil {
 		var cmd tea.Cmd
 		m.composer.input, cmd = m.composer.input.Update(msg)
@@ -328,6 +399,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // anderen. handled=false heißt: die Taste gehört der Ansicht.
 func (m *Model) handleOverlayKeys(msg tea.KeyMsg) (tea.Cmd, bool) {
 	switch {
+	case m.pager != nil:
+		return m.updatePager(msg), true
+	case m.palette != nil:
+		return m.updatePalette(msg), true
+	case m.newTicket != nil:
+		return m.updateNewTicket(msg), true
+	}
+	if m.overlay != nil {
+		return m.updateDetailOverlay(msg), true
+	}
+	switch {
 	case m.composer != nil:
 		return m.updateComposer(msg), true
 	case m.searchOpen:
@@ -335,14 +417,29 @@ func (m *Model) handleOverlayKeys(msg tea.KeyMsg) (tea.Cmd, bool) {
 	case m.filterOpen:
 		return m.updateFilter(msg), true
 	case m.helpOpen:
-		if key.Matches(msg, m.keys.Quit) {
+		switch {
+		case key.Matches(msg, m.keys.Quit):
 			m.quitting = true
 			return tea.Quit, true
-		}
-		if key.Matches(msg, m.keys.Back) || key.Matches(msg, m.keys.Help) {
+		case key.Matches(msg, m.keys.Back), key.Matches(msg, m.keys.Help):
 			m.helpOpen = false
 			return nil, true
+		case key.Matches(msg, m.keys.Down):
+			m.helpScroll++
+		case key.Matches(msg, m.keys.Up):
+			if m.helpScroll > 0 {
+				m.helpScroll--
+			}
+		case key.Matches(msg, m.keys.PageDown):
+			m.helpScroll += m.bodyHeight()
+		case key.Matches(msg, m.keys.PageUp):
+			m.helpScroll -= m.bodyHeight()
+		case key.Matches(msg, m.keys.Top):
+			m.helpScroll = 0
+		case key.Matches(msg, m.keys.Bottom):
+			m.helpScroll = len(m.helpLines())
 		}
+		m.clampHelpScroll()
 		return nil, true
 	}
 	return nil, false
@@ -355,6 +452,11 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if key.Matches(msg, m.keys.Help) {
 		m.helpOpen = true
+		m.helpScroll = 0
+		return m, nil
+	}
+	if key.Matches(msg, m.keys.Palette) {
+		m.openPalette()
 		return m, nil
 	}
 	if key.Matches(msg, m.keys.NextTab) {
@@ -379,13 +481,26 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if key.Matches(msg, m.keys.Refresh) {
 		cmds := []tea.Cmd{m.loadIndexCmd()}
+		if m.page == pageAutopilot {
+			cmds = append(cmds, m.loadAutopilotCmd())
+		}
 		if m.page == pageDetail && m.detail != nil {
 			m.detail.Loading = true
-			cmds = append(cmds, m.loadTicketCmd(m.detail.ID))
+			cmds = append(cmds, m.loadTicketCmd(m.detail.ID), m.loadExtrasCmd(m.detail.ID))
 		}
 		return m, tea.Batch(cmds...)
 	}
+	if m.page != pageDetail {
+		if key.Matches(msg, m.keys.NewTicket) {
+			return m, m.openNewTicket()
+		}
+		if key.Matches(msg, m.keys.Autopilot) {
+			return m, m.openAutopilot()
+		}
+	}
 	switch m.page {
+	case pageAutopilot:
+		return m.handleAutopilotKey(msg)
 	case pageDetail:
 		return m.handleDetailKey(msg)
 	case pageTickets:
@@ -415,6 +530,8 @@ func (m *Model) setTab(tab page) {
 	m.tab = tab
 	m.page = tab
 	m.detail = nil
+	m.overlay = nil
+	m.autopilot = nil
 }
 
 // --- Posteingang ----------------------------------------------------------
@@ -566,15 +683,19 @@ func (m *Model) openTicket(id string) tea.Cmd {
 		return nil
 	}
 	m.page = pageDetail
-	m.detail = &detailState{ID: id, Loading: true}
+	m.detail = &detailState{ID: id, Loading: true, Viewed: map[string]bool{}}
 	m.composer = nil
-	return m.loadTicketCmd(id)
+	m.overlay = nil
+	return m.detailLoadCmds()
 }
 
 func (m *Model) handleDetailKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.detail == nil {
 		m.page = m.tab
 		return m, nil
+	}
+	if cmd, handled := m.handleDetailActionKey(msg); handled {
+		return m, cmd
 	}
 	switch {
 	case key.Matches(msg, m.keys.Back):

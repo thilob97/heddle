@@ -21,20 +21,28 @@ func (m *Model) View() string {
 	header := m.headerView()
 	bodyHeight := m.bodyHeight()
 	body := m.pageView(bodyHeight)
-	if m.helpOpen {
+	switch {
+	case m.pager != nil:
+		body = m.pagerView(bodyHeight)
+	case m.palette != nil:
+		body = m.paletteView(bodyHeight)
+	case m.newTicket != nil:
+		body = m.newTicketView(bodyHeight)
+	case m.helpOpen:
 		body = m.helpView(bodyHeight)
-	} else if m.filterOpen {
+	case m.filterOpen:
 		body = m.filterView(bodyHeight)
 	}
+	modal := m.pager != nil || m.palette != nil || m.newTicket != nil
 	parts := []string{header}
 	if m.filter.Active() && !m.filterOpen {
 		parts = append(parts, m.filterBar())
 	}
 	parts = append(parts, frame(body, bodyHeight))
-	if m.composer != nil && !m.helpOpen {
+	if m.composer != nil && !m.helpOpen && !modal {
 		parts = append(parts, m.composerView())
 	}
-	if m.searchOpen && !m.helpOpen {
+	if m.searchOpen && !m.helpOpen && !modal {
 		parts = append(parts, m.searchView())
 	}
 	parts = append(parts, m.footerView())
@@ -50,6 +58,8 @@ func (m *Model) pageView(height int) string {
 		return m.boardView(height)
 	case pageDetail:
 		return m.detailView(height)
+	case pageAutopilot:
+		return m.autopilotView(height)
 	default:
 		return m.inboxView(height)
 	}
@@ -70,6 +80,10 @@ func (m *Model) headerView() string {
 		active := m.page == item.page || (m.page == pageDetail && m.tab == item.page)
 		tabs = append(tabs, m.theme.Tab(item.label, active))
 		leftWidth += textWidth(item.label) + 2
+	}
+	if m.page == pageAutopilot {
+		tabs = append(tabs, m.theme.Tab("Autopilot", true))
+		leftWidth += textWidth("Autopilot") + 2
 	}
 	left := m.theme.Accented().Bold(true).Render("heddle") + "  " + strings.Join(tabs, "")
 
@@ -125,13 +139,15 @@ func (m *Model) footerView() string {
 func (m *Model) pageHints() string {
 	switch m.page {
 	case pageTickets:
-		return "j/k bewegen · enter öffnen · f Filter · / Suche · tab Ansicht · ? Hilfe"
+		return "j/k bewegen · enter öffnen · f Filter · / Suche · n neu · : Palette · ? Hilfe"
 	case pageBoard:
-		return "h/l Spalte · j/k Ticket · enter öffnen · f Filter · / Suche · ? Hilfe"
+		return "h/l Spalte · j/k Ticket · enter öffnen · f Filter · n neu · : Palette · ? Hilfe"
 	case pageDetail:
-		return "j/k blättern · c kommentieren · esc zurück · ? Hilfe"
+		return "j/k blättern · c Kommentar · s Status · a zuweisen · v prüfen · x Diff · esc zurück · ? Hilfe"
+	case pageAutopilot:
+		return "S starten · E stoppen · u fortsetzen · r neu laden · esc zurück · ? Hilfe"
 	default:
-		return "j/k bewegen · enter Ticket · tab Ansicht · ? Hilfe"
+		return "j/k bewegen · enter Ticket · n neu · ctrl+a Autopilot · : Palette · ? Hilfe"
 	}
 }
 
@@ -220,16 +236,33 @@ func (m *Model) windowTop(lines []inboxLine, selected, height int) int {
 // --- Hilfe, Filter, Suche, Kommentar -------------------------------------
 
 func (m *Model) helpView(height int) string {
-	sections := m.keys.HelpSections()
-	columnWidth := maxInt(24, (m.width-4)/2)
-	left := m.helpColumn(sections[:3], columnWidth)
-	right := m.helpColumn(sections[3:], columnWidth)
+	content := m.helpLines()
+	top := clampInt(m.helpScroll, 0, maxInt(0, len(content)-1))
 	lines := []string{
 		m.theme.Accented().Bold(true).Render("Hilfe") + "  " +
-			m.theme.Dim().Render("Tastatur · esc schließt"),
+			m.theme.Dim().Render("j/k blättert · esc schließt"),
 		"",
 	}
+	for index := top; index < len(content) && len(lines) < height; index++ {
+		lines = append(lines, content[index])
+	}
+	if height > 2 && len(content) > 0 {
+		position := " " + itoa(minInt(top+1, len(content))) + "–" +
+			itoa(minInt(top+height-2, len(content))) + "/" + itoa(len(content))
+		lines[0] += m.theme.Dim().Render(position)
+	}
+	return frame(strings.Join(lines, "\n"), height)
+}
+
+// helpLines baut die vollständige Hilfe; helpView schneidet daraus ein Fenster.
+func (m *Model) helpLines() []string {
+	sections := m.keys.HelpSections()
+	columnWidth := maxInt(24, (m.width-4)/2)
+	half := (len(sections) + 1) / 2
+	left := m.helpColumn(sections[:half], columnWidth)
+	right := m.helpColumn(sections[half:], columnWidth)
 	rows := maxInt(len(left), len(right))
+	lines := make([]string, 0, rows)
 	for row := range rows {
 		leftText, rightText := "", ""
 		if row < len(left) {
@@ -240,7 +273,15 @@ func (m *Model) helpView(height int) string {
 		}
 		lines = append(lines, padRightStyled(leftText, columnWidth)+"  "+rightText)
 	}
-	return frame(strings.Join(lines, "\n"), height)
+	return lines
+}
+
+func (m *Model) clampHelpScroll() {
+	maximum := len(m.helpLines()) - maxInt(1, m.bodyHeight()-2)
+	if maximum < 0 {
+		maximum = 0
+	}
+	m.helpScroll = clampInt(m.helpScroll, 0, maximum)
 }
 
 func (m *Model) helpColumn(sections []HelpSection, width int) []string {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,8 +125,13 @@ func TestStoreSourceLiestDiffAusGit(t *testing.T) {
 	git("commit", "-am", "a.go erweitert")
 
 	db := testStore(t)
-	data := `{"id":"T-1","title":"Beleg","status":"review","repo":"` + repo +
-		`","base":"main","branch":"t-1"}`
+	data, err := json.Marshal(map[string]string{
+		"id": "T-1", "title": "Beleg", "status": "review",
+		"repo": repo, "base": "main", "branch": "t-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.SQL.Exec(
 		`INSERT INTO tickets(id,number,data,title,status,updated_at,created_at)
 		 VALUES('T-1',1,?,'Beleg','review',2000,1000)`, data); err != nil {

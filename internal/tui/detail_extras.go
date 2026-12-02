@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -90,6 +91,14 @@ type extrasLoadedMsg struct {
 
 // diffFileMsg bringt den Text einer einzelnen Diff-Datei.
 type diffFileMsg struct {
+	id   string
+	path string
+	text string
+	err  error
+}
+
+// diffMainMsg bringt den Text einer Diff-Datei für den Diff-Reiter.
+type diffMainMsg struct {
 	id   string
 	path string
 	text string
@@ -269,6 +278,47 @@ func (m *Model) loadDiffFileCmd(path string) tea.Cmd {
 	}
 }
 
+// selectDiffFile lädt die ausgewählte Datei in den Diff-Reiter.
+func (m *Model) selectDiffFile() tea.Cmd {
+	if m.detail == nil || m.detail.Extras == nil || m.detail.Extras.Diff == nil {
+		return nil
+	}
+	files := m.detail.Extras.Diff.Files
+	if len(files) == 0 {
+		m.detail.DiffPath = ""
+		m.detail.DiffText = ""
+		return nil
+	}
+	m.diffCursor = clampInt(m.diffCursor, 0, len(files)-1)
+	path := files[m.diffCursor].Path
+	if path == m.detail.DiffPath && m.detail.DiffText != "" && m.detail.DiffErr == nil {
+		return nil
+	}
+	m.detail.DiffPath = path
+	m.detail.DiffText = ""
+	m.detail.DiffErr = nil
+	m.detail.DiffLoading = true
+	m.detail.mainCacheKey = ""
+	return m.loadDiffMainCmd(path)
+}
+
+// loadDiffMainCmd liest eine Diff-Datei für den Diff-Reiter.
+func (m *Model) loadDiffMainCmd(path string) tea.Cmd {
+	source, ok := m.source.(detailDiffSource)
+	if !ok || source == nil || m.detail == nil {
+		if m.detail != nil {
+			m.detail.DiffLoading = false
+			m.detail.DiffErr = errors.New("Diff nicht verfügbar")
+		}
+		return nil
+	}
+	ctx, id := m.ctx, m.detail.ID
+	return func() tea.Msg {
+		text, err := source.LoadDiffFile(ctx, id, path)
+		return diffMainMsg{id: id, path: path, text: text, err: err}
+	}
+}
+
 // openPathCmd öffnet einen Anhang mit dem Systemöffner.
 func openPathCmd(path string) tea.Cmd {
 	return func() tea.Msg {
@@ -355,7 +405,7 @@ func (m *Model) markChangeViewed(path string) {
 		m.detail.Viewed = map[string]bool{}
 	}
 	m.detail.Viewed[path] = true
-	m.detail.cacheKey = ""
+	m.detail.mainCacheKey = ""
 }
 
 // changeGate zählt die angesehenen Änderungen. Ist kein Diff bekannt, ist

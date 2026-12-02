@@ -87,7 +87,7 @@ func TestStoreSourceImDetail(t *testing.T) {
 	model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	runCommand(t, model, model.loadIndexCmd())
 	runCommand(t, model, model.openTicket("T-1"))
-	view := model.View()
+	view := allTicketLines(model)
 	for _, want := range []string{"A", "Gut", "Wecken", "gestartet", "Änderungen"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("Detail ohne %q:\n%s", want, view)

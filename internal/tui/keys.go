@@ -11,8 +11,7 @@ type KeyMap struct {
 	Help     key.Binding
 	NextTab  key.Binding
 	PrevTab  key.Binding
-	Inbox    key.Binding
-	Tickets  key.Binding
+	Focus    [panelCount]key.Binding
 	Board    key.Binding
 	Up       key.Binding
 	Down     key.Binding
@@ -29,6 +28,10 @@ type KeyMap struct {
 	PageUp   key.Binding
 	PageDown key.Binding
 
+	MainNext   key.Binding
+	MainPrev   key.Binding
+	CommandLog key.Binding
+
 	// Palette, neues Ticket und Autopilot wirken außerhalb des Details.
 	Palette   key.Binding
 	NewTicket key.Binding
@@ -39,7 +42,7 @@ type KeyMap struct {
 	AutopilotStop   key.Binding
 	AutopilotResume key.Binding
 
-	// Ticketdetail (detail.go).
+	// Ticketdetail (detail_actions.go).
 	DetailStatus    key.Binding
 	DetailAssign    key.Binding
 	DetailVerify    key.Binding
@@ -73,17 +76,16 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("shift+tab"),
 			key.WithHelp("shift+tab", "vorige Ansicht"),
 		),
-		Inbox: key.NewBinding(
-			key.WithKeys("1"),
-			key.WithHelp("1", "Posteingang"),
-		),
-		Tickets: key.NewBinding(
-			key.WithKeys("2"),
-			key.WithHelp("2", "Tickets"),
-		),
+		Focus: [panelCount]key.Binding{
+			key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "Status")),
+			key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "Posteingang")),
+			key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "Tickets")),
+			key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "Agenten")),
+			key.NewBinding(key.WithKeys("5"), key.WithHelp("5", "Autopilot")),
+		},
 		Board: key.NewBinding(
-			key.WithKeys("3"),
-			key.WithHelp("3", "Board"),
+			key.WithKeys("b"),
+			key.WithHelp("b", "Board"),
 		),
 		Up: key.NewBinding(
 			key.WithKeys("k", "up"),
@@ -141,6 +143,18 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("pgdown", "ctrl+d"),
 			key.WithHelp("PgDn", "seitenweise runter"),
 		),
+		MainNext: key.NewBinding(
+			key.WithKeys("]"),
+			key.WithHelp("]", "nächster Reiter"),
+		),
+		MainPrev: key.NewBinding(
+			key.WithKeys("["),
+			key.WithHelp("[", "voriger Reiter"),
+		),
+		CommandLog: key.NewBinding(
+			key.WithKeys("@"),
+			key.WithHelp("@", "Befehlsprotokoll"),
+		),
 		Palette: key.NewBinding(
 			key.WithKeys(":"),
 			key.WithHelp(":", "Kommandopalette"),
@@ -150,7 +164,7 @@ func DefaultKeyMap() KeyMap {
 			key.WithHelp("n", "neues Ticket"),
 		),
 		Autopilot: key.NewBinding(
-			key.WithKeys("ctrl+a", "A"),
+			key.WithKeys("ctrl+a"),
 			key.WithHelp("ctrl+a", "Autopilot"),
 		),
 		AutopilotStart: key.NewBinding(
@@ -225,11 +239,15 @@ type HelpSection struct {
 // HelpSections liefert die Hilfe in fester Reihenfolge.
 func (k KeyMap) HelpSections() []HelpSection {
 	return []HelpSection{
-		{Title: "Allgemein", Bindings: []key.Binding{k.Help, k.Quit, k.Refresh}},
-		{Title: "Ansichten", Bindings: []key.Binding{k.NextTab, k.PrevTab, k.Inbox, k.Tickets, k.Board}},
+		{Title: "Allgemein", Bindings: []key.Binding{k.Help, k.Quit, k.Refresh, k.Palette}},
+		{Title: "Ansichten", Bindings: []key.Binding{
+			k.Focus[0], k.Focus[1], k.Focus[2], k.Focus[3], k.Focus[4],
+			k.NextTab, k.PrevTab, k.Board,
+		}},
 		{Title: "Bewegen", Bindings: []key.Binding{k.Up, k.Down, k.Left, k.Right, k.Top, k.Bottom}},
 		{Title: "Posteingang und Listen", Bindings: []key.Binding{k.Open, k.Filter, k.Search}},
-		{Title: "Aktionen", Bindings: []key.Binding{k.Palette, k.NewTicket, k.Autopilot}},
+		{Title: "Hauptfenster", Bindings: []key.Binding{k.MainNext, k.MainPrev, k.CommandLog}},
+		{Title: "Aktionen", Bindings: []key.Binding{k.NewTicket, k.Autopilot}},
 		{Title: "Autopilot", Bindings: []key.Binding{k.AutopilotStart, k.AutopilotStop, k.AutopilotResume}},
 		{Title: "Ticket", Bindings: []key.Binding{
 			k.Comment, k.PageUp, k.PageDown,

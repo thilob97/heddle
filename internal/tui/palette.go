@@ -66,16 +66,24 @@ func (m *Model) openPalette() {
 
 func (m *Model) paletteEntries() []paletteEntry {
 	entries := []paletteEntry{
+		{title: "Status", hint: "Ansicht", run: func(m *Model) tea.Cmd {
+			return m.setPanel(panelStatus)
+		}},
 		{title: "Posteingang", hint: "Ansicht", run: func(m *Model) tea.Cmd {
-			m.setTab(pageInbox)
-			return nil
+			return m.setPanel(panelInbox)
 		}},
 		{title: "Tickets", hint: "Ansicht", run: func(m *Model) tea.Cmd {
-			m.setTab(pageTickets)
-			return nil
+			return m.setPanel(panelTickets)
+		}},
+		{title: "Agenten", hint: "Ansicht", run: func(m *Model) tea.Cmd {
+			return m.setPanel(panelAgents)
 		}},
 		{title: "Board", hint: "Ansicht", run: func(m *Model) tea.Cmd {
-			m.setTab(pageBoard)
+			m.boardOpen = true
+			return nil
+		}},
+		{title: "Befehlsprotokoll", hint: "Ansicht", run: func(m *Model) tea.Cmd {
+			m.commandLogOpen = !m.commandLogOpen
 			return nil
 		}},
 		{title: "Neues Ticket", hint: "Aktion", run: func(m *Model) tea.Cmd {
@@ -253,20 +261,45 @@ func (m *Model) runPaletteCommand(entry paletteEntry, raw string) tea.Cmd {
 	return m.startAction(Action{Args: args, Label: label, Timeout: paletteTimeout})
 }
 
-func (m *Model) paletteView(height int) string {
+// palettePopupLines baut den Inhalt der Kommandopalette.
+func (m *Model) palettePopupLines(width, height int) []string {
 	palette := m.palette
 	if palette == nil {
-		return ""
+		return nil
 	}
 	if palette.confirm {
-		return m.paletteConfirmView(height)
+		entry := palette.target
+		lines := []string{
+			m.theme.Bad().Bold(true).Render("Wirklich ausführen?"),
+			"",
+			m.theme.Base().Bold(true).Render(truncate("heddle "+
+				strings.Join(entry.command, " ")+" "+strings.TrimSpace(palette.arg.Value()),
+				maxInt(8, width-2))),
+			m.theme.Dim().Render(truncate(entry.hint, maxInt(8, width-2))),
+			"",
+			m.theme.Warn().Render("Dieser Befehl ist als gefährlich markiert."),
+			"",
+			m.theme.Dim().Render("enter bestätigt · esc zurück"),
+		}
+		return lines
 	}
 	if palette.argMode {
-		return m.paletteArgView(height)
+		entry := palette.target
+		lines := []string{
+			m.theme.Accented().Bold(true).Render(truncate(entry.title, maxInt(8, width-2))),
+			m.theme.Dim().Render(truncate(entry.hint, maxInt(8, width-2))),
+			"",
+			palette.arg.View(),
+			"",
+			m.theme.Dim().Render("enter ausführen · esc zurück"),
+		}
+		if len(entry.command) == 0 {
+			lines = append(lines, m.theme.Dim().Render("Ansicht ohne Argumente."))
+		}
+		return lines
 	}
 	lines := []string{
-		m.theme.Accented().Bold(true).Render("Kommandopalette") + "  " +
-			m.theme.Dim().Render("enter ausführen · esc schließen"),
+		m.theme.Dim().Render("enter ausführen · esc schließen"),
 		palette.input.View(),
 		"",
 	}
@@ -282,15 +315,15 @@ func (m *Model) paletteView(height int) string {
 		titleStyle := m.theme.Base()
 		if selected {
 			marker = "▸ "
-			titleStyle = titleStyle.Bold(true).Foreground(m.theme.Accent)
+			titleStyle = titleStyle.Bold(true)
 		}
 		danger := "  "
 		if entry.danger {
 			danger = m.theme.Bad().Render("! ")
 		}
-		title := truncate(entry.title, maxInt(8, m.width-6))
+		title := truncate(entry.title, maxInt(8, width-6))
 		row := marker + danger + titleStyle.Render(title)
-		hintWidth := m.width - lipgloss.Width(row) - 2
+		hintWidth := width - lipgloss.Width(row) - 2
 		if hintWidth >= 8 {
 			row += "  " + m.theme.Dim().Render(padLeft(truncate(entry.hint, hintWidth), hintWidth))
 		}
@@ -299,41 +332,7 @@ func (m *Model) paletteView(height int) string {
 	if len(palette.shown) == 0 {
 		lines = append(lines, m.theme.Dim().Render("  Kein Treffer."))
 	}
-	return frame(strings.Join(lines, "\n"), height)
-}
-
-func (m *Model) paletteArgView(height int) string {
-	palette := m.palette
-	entry := palette.target
-	lines := []string{
-		m.theme.Accented().Bold(true).Render(entry.title),
-		m.theme.Dim().Render(truncate(entry.hint, maxInt(10, m.width-2))),
-		"",
-		palette.arg.View(),
-		"",
-		m.theme.Dim().Render("enter ausführen · esc zurück"),
-	}
-	if len(entry.command) == 0 {
-		lines = append(lines, m.theme.Dim().Render("Ansicht ohne Argumente."))
-	}
-	return frame(strings.Join(lines, "\n"), height)
-}
-
-func (m *Model) paletteConfirmView(height int) string {
-	palette := m.palette
-	entry := palette.target
-	lines := []string{
-		m.theme.Bad().Bold(true).Render("Wirklich ausführen?"),
-		"",
-		m.theme.Base().Bold(true).Render("heddle " + strings.Join(entry.command, " ") +
-			" " + strings.TrimSpace(palette.arg.Value())),
-		m.theme.Dim().Render(truncate(entry.hint, maxInt(10, m.width-2))),
-		"",
-		m.theme.Warn().Render("Dieser Befehl ist als gefährlich markiert."),
-		"",
-		m.theme.Dim().Render("enter bestätigt · esc zurück"),
-	}
-	return frame(strings.Join(lines, "\n"), height)
+	return lines
 }
 
 func (m *Model) updatePager(msg tea.KeyMsg) tea.Cmd {

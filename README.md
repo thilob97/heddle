@@ -61,9 +61,11 @@ curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-herdr/main/install.
 
 ## Terminal-Oberfläche (TUI)
 
-`heddle tui` öffnet Posteingang, Ticketliste, Board und Ticketdetail im
-Terminal; dieselbe Ablage, dieselben Lesemodelle, dieselben Schreibbefehle.
-Die Oberfläche liest ohne Sperre und ruft für Aktionen `heddle` selbst auf.
+`heddle tui` öffnet die Ablage im LazyGit-Stil: links ein Stapel aus
+Status, Posteingang, Tickets, Agenten und Autopilot, rechts das Hauptfenster
+mit den Reitern Ticket, Verlauf, Änderungen und Diff. Dieselbe Ablage,
+dieselben Lesemodelle, dieselben Schreibbefehle. Die Oberfläche liest ohne
+Sperre und ruft für Aktionen `heddle` selbst auf.
 
 ```sh
 heddle tui            # Akteur für Kommentare: mensch
@@ -85,21 +87,23 @@ heddle tui --from ich # eigener Akteur
 [<img src="docs/videos/tui.gif" width="900" alt="heddle tui: Board, Ticket in Prüfung, Änderungen und Diff, Kommentar, zurück">](docs/videos/tui.mp4)
 – [MP4](docs/videos/tui.mp4)
 
-Im Rundgang: Board öffnen, T-3 in der Spalte Prüfung öffnen, zum Verlauf und
-zu den Änderungen blättern, den Diff ansehen, kommentieren und zum Board
-zurückkehren.
+Im Rundgang: die Seitenleisten mit `1`–`5` wechseln, ein Ticket im
+Hauptfenster öffnen, mit `[`/`]` zwischen Ticket, Verlauf, Änderungen und
+Diff wechseln, im Diff-Reiter die Datei ansehen und kommentieren; `b` zeigt
+das Board im Vollbild, `@` das Befehlsprotokoll.
 
 | Tasten | Wirkung |
 | --- | --- |
-| `1` `2` `3` | Posteingang, Tickets, Board |
-| `tab` / `shift+tab` | nächste / vorige Ansicht |
-| `j` `k` | runter / hoch |
-| `h` `l` | Spalte links / rechts |
+| `1`–`5` | Status, Posteingang, Tickets, Agenten, Autopilot |
+| `tab` / `shift+tab`, `h` / `l` | nächste / vorige Leiste |
+| `j` `k` | Eintrag bewegen, im Hauptfenster blättern |
 | `g` `G` | Anfang / Ende |
-| `enter` | öffnen |
-| `esc` | zurück |
-| `f` `/` | Filter / Suche |
+| `enter` | Hauptfenster fokussieren |
+| `esc` | zurück zur Seitenleiste, Filter löschen, Board schließen |
+| `[` `]` | Reiter Ticket · Verlauf · Änderungen · Diff |
+| `f` `/` | Filter / Suche in der aktuellen Leiste |
 | `r` | neu laden |
+| `b` `@` | Board im Vollbild / Befehlsprotokoll |
 | `c` | kommentieren |
 | `PgUp` `PgDn` | seitenweise hoch / runter |
 | `s` `a` | Status setzen / zuweisen |
@@ -110,8 +114,9 @@ zurückkehren.
 | `S` `E` `u` | Autopilot starten / stoppen / fortsetzen |
 | `?` `q` | Hilfe / beenden |
 
-Farben folgen `NO_COLOR`; ab 80×24 ist die Oberfläche vollständig. Der
-Aufbau für weitere Ansichten steht in
+Farben folgen `NO_COLOR`; ab 80×24 ist die Oberfläche vollständig, unter 72
+Spalten stehen Leiste und Hauptfenster untereinander. Der Aufbau für weitere
+Ansichten steht in
 [`internal/tui/ARCHITECTURE.md`](internal/tui/ARCHITECTURE.md).
 
 ## Stand

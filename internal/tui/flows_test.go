@@ -172,8 +172,8 @@ func TestPaletteSuchtUndFuehrtBefehlAus(t *testing.T) {
 		t.Fatalf("Treffer = %+v", model.palette.shown)
 	}
 	press(model, tea.KeyMsg{Type: tea.KeyEnter})
-	if model.page != pageBoard {
-		t.Fatalf("Seite = %v", model.page)
+	if !model.boardOpen {
+		t.Fatal("Board nicht offen")
 	}
 
 	press(model, keyRunes(":"))
@@ -238,8 +238,8 @@ func TestAutopilotPanelStatusLogUndAktionen(t *testing.T) {
 	model.snapshot.Index.Teams = []Team{{Name: "kasse", Repos: []string{"/tmp/kasse"}}}
 	_, cmd := model.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
 	runCommand(t, model, cmd)
-	if model.page != pageAutopilot || model.autopilot == nil {
-		t.Fatalf("Autopilot-Seite = %v", model.page)
+	if model.panel != panelAutopilot || model.autopilot == nil {
+		t.Fatalf("Autopilot-Panel = %v", model.panel)
 	}
 	view := model.View()
 	for _, want := range []string{"running", "Zeile A", "Zeile B", "Ende", "Repo"} {
@@ -352,7 +352,7 @@ func TestBoardSchmalScrolltUndKompakteDetails(t *testing.T) {
 	model, _, _, _ := newTestModel(t)
 	model.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
 	loadIndex(t, model)
-	press(model, keyRunes("3"))
+	press(model, keyRunes("b"))
 	model.snapshot.Index.Tickets = append(model.snapshot.Index.Tickets, TicketEntry{
 		ID: "T-9", Title: "Kompakt", Status: "todo", Assignee: "zap",
 		UpdatedAt: 1000, Checks: "pass", Verdict: "fail", Waiting: []string{"ada"},

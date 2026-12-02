@@ -69,6 +69,7 @@ func (m *Model) handleFlowMsg(msg tea.Msg) (tea.Cmd, bool) {
 	case actionDoneMsg:
 		// Befehle aus der Palette zeigen ihre Ausgabe im Pager.
 		if m.pagerPending != nil {
+			m.logCommand(msg.action, msg.result)
 			pager := m.pagerPending
 			m.pagerPending = nil
 			m.busy = nil
@@ -82,7 +83,8 @@ func (m *Model) handleFlowMsg(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		// Autopilot-Aktionen laden Status und Log neu.
-		if m.page == pageAutopilot && strings.HasPrefix(msg.action.Label, "Autopilot") {
+		if m.panel == panelAutopilot && strings.HasPrefix(msg.action.Label, "Autopilot") {
+			m.logCommand(msg.action, msg.result)
 			m.busy = nil
 			m.setToast(msg.result.Message(), !msg.result.OK())
 			cmds := []tea.Cmd{m.loadAutopilotCmd()}

@@ -147,8 +147,8 @@ func press(model *Model, messages ...tea.Msg) {
 func TestNavigationUndAnsichten(t *testing.T) {
 	model, _, _, _ := newTestModel(t)
 	loadIndex(t, model)
-	if model.page != pageInbox {
-		t.Fatalf("Startseite = %v", model.page)
+	if model.panel != panelInbox {
+		t.Fatalf("Startpanel = %v", model.panel)
 	}
 	if len(model.snapshot.Index.Tickets) != 3 {
 		t.Fatalf("Tickets = %d", len(model.snapshot.Index.Tickets))
@@ -160,30 +160,30 @@ func TestNavigationUndAnsichten(t *testing.T) {
 	}
 	press(model, tea.KeyMsg{Type: tea.KeyEnter})
 	runCommand(t, model, model.loadTicketCmd("T-2"))
-	if model.page != pageDetail || model.detail == nil || model.detail.ID != "T-2" {
-		t.Fatalf("Detail = %+v, Seite %v", model.detail, model.page)
+	if !model.mainFocused || model.detail == nil || model.detail.ID != "T-2" {
+		t.Fatalf("Detail = %+v, fokussiert = %v", model.detail, model.mainFocused)
 	}
 	press(model, tea.KeyMsg{Type: tea.KeyEscape})
-	if model.page != pageInbox {
-		t.Fatalf("zurück = %v", model.page)
+	if model.mainFocused {
+		t.Fatal("Hauptfenster blieb fokussiert")
 	}
 
-	press(model, keyRunes("2"))
-	if model.page != pageTickets {
-		t.Fatalf("Tickets-Seite = %v", model.page)
+	press(model, keyRunes("3"))
+	if model.panel != panelTickets {
+		t.Fatalf("Tickets-Panel = %v", model.panel)
 	}
 	press(model, keyRunes("j"))
 	if model.ticketCursor != 1 {
 		t.Fatalf("Ticket-Cursor = %d", model.ticketCursor)
 	}
 	press(model, tea.KeyMsg{Type: tea.KeyEnter})
-	if model.page != pageDetail || model.detail == nil || model.detail.ID != "T-2" {
+	if !model.mainFocused || model.detail == nil || model.detail.ID != "T-2" {
 		t.Fatalf("Ticket öffnen = %+v", model.detail)
 	}
 
-	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("3"))
-	if model.page != pageBoard {
-		t.Fatalf("Board-Seite = %v", model.page)
+	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("b"))
+	if !model.boardOpen {
+		t.Fatal("Board nicht offen")
 	}
 	press(model, keyRunes("l"))
 	if model.boardColumn != 1 {
@@ -192,6 +192,10 @@ func TestNavigationUndAnsichten(t *testing.T) {
 	press(model, keyRunes("h"))
 	if model.boardColumn != 0 {
 		t.Fatalf("Board zurück = %d", model.boardColumn)
+	}
+	press(model, keyRunes("b"))
+	if model.boardOpen {
+		t.Fatal("Board blieb offen")
 	}
 
 	press(model, keyRunes("?"))
@@ -207,7 +211,7 @@ func TestNavigationUndAnsichten(t *testing.T) {
 func TestFilterUndSuche(t *testing.T) {
 	model, _, _, _ := newTestModel(t)
 	loadIndex(t, model)
-	press(model, keyRunes("2"), keyRunes("f"))
+	press(model, keyRunes("3"), keyRunes("f"))
 	if !model.filterOpen {
 		t.Fatal("Filter nicht offen")
 	}
@@ -247,7 +251,7 @@ func TestFilterUndSuche(t *testing.T) {
 func TestKommentarAktionAusDemDetail(t *testing.T) {
 	model, _, executor, _ := newTestModel(t)
 	loadIndex(t, model)
-	press(model, keyRunes("2"), tea.KeyMsg{Type: tea.KeyEnter})
+	press(model, keyRunes("3"), tea.KeyMsg{Type: tea.KeyEnter})
 	if model.detail == nil || model.detail.ID != "T-1" {
 		t.Fatalf("Detail = %+v", model.detail)
 	}
@@ -320,20 +324,32 @@ func TestAnsichtenPassenIn80x24(t *testing.T) {
 		}
 	}
 	check("Posteingang")
-	press(model, keyRunes("2"))
-	check("Tickets")
+	press(model, keyRunes("1"))
+	check("Status")
 	press(model, keyRunes("3"))
+	check("Tickets")
+	press(model, keyRunes("4"))
+	check("Agenten")
+	press(model, keyRunes("b"))
 	check("Board")
-	press(model, keyRunes("2"), tea.KeyMsg{Type: tea.KeyEnter})
+	press(model, keyRunes("b"), keyRunes("3"), tea.KeyMsg{Type: tea.KeyEnter})
 	check("Detail")
-	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("?"))
-	check("Hilfe")
 	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("f"))
 	check("Filter")
 	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("/"))
 	check("Suche")
-	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("2"), tea.KeyMsg{Type: tea.KeyEnter}, keyRunes("c"))
+	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("3"), tea.KeyMsg{Type: tea.KeyEnter}, keyRunes("c"))
 	check("Kommentar")
+	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes(":"))
+	check("Palette")
+	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("n"))
+	check("Neues Ticket")
+	press(model, tea.KeyMsg{Type: tea.KeyEscape}, tea.KeyMsg{Type: tea.KeyCtrlA})
+	check("Autopilot")
+	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("?"))
+	check("Hilfe")
+	press(model, tea.KeyMsg{Type: tea.KeyEscape}, keyRunes("@"))
+	check("Befehlsprotokoll")
 }
 
 func TestLadefehlerBleibtSichtbar(t *testing.T) {

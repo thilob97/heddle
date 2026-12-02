@@ -60,9 +60,9 @@ type autopilotLogMsg struct {
 }
 
 func (m *Model) openAutopilot() tea.Cmd {
-	m.page = pageAutopilot
-	m.detail = nil
-	m.autopilot = &autopilotPanel{repos: m.teamRepos()}
+	m.panel = panelAutopilot
+	m.mainFocused = true
+	m.boardOpen = false
 	return m.loadAutopilotCmd()
 }
 
@@ -127,7 +127,7 @@ func (m *Model) autopilotLogCmd() tea.Cmd {
 func (m *Model) handleAutopilotKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	panel := m.autopilot
 	if panel == nil {
-		m.page = m.tab
+		m.mainFocused = false
 		return m, nil
 	}
 	if panel.start != nil {
@@ -145,8 +145,7 @@ func (m *Model) handleAutopilotKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, m.keys.Back):
-		m.page = m.tab
-		m.autopilot = nil
+		m.mainFocused = false
 	case key.Matches(msg, m.keys.AutopilotStart):
 		panel.start = m.newAutopilotStart()
 	case key.Matches(msg, m.keys.AutopilotStop):
@@ -265,14 +264,14 @@ func (m *Model) clampAutopilotScroll() {
 	m.autopilot.scroll = clampInt(m.autopilot.scroll, 0, maximum)
 }
 
-func (m *Model) autopilotView(height int) string {
+// autopilotMainLines baut den Inhalt des Hauptfensters für den Autopiloten.
+func (m *Model) autopilotMainLines(width int) []string {
 	panel := m.autopilot
 	if panel == nil {
-		return m.emptyView(height, "Autopilot ist nicht geladen.")
+		return []string{m.theme.Dim().Render("Autopilot ist nicht geladen.")}
 	}
 	lines := []string{
-		m.theme.Accented().Bold(true).Render("Autopilot") + "  " +
-			m.theme.Dim().Render("S starten · E stoppen · u fortsetzen · r neu laden · esc zurück"),
+		m.theme.Dim().Render("S starten · E stoppen · u fortsetzen · r neu laden"),
 		"",
 	}
 	state := "kein Status (nicht gestartet)"
@@ -299,17 +298,17 @@ func (m *Model) autopilotView(height int) string {
 	lines = append(lines, m.theme.Dim().Render("Repo      ")+m.theme.Base().Render(repo))
 	if panel.status.LastAction != "" {
 		lines = append(lines, m.theme.Dim().Render("Zuletzt   ")+
-			m.theme.Base().Render(truncate(panel.status.LastAction, maxInt(10, m.width-12))))
+			m.theme.Base().Render(truncate(panel.status.LastAction, maxInt(10, width-12))))
 	}
 	if panel.status.Reason != "" {
 		lines = append(lines, m.theme.Warn().Render("Grund     "+
-			truncate(panel.status.Reason, maxInt(10, m.width-12))))
+			truncate(panel.status.Reason, maxInt(10, width-12))))
 	}
 	if panel.loading {
 		lines = append(lines, m.theme.Dim().Render("lädt …"))
 	}
 	if panel.err != "" {
-		lines = append(lines, m.theme.Bad().Render(truncate(panel.err, m.width)))
+		lines = append(lines, m.theme.Bad().Render(truncate(panel.err, width)))
 	}
 
 	if panel.start != nil {
@@ -325,7 +324,7 @@ func (m *Model) autopilotView(height int) string {
 		repoForm := panel.start.repo()
 		repoText := m.theme.Base().Render("(Standard des Befehls)")
 		if repoForm != "" {
-			repoText = m.theme.Base().Render(truncate(shortPath(repoForm), maxInt(8, m.width-20)))
+			repoText = m.theme.Base().Render(truncate(shortPath(repoForm), maxInt(8, width-20)))
 		}
 		repoMarker := "  "
 		repoStyle := m.theme.Dim()
@@ -336,7 +335,7 @@ func (m *Model) autopilotView(height int) string {
 		lines = append(lines, repoMarker+repoStyle.Render(pad("Repo", 10))+repoText+
 			m.theme.Dim().Render("  h/l wechselt"))
 		lines = append(lines, "", m.theme.Dim().Render("enter startet · esc zurück"))
-		return frame(strings.Join(lines, "\n"), height)
+		return lines
 	}
 	if panel.confirmStop {
 		lines = append(lines, "", m.theme.Bad().Bold(true).Render("Autopilot beenden?"),
@@ -345,13 +344,15 @@ func (m *Model) autopilotView(height int) string {
 
 	lines = append(lines, "", m.theme.Accented().Bold(true).Render("Log")+"  "+
 		m.theme.Dim().Render("j/k blättert · neueste 60 Zeilen"))
+	visible := maxInt(3, m.mainContentHeight()-len(lines))
 	start := clampInt(panel.scroll, 0, maxInt(0, len(panel.log)-1))
 	if len(panel.log) == 0 {
 		lines = append(lines, m.theme.Dim().Render("  Noch keine Logzeilen."))
-		return frame(strings.Join(lines, "\n"), height)
+		return lines
 	}
-	for index := start; index < len(panel.log) && len(lines) < height; index++ {
-		line := truncate(panel.log[index], maxInt(8, m.width))
+	endIndex := minInt(len(panel.log), start+visible)
+	for index := start; index < endIndex; index++ {
+		line := truncate(panel.log[index], maxInt(8, width))
 		if index == len(panel.log)-1 {
 			line = m.theme.Base().Render(line)
 		} else {
@@ -359,7 +360,7 @@ func (m *Model) autopilotView(height int) string {
 		}
 		lines = append(lines, line)
 	}
-	return frame(strings.Join(lines, "\n"), height)
+	return lines
 }
 
 func panelsState(panel *autopilotPanel) string {

@@ -101,6 +101,22 @@ func detailModel(t *testing.T) (*Model, *detailFakeSource, *fakeExecutor) {
 	return model, source, executor
 }
 
+// allTicketLines baut alle vier Reiter des Hauptfensters für einen Vergleich.
+func allTicketLines(model *Model) string {
+	savedTab, savedKey := model.mainTab, model.detail.mainCacheKey
+	defer func() {
+		model.mainTab, model.detail.mainCacheKey = savedTab, savedKey
+	}()
+	lines := make([]string, 0, 256)
+	for _, tab := range []mainTab{tabTicket, tabHistory, tabChanges, tabDiff} {
+		model.mainTab = tab
+		model.detail.mainCacheKey = ""
+		lines = append(lines, model.ticketMainLines(maxInt(100, model.mainContentWidth()))...)
+		lines = append(lines, "")
+	}
+	return strings.Join(lines, "\n")
+}
+
 // detailPressRun sendet Tasten und führt die zurückgegebenen Befehle aus, damit
 // self-exec-Aktionen wie im laufenden Programm abschließen.
 func detailPressRun(t *testing.T, model *Model, messages ...tea.Msg) {
@@ -113,7 +129,7 @@ func detailPressRun(t *testing.T, model *Model, messages ...tea.Msg) {
 
 func TestDetailZeigtAlleAbschnitte(t *testing.T) {
 	model, _, _ := detailModel(t)
-	view := strings.Join(model.detailLines(), "\n")
+	view := allTicketLines(model)
 	for _, want := range []string{
 		"Kassenzettel als PDF", "Prüfung", "Zuständig", "zap", "Team", "Fabric",
 		"Repo", "Branch", "Basis", "Worktree", "max 20.00",
@@ -267,7 +283,7 @@ func TestDiffBetrachterZeigtHunks(t *testing.T) {
 
 func TestEreignisseUndKommentareImVerlauf(t *testing.T) {
 	model, _, _ := detailModel(t)
-	lines := strings.Join(model.detailLines(), "\n")
+	lines := allTicketLines(model)
 	commentAt := strings.Index(lines, "ada prüfen")
 	eventAt := strings.Index(lines, "gestartet")
 	if commentAt < 0 || eventAt < 0 {
@@ -283,8 +299,7 @@ func TestVerlaufZeigtKommentarNichtDoppelt(t *testing.T) {
 	model.detail.Extras.Events = append(model.detail.Extras.Events, EventItem{
 		At: 1500, Kind: "comment", Actor: "mensch", Text: "Bitte @ada prüfen.",
 	})
-	model.detail.cacheKey = ""
-	lines := strings.Join(model.detailLines(), "\n")
+	lines := allTicketLines(model)
 	if strings.Contains(lines, "Kommentar ") {
 		t.Fatalf("Kommentar-Ereignis wiederholt den Kommentar:\n%s", lines)
 	}

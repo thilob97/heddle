@@ -351,8 +351,7 @@ func (m *Model) newTicketView(height int) string {
 		return ""
 	}
 	lines := []string{
-		m.theme.Accented().Bold(true).Render("Neues Ticket") + "  " +
-			m.theme.Dim().Render("enter anlegen · esc abbrechen"),
+		m.theme.Dim().Render("enter anlegen · esc abbrechen"),
 		"",
 	}
 

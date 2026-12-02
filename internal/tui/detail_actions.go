@@ -644,7 +644,7 @@ func (o *detailOverlay) selected() (overlayOption, bool) {
 func (m *Model) overlayView(height int) string {
 	overlay := m.overlay
 	if overlay == nil {
-		return m.detailView(height)
+		return ""
 	}
 	lines := []string{m.theme.Accented().Bold(true).Render(overlay.title)}
 	if overlay.subtitle != "" {

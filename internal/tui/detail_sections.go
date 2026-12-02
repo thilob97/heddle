@@ -9,55 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/thilob97/heddle/internal/subagents"
 )
-
-// fullDetailLines baut alle Abschnitte eines geladenen Tickets.
-func (m *Model) fullDetailLines(ticket *TicketDetail) []string {
-	lines := make([]string, 0, 128)
-
-	title := ticket.ID + "  " + ticket.Title
-	lines = append(lines, m.theme.Strong().Render(truncate(title, m.width)))
-	lines = append(lines, m.headerStatusLine(ticket))
-	lines = append(lines, m.headerOrgLine(ticket))
-	lines = append(lines, m.headerMetaLine(ticket))
-	lines = append(lines, m.headerWorktreeLine(ticket))
-	lines = append(lines, m.headerPathLine(ticket))
-
-	if stall := ticket.Stall; stall != nil && stall.Attention {
-		lines = append(lines, m.theme.Warn().Render("Achtung: "+stall.Reason))
-	}
-
-	if section := m.waitsSection(ticket); len(section) > 0 {
-		lines = append(lines, section...)
-	}
-	if section := m.blockerSection(ticket); len(section) > 0 {
-		lines = append(lines, section...)
-	}
-	lines = append(lines, m.checksSection(ticket)...)
-	if section := m.proposalSection(ticket); len(section) > 0 {
-		lines = append(lines, section...)
-	}
-
-	lines = append(lines, "", m.sectionTitle("Text"), "")
-	if strings.TrimSpace(ticket.Body) == "" {
-		lines = append(lines, m.theme.Dim().Render("  (kein Text)"))
-	} else {
-		lines = append(lines, strings.Split(renderMarkdownThemed(ticket.Body, m.width-2, m.theme), "\n")...)
-	}
-
-	lines = append(lines, m.historySection(ticket)...)
-	lines = append(lines, m.sessionsSection(ticket)...)
-	if section := m.attachmentsSection(ticket); len(section) > 0 {
-		lines = append(lines, section...)
-	}
-	lines = append(lines, m.changesSection(ticket)...)
-	for index := range lines {
-		lines[index] = ansi.Truncate(lines[index], maxInt(1, m.width), "…")
-	}
-	return lines
-}
 
 func (m *Model) sectionTitle(text string) string {
 	return m.theme.Accented().Bold(true).Render(text)

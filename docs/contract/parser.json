@@ -1144,6 +1144,26 @@
       }
     },
     {
+      "name": "tui",
+      "help": "Terminal-Oberfläche: Posteingang, Tickets und Board",
+      "parser": {
+        "program": "heddle tui",
+        "description": "Terminal-Oberfläche: Posteingang, Tickets und Board",
+        "options": [
+          {
+            "name": "from",
+            "flags": [
+              "--from"
+            ],
+            "label": "NAME",
+            "arity": "one",
+            "help": "Akteur für schreibende Aktionen (Standard: mensch)"
+          }
+        ],
+        "arguments": []
+      }
+    },
+    {
       "name": "roster",
       "help": "Kompletten Roster mit abgeleiteten Feldern zeigen",
       "parser": {

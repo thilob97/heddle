@@ -59,6 +59,23 @@ CLI und Datenordner selbst (`HEDDLE_BIN`, `~/.local/bin`, Homebrew,
 curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-herdr/main/install.sh | sh
 ```
 
+## Terminal-Oberfläche
+
+`heddle tui` öffnet Posteingang, Ticketliste, Board und Ticketdetail im
+Terminal; dieselbe Ablage, dieselben Lesemodelle, dieselben Schreibbefehle.
+Die Oberfläche liest ohne Sperre und ruft für Aktionen `heddle` selbst auf.
+
+```sh
+heddle tui            # Akteur für Kommentare: mensch
+heddle tui --from ich # eigener Akteur
+```
+
+`1`/`2`/`3` wechseln die Ansicht, `j`/`k` bewegen, `enter` öffnet, `f` filtert
+nach Fabric, Team, Repo und Zuständigkeit, `/` sucht, `c` kommentiert im
+Ticket, `?` zeigt alle Tasten, `q` beendet. Farben folgen `NO_COLOR`; ab
+80×24 ist die Oberfläche vollständig. Der Aufbau für weitere Ansichten steht
+in [`internal/tui/ARCHITECTURE.md`](internal/tui/ARCHITECTURE.md).
+
 ## Stand
 
 heddle ist eigenständig: Alle Befehle des Vertrags laufen nativ; `version`
@@ -89,6 +106,8 @@ Die CLI ist eine dünne Schicht über Pakete mit je einer Aufgabe:
 - `internal/pipeline` startet Prüfläufe, `internal/preview` die
   Herdr-Vorschau; `internal/hc` und `internal/proc` sprechen die
   Hilfsprogramme und Prozesse an.
+- `internal/tui` ist die Terminal-Oberfläche: Lesemodelle, Aktionen über das
+  eigene Programm, Ansichten mit Bubble Tea.
 - `internal/jsonv` ist der geordnete JSON-Wert mit Go-Formatierung.
 
 ## Betrieb

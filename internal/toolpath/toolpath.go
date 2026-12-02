@@ -1,8 +1,9 @@
 // Package toolpath findet die Hilfsprogramme hc und herdr-app. Ein Start aus
 // einer GUI erbt oft keinen Shell-PATH; deshalb sucht heddle dieselben Orte,
 // an denen die Herdr-Mods die Programme suchen: zuerst die ausdrückliche
-// Umgebungsvariable bzw. der Konfigurationsschlüssel, dann neben heddle,
-// ~/.local/bin, /opt/homebrew/bin, /usr/local/bin und zuletzt PATH.
+// Umgebungsvariable bzw. der Konfigurationsschlüssel, dann neben heddle, auf
+// Unix ~/.local/bin, /opt/homebrew/bin und /usr/local/bin, unter Windows
+// %LOCALAPPDATA%\Programs\heddle und zuletzt PATH.
 package toolpath
 
 import (
@@ -22,8 +23,6 @@ const (
 	// HerdrApp ist Herdrs Fenster.
 	HerdrApp = "herdr-app"
 )
-
-const searchHint = "neben heddle, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin, PATH"
 
 // Nähte für Unit-Tests: dieselben Funktionen, austauschbar.
 var (
@@ -52,13 +51,20 @@ func Candidates(name string) []string {
 			out = append(out, expandHome(value))
 		}
 	}
-	out = append(out, filepath.Join(filepath.Dir(executableFn()), name))
-	if home, err := homeDirFn(); err == nil && home != "" {
-		out = append(out, filepath.Join(home, ".local", "bin", name))
+	binary := binaryName(name)
+	out = append(out, filepath.Join(filepath.Dir(executableFn()), binary))
+	if runtime.GOOS == "windows" {
+		if local := os.Getenv("LOCALAPPDATA"); local != "" {
+			out = append(out, filepath.Join(local, "Programs", "heddle", binary))
+		}
+	} else {
+		if home, err := homeDirFn(); err == nil && home != "" {
+			out = append(out, filepath.Join(home, ".local", "bin", binary))
+		}
+		out = append(out,
+			filepath.Join("/opt/homebrew/bin", binary),
+			filepath.Join("/usr/local/bin", binary))
 	}
-	out = append(out,
-		filepath.Join("/opt/homebrew/bin", name),
-		filepath.Join("/usr/local/bin", name))
 	if path, err := lookPathFn(name); err == nil && path != "" {
 		out = append(out, path)
 	}
@@ -89,9 +95,25 @@ func Find(name string) (string, bool) {
 // NotFound ist die Meldung, wenn kein Suchort das Programm hat.
 func NotFound(name string) string {
 	if key := EnvKey(name); key != "" {
-		return name + " nicht gefunden (gesucht: " + key + ", " + searchHint + ")"
+		return name + " nicht gefunden (gesucht: " + key + ", " + searchHint() + ")"
 	}
-	return name + " nicht gefunden (gesucht: " + searchHint + ")"
+	return name + " nicht gefunden (gesucht: " + searchHint() + ")"
+}
+
+// searchHint nennt die plattformgerechten Suchorte.
+func searchHint() string {
+	if runtime.GOOS == "windows" {
+		return `neben heddle, %LOCALAPPDATA%\Programs\heddle, PATH`
+	}
+	return "neben heddle, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin, PATH"
+}
+
+// binaryName hängt unter Windows die Endung .exe an.
+func binaryName(name string) string {
+	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(name), ".exe") {
+		return name + ".exe"
+	}
+	return name
 }
 
 // expandHome löst ein führendes ~ auf; die Umgebung liefert den Pfad roh.
@@ -109,7 +131,8 @@ func expandHome(path string) string {
 	return filepath.Join(home, path[2:])
 }
 
-// executableNames ergänzt unter Windows die Endung .exe.
+// executableNames ergänzt unter Windows die Endung .exe, etwa für einen
+// ausdrücklich gesetzten Pfad ohne Endung.
 func executableNames(path string) []string {
 	if runtime.GOOS != "windows" {
 		return []string{path}

@@ -72,25 +72,26 @@ heddle tui            # Akteur für Kommentare: mensch
 heddle tui --from ich # eigener Akteur
 ```
 
-<img src="docs/screenshots/tui-detail.png" width="900" alt="heddle tui: Ticket T-3 in Prüfung mit Prüflauf, Verlauf und Änderungen">
+<img src="docs/screenshots/tui-detail.png" width="900" alt="heddle tui: Ticket T-3 im Hauptfenster mit Reitern Ticket, Verlauf, Änderungen und Diff">
 
-| Board mit allen Statusspalten | Posteingang |
+| Übersicht mit Seitenleisten | Board im Vollbild |
 | --- | --- |
-| <img src="docs/screenshots/tui-board.png" width="450" alt="heddle tui: Board mit Entwurf, Offen, In Arbeit, Prüfung, Erledigt und Verworfen"> | <img src="docs/screenshots/tui-inbox.png" width="450" alt="heddle tui: Posteingang mit Prüfung und offener Frage"> |
-| **Verlauf und Änderungen** | **Diff-Betrachter** |
-| <img src="docs/screenshots/tui-history.png" width="450" alt="heddle tui: Verlauf, Sitzungen und Änderungen von T-3"> | <img src="docs/screenshots/tui-diff.png" width="450" alt="heddle tui: Diff-Betrachter mit farbigen Zeilen"> |
+| <img src="docs/screenshots/tui-inbox.png" width="450" alt="heddle tui: Status, Posteingang, Tickets, Agenten und Autopilot links, Ticketdetail rechts"> | <img src="docs/screenshots/tui-board.png" width="450" alt="heddle tui: Board mit allen Statusspalten im Vollbild"> |
+| **Diff-Reiter** | **Verlauf** |
+| <img src="docs/screenshots/tui-diff.png" width="450" alt="heddle tui: Diff-Reiter mit Dateiliste und farbigen Diff-Zeilen"> | <img src="docs/screenshots/tui-history.png" width="450" alt="heddle tui: Verlauf mit Kommentaren und Ereignissen von T-3"> |
+| **Befehlsprotokoll** | **Hilfe-Popup** |
+| <img src="docs/screenshots/tui-command-log.png" width="450" alt="heddle tui: Befehlsprotokoll mit ausgeführten heddle-Befehlen und Ergebnissen"> | <img src="docs/screenshots/tui-help.png" width="450" alt="heddle tui: mittiges Hilfe-Popup mit Tasten für die gewählte Leiste"> |
 | **Neues Ticket** | **Kommandopalette** |
 | <img src="docs/screenshots/tui-new-ticket.png" width="450" alt="heddle tui: Formular für ein neues Ticket"> | <img src="docs/screenshots/tui-palette.png" width="450" alt="heddle tui: Kommandopalette mit allen Befehlen"> |
-| **Autopilot** | **Hilfe** |
-| <img src="docs/screenshots/tui-autopilot.png" width="450" alt="heddle tui: Autopilot-Panel mit Startformular"> | <img src="docs/screenshots/tui-help.png" width="450" alt="heddle tui: Hilfe mit allen Tasten"> |
+| **Autopilot** | **Schmal: 80×24** |
+| <img src="docs/screenshots/tui-autopilot.png" width="450" alt="heddle tui: Autopilot-Panel mit Startformular"> | <img src="docs/screenshots/tui-narrow.png" width="450" alt="heddle tui: kompakte Ansicht bei 80 Spalten und 24 Zeilen"> |
 
-[<img src="docs/videos/tui.gif" width="900" alt="heddle tui: Board, Ticket in Prüfung, Änderungen und Diff, Kommentar, zurück">](docs/videos/tui.mp4)
+[<img src="docs/videos/tui.gif" width="900" alt="heddle tui: Posteingang, Ticket, Diff-Reiter, Kommentar und Befehlsprotokoll">](docs/videos/tui.mp4)
 – [MP4](docs/videos/tui.mp4)
 
-Im Rundgang: die Seitenleisten mit `1`–`5` wechseln, ein Ticket im
-Hauptfenster öffnen, mit `[`/`]` zwischen Ticket, Verlauf, Änderungen und
-Diff wechseln, im Diff-Reiter die Datei ansehen und kommentieren; `b` zeigt
-das Board im Vollbild, `@` das Befehlsprotokoll.
+Im Rundgang: Posteingang ansehen, das Ticket im Hauptfenster öffnen, mit
+`[`/`]` zum Diff-Reiter wechseln, einen Kommentar senden und den Lauf im
+Befehlsprotokoll (`@`) sehen.
 
 | Tasten | Wirkung |
 | --- | --- |

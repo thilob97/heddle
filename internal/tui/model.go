@@ -1122,7 +1122,7 @@ func (m *Model) startComposer() {
 	input.Placeholder = "Kommentar an " + m.detail.ID + " …"
 	input.Prompt = "› "
 	input.CharLimit = 4000
-	input.Width = maxInt(20, m.width-8)
+	input.Width = minInt(64, maxInt(20, m.width-14))
 	input.Focus()
 	m.composer = &composer{input: input}
 }

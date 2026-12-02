@@ -84,6 +84,7 @@ check_size() {
 screenshots() {
   seed
   render tui.tape
+  render tui-narrow.tape
   render screenshots.tape
 }
 

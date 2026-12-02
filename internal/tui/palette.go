@@ -57,7 +57,7 @@ func (m *Model) openPalette() {
 	input.Prompt = ": "
 	input.Placeholder = "Befehl, Ansicht oder Aktion …"
 	input.CharLimit = 200
-	input.Width = maxInt(20, m.width-8)
+	input.Width = minInt(64, maxInt(20, m.width-12))
 	input.Focus()
 	palette := &paletteState{input: input, all: m.paletteEntries()}
 	m.palette = palette
@@ -233,7 +233,7 @@ func (m *Model) updatePalette(msg tea.KeyMsg) tea.Cmd {
 		arg.Prompt = "Argumente: "
 		arg.Placeholder = "z. B. T-12 --from mensch"
 		arg.CharLimit = 2000
-		arg.Width = maxInt(20, m.width-14)
+		arg.Width = minInt(64, maxInt(20, m.width-14))
 		arg.Focus()
 		palette.arg = arg
 		return nil

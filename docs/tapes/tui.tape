@@ -1,6 +1,6 @@
-# Terminal-Oberfläche: Posteingang, Board, Ticketdetail, Diff, Formulare.
-# Die Screenshots gehen nach docs/screenshots; scripts/demo.sh legt vorher
-# die Demo-Ablage aus scripts/demo/seed.sh an und baut bin/heddle.
+# Terminal-Oberfläche im LazyGit-Stil: Übersicht, Reiter, Board, Popups,
+# Befehlsprotokoll und Autopilot. scripts/demo.sh legt vorher die Demo-Ablage
+# aus scripts/demo/seed.sh an und baut bin/heddle.
 
 Set Shell "bash"
 Set FontSize 16
@@ -23,45 +23,57 @@ Show
 
 Type "heddle tui"
 Enter
-Sleep 1500ms
+Sleep 2500ms
 Screenshot "/work/docs/screenshots/tui-inbox.png"
 Sleep 300ms
 
-Type "3"
-Sleep 500ms
-Type "l"
-Sleep 200ms
-Type "l"
-Sleep 200ms
-Type "l"
-Sleep 800ms
-Screenshot "/work/docs/screenshots/tui-board.png"
-Sleep 300ms
-
 Enter
-Sleep 1500ms
+Sleep 1200ms
 Screenshot "/work/docs/screenshots/tui-detail.png"
 Sleep 300ms
 
-Type "G"
-Sleep 800ms
+Type "]"
+Sleep 900ms
 Screenshot "/work/docs/screenshots/tui-history.png"
 Sleep 300ms
 
-Type "x"
-Sleep 800ms
-Type "j"
-Sleep 300ms
-Enter
-Sleep 1200ms
+Type "]"
+Sleep 600ms
+Type "]"
+Sleep 1800ms
 Screenshot "/work/docs/screenshots/tui-diff.png"
 Sleep 300ms
-Escape
+
+Type "b"
+Sleep 1500ms
+Screenshot "/work/docs/screenshots/tui-board.png"
+Sleep 300ms
+Type "b"
+Sleep 500ms
+
+Type "?"
+Sleep 900ms
+Screenshot "/work/docs/screenshots/tui-help.png"
 Sleep 300ms
 Escape
+Sleep 400ms
+
+Type ":"
 Sleep 300ms
+Type "heddle list"
+Sleep 400ms
+Enter
+Sleep 300ms
+Enter
+Sleep 1500ms
 Escape
+Sleep 400ms
+Type "@"
 Sleep 800ms
+Screenshot "/work/docs/screenshots/tui-command-log.png"
+Sleep 300ms
+Type "@"
+Sleep 400ms
 
 Type "n"
 Sleep 500ms
@@ -73,6 +85,8 @@ Escape
 Sleep 400ms
 
 Type ":"
+Sleep 400ms
+Type "heddle"
 Sleep 700ms
 Screenshot "/work/docs/screenshots/tui-palette.png"
 Sleep 300ms
@@ -80,7 +94,7 @@ Escape
 Sleep 400ms
 
 Ctrl+A
-Sleep 1200ms
+Sleep 1500ms
 Type "S"
 Sleep 700ms
 Screenshot "/work/docs/screenshots/tui-autopilot.png"
@@ -89,8 +103,3 @@ Escape
 Sleep 300ms
 Escape
 Sleep 500ms
-
-Type "?"
-Sleep 700ms
-Screenshot "/work/docs/screenshots/tui-help.png"
-Sleep 300ms

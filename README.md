@@ -304,6 +304,8 @@ und kaputtes TOML brechen jeden Befehl mit `Fehler: <pfad>: <grund>` ab;
 | `systemd_user_dir` | `HEDDLE_SYSTEMD_USER_DIR` | `${XDG_CONFIG_HOME:-~/.config}/systemd/user` |
 | `claude_json` | `HEDDLE_CLAUDE_JSON` | `~/.claude.json` |
 | `claude_projects` | `HEDDLE_CLAUDE_PROJECTS` | `~/.claude/projects` |
+| `hc` | `HEDDLE_HC` | – (gesucht: neben heddle, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `PATH`) |
+| `herdr_app` | `HEDDLE_HERDR_APP` | – (gleiche Suche wie `hc`) |
 | `omp_sessions` | `HEDDLE_OMP_SESSIONS` | `~/.omp/agent/sessions` |
 | `preview_root` | `HEDDLE_PREVIEW_ROOT` | `/tmp/heddle-preview` |
 | `verify_wait` | `HEDDLE_VERIFY_WAIT` | `1800` (Sekunden) |

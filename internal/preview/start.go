@@ -23,6 +23,7 @@ import (
 	"github.com/thilob97/heddle/internal/proc"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
+	"github.com/thilob97/heddle/internal/toolpath"
 )
 
 const (
@@ -122,7 +123,7 @@ func Start(db *store.DB, ticket *jsonv.Object, page string) (State, error) {
 	if err != nil {
 		return nil, err
 	}
-	command := proc.Command(App)
+	command := proc.Command(toolpath.Resolve(App))
 	command.Dir = jsonvText(state["home"])
 	command.Env = environment(state)
 	command.Stdout = logFile
@@ -130,7 +131,7 @@ func Start(db *store.DB, ticket *jsonv.Object, page string) (State, error) {
 	proc.Detach(command)
 	if err := command.Start(); err != nil {
 		logFile.Close()
-		return nil, fmt.Errorf("herdr-app ist nicht im PATH")
+		return nil, fmt.Errorf("%s", toolpath.NotFound(App))
 	}
 	logFile.Close()
 	pid := command.Process.Pid
@@ -211,14 +212,14 @@ func waitReady(state State, ticketID string) error {
 	for {
 		code := -1
 		failed := false
-		command := proc.Command(App, "status")
+		command := proc.Command(toolpath.Resolve(App), "status")
 		command.Dir = jsonvText(state["home"])
 		command.Env = env
 		var output bytes.Buffer
 		command.Stdout = &output
 		command.Stderr = &output
 		if err := command.Start(); err != nil {
-			return fmt.Errorf("herdr-app ist nicht im PATH")
+			return fmt.Errorf("%s", toolpath.NotFound(App))
 		}
 		done := make(chan error, 1)
 		go func() { done <- command.Wait() }()
@@ -758,14 +759,14 @@ func Shot(ticket *jsonv.Object) (string, error) {
 	stamp := time.UnixMilli(now).In(time.Local).Format("20060102-150405") +
 		fmt.Sprintf("-%03d", now%1000)
 	png := filepath.Join(shots, stamp+"-"+stateText(state["pid"])+".png")
-	command := proc.Command(App, "shot", png)
+	command := proc.Command(toolpath.Resolve(App), "shot", png)
 	command.Dir = jsonvText(state["home"])
 	command.Env = environment(state)
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
 	command.Stderr = &stderr
 	if err := command.Start(); err != nil {
-		return "", fmt.Errorf("herdr-app ist nicht im PATH")
+		return "", fmt.Errorf("%s", toolpath.NotFound(App))
 	}
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()

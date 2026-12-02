@@ -10,6 +10,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
+	"github.com/thilob97/heddle/internal/toolpath"
 )
 
 // Space ist der gemeinsame Space im Fenster.
@@ -23,11 +24,11 @@ const (
 // herdrRun startet `herdr-app` und übersetzt Startfehler in seine
 // Fehlermeldungen.
 func herdrRun(args []string) (command, error) {
-	result, err := run("herdr-app", args, 10*time.Second)
+	result, err := run(toolpath.Resolve(toolpath.HerdrApp), args, 10*time.Second)
 	if err != nil {
 		switch err.(type) {
 		case errNotFound:
-			return command{}, &HerdrError{Msg: "herdr-app ist nicht im PATH"}
+			return command{}, &HerdrError{Msg: toolpath.NotFound(toolpath.HerdrApp)}
 		case errTimeout:
 			return command{}, &HerdrError{Msg: "herdr-app " + joinArgs(args) + " hat zu lange gedauert"}
 		}

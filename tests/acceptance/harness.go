@@ -256,16 +256,22 @@ func (c *Case) InstallStub(name string) string {
 	return c.InstallStubAt(c.Bin, name)
 }
 
+// stubPath nennt den Ablageort eines Stubs im PATH-Ordner.
+func stubPath(folder, name string) string {
+	target := filepath.Join(folder, name)
+	if isWindows {
+		target += ".exe"
+	}
+	return target
+}
+
 // InstallStubAt kopiert das Stub-Programm in einen beliebigen Ordner.
 func (c *Case) InstallStubAt(folder, name string) string {
 	c.T.Helper()
 	if err := os.MkdirAll(folder, 0o777); err != nil {
 		c.T.Fatalf("Ordner %s: %v", folder, err)
 	}
-	target := filepath.Join(folder, name)
-	if isWindows {
-		target += ".exe"
-	}
+	target := stubPath(folder, name)
 	if err := copyFile(StubBin, target); err != nil {
 		c.T.Fatalf("Stub %s: %v", name, err)
 	}
@@ -658,7 +664,7 @@ func (c *Case) baseEnv() map[string]string {
 			key == "HEDDLE_TICK_AUTOSTART", key == "HEDDLE_LAUNCH_AGENTS_DIR",
 			key == "HEDDLE_SYSTEMD_USER_DIR", key == "LAUNCHCTL_LOG",
 			key == "SYSTEMCTL_LOG", key == "SCHTASKS_LOG", key == "SCHTASKS_TASK",
-			key == "GIT_REAL":
+			key == "GIT_REAL", key == "HEDDLE_HC", key == "HEDDLE_HERDR_APP":
 			delete(env, key)
 		case strings.HasPrefix(key, "HC_"), strings.HasPrefix(key, "HERDR_"),
 			strings.HasPrefix(key, "GH_"), strings.HasPrefix(key, "GIT_FAIL_"),
@@ -682,6 +688,8 @@ func (c *Case) baseEnv() map[string]string {
 	env["HC_READ"] = c.ReadJSON
 	env["HERDR_LOG"] = c.HerdrLog
 	env["HERDR_LS"] = c.HerdrLS
+	env["HEDDLE_HC"] = stubPath(c.Bin, "hc")
+	env["HEDDLE_HERDR_APP"] = stubPath(c.Bin, "herdr-app")
 	env["HEDDLE_TICK_AUTOSTART"] = "0"
 	env["HEDDLE_TEST_GUARD"] = "1"
 	env["HEDDLE_TEST_ROOT"] = c.Tmp

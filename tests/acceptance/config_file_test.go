@@ -92,7 +92,7 @@ func TestConfigFile_show_text_hat_alle_schluessel(t *testing.T) {
 		"home", "lock_timeout", "tick_autostart", "claude_json",
 		"claude_projects", "omp_sessions", "preview_root", "verify_wait",
 		"verify_stall", "wake_retry_delay", "launch_agents_dir",
-		"systemd_user_dir",
+		"systemd_user_dir", "hc", "herdr_app",
 	} {
 		c.Contains(result.Stdout, key)
 	}

@@ -14,7 +14,7 @@ import (
 
 // autopilotStart startet den Autopiloten bis `--until` und baut das Lesemodell neu.
 func autopilotStart(args []string, env Env) error {
-	p, err := parse(args, spec{values: []string{"--until"}})
+	p, err := parse(args, spec{values: []string{"--until", "--repo"}})
 	if err != nil || len(p.rest) > 0 {
 		return errUsage
 	}
@@ -22,6 +22,7 @@ func autopilotStart(args []string, env Env) error {
 	if value, ok := p.values["--until"]; ok {
 		until = value
 	}
+	repo := p.values["--repo"]
 	db, err := openDB()
 	if err != nil {
 		return err
@@ -31,7 +32,7 @@ func autopilotStart(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	result, err := ops.Start(db, until, cwd)
+	result, err := ops.Start(db, until, cwd, repo)
 	if err != nil {
 		return wakeError(err)
 	}
@@ -39,6 +40,12 @@ func autopilotStart(args []string, env Env) error {
 		return config.RebuildIndex(db, tx)
 	}); err != nil {
 		return wakeError(err)
+	}
+	if result.Team != "" {
+		fmt.Fprintf(env.Stdout,
+			"Autopilot gestartet in %s (bis %s; %s ist kein Git-Repository, Repo aus Team %s)\n",
+			result.Repo, until, cwd, result.Team)
+		return nil
 	}
 	fmt.Fprintf(env.Stdout, "Autopilot gestartet in %s (bis %s)\n", result.Repo, until)
 	return nil
@@ -78,7 +85,7 @@ func autopilotResume(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	outcome, err := ops.Resume(db)
+	result, err := ops.Resume(db)
 	if err != nil {
 		return wakeError(err)
 	}
@@ -87,11 +94,16 @@ func autopilotResume(args []string, env Env) error {
 	}); err != nil {
 		return wakeError(err)
 	}
-	switch outcome {
-	case "resumed":
+	switch result.Outcome {
+	case ops.ResumeResumed:
 		fmt.Fprintln(env.Stdout, "Autopilot fortgesetzt")
-	case "not-paused":
-		fmt.Fprintln(env.Stdout, "Autopilot: nichts pausiert, Status bleibt")
+	case ops.ResumeAlreadyRunning:
+		fmt.Fprintln(env.Stdout, "Autopilot läuft bereits; nichts pausiert")
+	case ops.ResumeRestarted:
+		fmt.Fprintf(env.Stdout, "Autopilot war nicht aktiv, neu gestartet in %s\n", result.Repo)
+	case ops.ResumeNotRunning:
+		fmt.Fprintf(env.Stdout,
+			"Autopilot ist nicht gestartet (%s); heddle autopilot start --repo PFAD\n", result.Reason)
 	default:
 		fmt.Fprintln(env.Stdout, "Autopilot: kein Status, nichts fortgesetzt")
 	}

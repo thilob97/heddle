@@ -57,6 +57,8 @@ type keySpec struct {
 var keys = []keySpec{
 	{name: "claude_json", env: "HEDDLE_CLAUDE_JSON", kind: kindString, path: true, defaultText: "~/.claude.json"},
 	{name: "claude_projects", env: "HEDDLE_CLAUDE_PROJECTS", kind: kindString, path: true, defaultText: "~/.claude/projects"},
+	{name: "hc", env: "HEDDLE_HC", kind: kindString, path: true},
+	{name: "herdr_app", env: "HEDDLE_HERDR_APP", kind: kindString, path: true},
 	{name: "home", env: "HEDDLE_HOME", kind: kindString, path: true, defaultFunc: defaultHomePath},
 	{name: "launch_agents_dir", env: "HEDDLE_LAUNCH_AGENTS_DIR", kind: kindString, path: true, defaultText: "~/Library/LaunchAgents"},
 	{name: "lock_timeout", env: "HEDDLE_LOCK_TIMEOUT", kind: kindNumber, defaultText: "30"},

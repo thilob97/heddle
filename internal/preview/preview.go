@@ -21,6 +21,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/envconfig"
 	"github.com/thilob97/heddle/internal/proc"
+	"github.com/thilob97/heddle/internal/toolpath"
 )
 
 // Werte der Vorschau.
@@ -279,7 +280,7 @@ func Stop(ticketID string) (State, error) {
 	if isDir(home) {
 		cwd = home
 	}
-	command := proc.Command(HC, "server", "stop")
+	command := proc.Command(toolpath.Resolve(HC), "server", "stop")
 	command.Dir = cwd
 	command.Env = environment(state)
 	command.Stdout = &bytes.Buffer{}
@@ -324,15 +325,15 @@ func CheckMods(repoTop string) ModReport {
 	lines := []string{}
 	for _, name := range names {
 		path, _ := filepath.Abs(filepath.Join(folder, name))
-		command := proc.Command(App, "check", path)
+		command := proc.Command(toolpath.Resolve(App), "check", path)
 		command.Dir = repoTop
 		var output bytes.Buffer
 		command.Stdout = &output
 		command.Stderr = &output
 		done := make(chan error, 1)
 		if err := command.Start(); err != nil {
-			rows = []ModRow{{Name: App, Path: "", OK: false, Output: "herdr-app ist nicht im PATH"}}
-			lines = []string{"herdr-app ist nicht im PATH"}
+			rows = []ModRow{{Name: App, Path: "", OK: false, Output: toolpath.NotFound(App)}}
+			lines = []string{toolpath.NotFound(App)}
 			break
 		}
 		go func() { done <- command.Wait() }()

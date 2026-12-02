@@ -15,6 +15,7 @@ import (
 
 	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/proc"
+	"github.com/thilob97/heddle/internal/toolpath"
 )
 
 // Error entspricht HcError: `hc` antwortet nicht oder mit einem Fehler.
@@ -83,11 +84,11 @@ func detail(result command) string {
 
 // hcRun startet `hc` und übersetzt Startfehler in seine Fehlermeldungen.
 func hcRun(args []string, timeout time.Duration) (command, error) {
-	result, err := run("hc", args, timeout)
+	result, err := run(toolpath.Resolve(toolpath.Hc), args, timeout)
 	if err != nil {
 		switch err.(type) {
 		case errNotFound:
-			return command{}, &Error{Msg: "hc ist nicht im PATH"}
+			return command{}, &Error{Msg: toolpath.NotFound(toolpath.Hc)}
 		case errTimeout:
 			return command{}, &Error{Msg: "hc " + strings.Join(args, " ") + " hat zu lange gedauert"}
 		}

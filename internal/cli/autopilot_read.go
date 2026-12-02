@@ -11,6 +11,7 @@ import (
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/proc"
+	"github.com/thilob97/heddle/internal/toolpath"
 )
 
 func init() {
@@ -193,7 +194,7 @@ func cmdAlarm(args []string, env Env) error {
 func autopilotLive() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	output, err := proc.CommandContext(ctx, "hc", "ls", "--json").Output()
+	output, err := proc.CommandContext(ctx, toolpath.Resolve(toolpath.Hc), "ls", "--json").Output()
 	if err != nil {
 		return false
 	}

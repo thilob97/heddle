@@ -3330,6 +3330,15 @@
                   "label": "HH:MM|done",
                   "arity": "one",
                   "help": "Endzeit als HH:MM oder done (Standard: done)"
+                },
+                {
+                  "name": "repo",
+                  "flags": [
+                    "--repo"
+                  ],
+                  "label": "PFAD",
+                  "arity": "one",
+                  "help": "Checkout; Standard: Git-Wurzel des aktuellen Ordners, sonst erstes Team-Repo"
                 }
               ],
               "arguments": []

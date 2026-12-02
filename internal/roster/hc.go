@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/thilob97/heddle/internal/proc"
+	"github.com/thilob97/heddle/internal/toolpath"
 )
 
 // HcError ist ein Fehler von `hc`.
@@ -29,7 +30,7 @@ func LsRows() ([]Value, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), hcTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	command := proc.CommandContext(ctx, "hc", "ls", "--json")
+	command := proc.CommandContext(ctx, toolpath.Resolve(toolpath.Hc), "ls", "--json")
 	command.Stdout = &stdout
 	command.Stderr = &stderr
 	err := command.Run()
@@ -39,7 +40,7 @@ func LsRows() ([]Value, error) {
 		}
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) {
-			return nil, &HcError{Msg: "hc ist nicht im PATH"}
+			return nil, &HcError{Msg: toolpath.NotFound(toolpath.Hc)}
 		}
 		detail := strings.TrimSpace(stderr.String())
 		if detail == "" {

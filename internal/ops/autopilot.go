@@ -18,6 +18,7 @@ import (
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/reports"
+	"github.com/thilob97/heddle/internal/roster"
 	"github.com/thilob97/heddle/internal/selfpath"
 	"github.com/thilob97/heddle/internal/store"
 )
@@ -123,6 +124,14 @@ func LogLine(db *store.DB, msg string) (string, error) {
 	return truncateRunes(line, 200), nil
 }
 
+// Nähte für Unit-Tests: dieselben Funktionen, austauschbar. Produktionspfad
+// bleibt unverändert.
+var (
+	hcLiveFn  = hc.Live
+	hcRunFn   = hc.Run
+	repoTopFn = reports.MainToplevel
+)
+
 // ParseUntil liest `HH:MM` als nächste lokale Zeit.
 func ParseUntil(value string) (*time.Time, error) { return parseUntil(value) }
 
@@ -138,9 +147,22 @@ func WriteState(db *store.DB, state, reason, end string, lastAction *string) err
 	return writeState(db, state, reason, end, lastAction)
 }
 
-// writeState schreibt den Autopilotzustand.
+// writeState schreibt den Autopilotzustand und behält Repo und Endzeit des
+// vorherigen Zustands.
 func writeState(db *store.DB, state, reason, end string, lastAction *string) error {
+	return writeStateFull(db, state, reason, end, "", "", lastAction)
+}
+
+// writeStateFull schreibt den Autopilotzustand; leeres until oder repo erbt
+// den bisherigen Wert.
+func writeStateFull(db *store.DB, state, reason, end, until, repo string, lastAction *string) error {
 	previous := ReadState(db)
+	if until == "" {
+		until = stateText(previous, "until")
+	}
+	if repo == "" {
+		repo = stateText(previous, "repo")
+	}
 	now, err := clock.NowMS()
 	if err != nil {
 		return err
@@ -164,6 +186,8 @@ func writeState(db *store.DB, state, reason, end string, lastAction *string) err
 		Set("state", state).
 		Set("reason", reason).
 		Set("end", end).
+		Set("until", until).
+		Set("repo", repo).
 		Set("updated_at", now).
 		Set("paused_since", pausedSince).
 		Set("last_action", action).
@@ -176,14 +200,27 @@ func writeState(db *store.DB, state, reason, end string, lastAction *string) err
 	return metaSet(db, autopilotKey, string(encoded))
 }
 
-// StartResult ist das Ergebnis von Start.
-type StartResult struct {
-	Repo string
+// stateText liest ein Textfeld aus dem gespeicherten Zustand.
+func stateText(state *jsonv.Object, key string) string {
+	value, ok := state.Get(key)
+	if !ok {
+		return ""
+	}
+	return textValue(value)
 }
 
-// Start startet den Autopiloten im Repo des Arbeitsverzeichnisses und liefert
-// das Repo.
-func Start(db *store.DB, until string, cwd string) (StartResult, error) {
+// StartResult ist das Ergebnis von Start.
+type StartResult struct {
+	// Repo ist der Checkout, in dem der Autopilot läuft.
+	Repo string
+	// Team ist gesetzt, wenn das Repo aus dem Roster stammt, weil das
+	// Arbeitsverzeichnis kein Git-Repository ist.
+	Team string
+}
+
+// Start startet den Autopiloten. Ohne --repo gilt das Arbeitsverzeichnis;
+// liegt es in keinem Git-Repository, dient das erste Team-Repo aus dem Roster.
+func Start(db *store.DB, until string, cwd string, repoFlag string) (StartResult, error) {
 	value := until
 	if value == "" {
 		value = "done"
@@ -192,17 +229,11 @@ func Start(db *store.DB, until string, cwd string) (StartResult, error) {
 	if err != nil {
 		return StartResult{}, err
 	}
-	folder, err := filepath.Abs(cwd)
+	repo, team, err := chooseRepo(db, cwd, repoFlag)
 	if err != nil {
 		return StartResult{}, err
 	}
-	repo := reports.MainToplevel(folder)
-	if repo == "" {
-		return StartResult{}, fmt.Errorf(
-			"%s ist kein Git-Repository; heddle autopilot start im Checkout des Repos ausführen (z. B. cd ~/.config/herdr-app)",
-			folder)
-	}
-	live, err := hc.Live()
+	live, err := hcLiveFn()
 	if err != nil {
 		return StartResult{}, err
 	}
@@ -210,11 +241,15 @@ func Start(db *store.DB, until string, cwd string) (StartResult, error) {
 		return StartResult{}, errors.New("Autopilot läuft schon (Terminal autopilot)")
 	}
 	argv := []string{selfpath.Executable(), "autopilot", "run", "--until", value}
-	if _, err := hc.Run(AutopilotTerminal, repo, argv, nil,
+	if _, err := hcRunFn(AutopilotTerminal, repo, argv, nil,
 		[][2]string{{"heddle.role", "autopilot"}}, true); err != nil {
 		return StartResult{}, err
 	}
-	line, err := LogLine(db, "Autopilot gestartet in "+repo+", Ende "+value)
+	message := "Autopilot gestartet in " + repo + ", Ende " + value
+	if team != "" {
+		message = "Autopilot gestartet in " + repo + " (Team " + team + "), Ende " + value
+	}
+	line, err := LogLine(db, message)
 	if err != nil {
 		return StartResult{}, err
 	}
@@ -225,10 +260,61 @@ func Start(db *store.DB, until string, cwd string) (StartResult, error) {
 		state = "paused"
 		reason = "main nach Merge rot – Abnahmen pausiert"
 	}
-	if err := writeState(db, state, reason, endText(end), &line); err != nil {
+	if err := writeStateFull(db, state, reason, endText(end), value, repo, &line); err != nil {
 		return StartResult{}, err
 	}
-	return StartResult{Repo: repo}, nil
+	return StartResult{Repo: repo, Team: team}, nil
+}
+
+// chooseRepo bestimmt den Checkout: --repo, sonst das Arbeitsverzeichnis,
+// sonst das erste Git-Repo des ersten Teams.
+func chooseRepo(db *store.DB, cwd, explicit string) (string, string, error) {
+	folder, err := filepath.Abs(cwd)
+	if err != nil {
+		return "", "", err
+	}
+	if explicit != "" {
+		target, err := roster.NormalizeRepo(explicit)
+		if err != nil {
+			return "", "", err
+		}
+		top := repoTopFn(target)
+		if top == "" {
+			return "", "", fmt.Errorf("%s ist kein Git-Repository; heddle autopilot start --repo PFAD", target)
+		}
+		return top, "", nil
+	}
+	if top := repoTopFn(folder); top != "" {
+		return top, "", nil
+	}
+	data, err := roster.Load(db)
+	if err != nil {
+		return "", "", fmt.Errorf(
+			"%s ist kein Git-Repository und der Roster ist nicht lesbar: %v; heddle autopilot start --repo PFAD",
+			folder, err)
+	}
+	team, ok := data.FirstTeam()
+	if !ok {
+		return "", "", fmt.Errorf(
+			"%s ist kein Git-Repository und der Roster nennt kein Team; heddle autopilot start --repo PFAD",
+			folder)
+	}
+	name := ""
+	if value := team.Obj.GetOr("name"); value.IsTruthy() {
+		name, _ = value.ScalarText()
+	}
+	repos, err := roster.TeamRepos(team)
+	if err != nil {
+		return "", "", err
+	}
+	for _, candidate := range repos {
+		if top := repoTopFn(candidate); top != "" {
+			return top, name, nil
+		}
+	}
+	return "", "", fmt.Errorf(
+		"%s ist kein Git-Repository und im Roster fand sich kein Git-Repo für Team %s; heddle autopilot start --repo PFAD",
+		folder, name)
 }
 
 // Stop beendet den Autopiloten und räumt die Pausemarke.
@@ -242,38 +328,102 @@ func Stop(db *store.DB) error {
 	if err != nil {
 		return err
 	}
-	end := ""
-	if value, ok := previous.Get("end"); ok {
-		end = textValue(value)
-	}
+	end := stateText(previous, "end")
 	return writeState(db, "stopped", "gestoppt", end, &line)
 }
 
-// Resume setzt den Autopiloten fort. Rückgabe: `resumed`, `not-paused` oder
-// `no-state`.
-func Resume(db *store.DB) (string, error) {
+// Ergebnisse von Resume.
+const (
+	ResumeResumed        = "resumed"
+	ResumeAlreadyRunning = "already-running"
+	ResumeRestarted      = "restarted"
+	ResumeNotRunning     = "not-running"
+	ResumeNoState        = "no-state"
+)
+
+// ResumeResult ist das Ergebnis von Resume.
+type ResumeResult struct {
+	Outcome string
+	Repo    string
+	Reason  string
+}
+
+// Resume setzt den Autopiloten fort. Läuft kein Terminal, startet Resume die
+// Schleife im gespeicherten Repo; ohne Repo meldet es ehrlich, dass nichts
+// läuft, statt den Zustand auf running zu setzen.
+func Resume(db *store.DB) (ResumeResult, error) {
 	if err := ClearPause(db); err != nil {
-		return "", err
+		return ResumeResult{}, err
 	}
 	previous := ReadState(db)
 	if previous.Len() == 0 {
-		return "no-state", nil
+		return ResumeResult{Outcome: ResumeNoState}, nil
 	}
-	if state, _ := previous.Get("state"); textValue(state) != "paused" {
-		return "not-paused", nil
-	}
-	line, err := LogLine(db, "Autopilot fortgesetzt")
+	current := stateText(previous, "state")
+	end := stateText(previous, "end")
+	live, err := hcLiveFn()
 	if err != nil {
-		return "", err
+		return ResumeResult{}, err
 	}
-	end := ""
-	if value, ok := previous.Get("end"); ok {
-		end = textValue(value)
+	if _, ok := live[AutopilotTerminal]; ok {
+		if current == "running" {
+			return ResumeResult{Outcome: ResumeAlreadyRunning}, nil
+		}
+		line, err := LogLine(db, "Autopilot fortgesetzt")
+		if err != nil {
+			return ResumeResult{}, err
+		}
+		if err := writeState(db, "running", "", end, &line); err != nil {
+			return ResumeResult{}, err
+		}
+		return ResumeResult{Outcome: ResumeResumed}, nil
 	}
-	if err := writeState(db, "running", "", end, &line); err != nil {
-		return "", err
+
+	repo := stateText(previous, "repo")
+	if repo != "" && repoTopFn(repo) != "" {
+		started, err := Start(db, resumeUntil(previous), repo, repo)
+		if err != nil {
+			return ResumeResult{}, err
+		}
+		return ResumeResult{Outcome: ResumeRestarted, Repo: started.Repo}, nil
 	}
-	return "resumed", nil
+	reason := "kein Repo im Status"
+	if repo != "" {
+		reason = repo + " ist kein Git-Repository"
+	}
+	line, err := LogLine(db, "Autopilot nicht gestartet: "+reason)
+	if err != nil {
+		return ResumeResult{}, err
+	}
+	if current != "stopped" {
+		if err := writeState(db, "stopped", "nicht gestartet: "+reason, end, &line); err != nil {
+			return ResumeResult{}, err
+		}
+	}
+	return ResumeResult{Outcome: ResumeNotRunning, Reason: reason}, nil
+}
+
+// resumeUntil liefert die Endzeit für einen Neustart: den gespeicherten Wert,
+// sonst die Uhrzeit aus `end`, sofern sie noch bevorsteht, sonst done.
+func resumeUntil(state *jsonv.Object) string {
+	if until := stateText(state, "until"); until != "" {
+		return until
+	}
+	end := strings.TrimSpace(stateText(state, "end"))
+	if end == "" {
+		return "done"
+	}
+	for _, layout := range []string{"2006-01-02T15:04", time.RFC3339} {
+		moment, err := time.ParseInLocation(layout, end, time.Local)
+		if err != nil {
+			continue
+		}
+		if moment.After(time.Now()) {
+			return moment.Format("15:04")
+		}
+		return "done"
+	}
+	return "done"
 }
 
 // isTruthyAny bildet den Wahrheitswert für die hier vorkommenden Typen ab.

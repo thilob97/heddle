@@ -227,6 +227,12 @@ func TestAbnahmeGateUndPRWahl(t *testing.T) {
 	if model.overlay == nil || model.overlay.kind != overlayDiffFile {
 		t.Fatalf("Diff-Datei = %+v", model.overlay)
 	}
+	if model.overlay.title != "Änderungen · a.go" {
+		t.Fatalf("Diff-Kopf = %q", model.overlay.title)
+	}
+	if model.overlay.subtitle != "j/k blättert · esc zurück" {
+		t.Fatalf("Diff-Hinweis = %q", model.overlay.subtitle)
+	}
 	// Zweite Datei ansehen
 	detailPressRun(t, model, tea.KeyMsg{Type: tea.KeyEscape})
 	detailPressRun(t, model, keyRunes("j"))
@@ -269,6 +275,21 @@ func TestEreignisseUndKommentareImVerlauf(t *testing.T) {
 	}
 	if commentAt > eventAt {
 		t.Fatalf("Kommentar vor Ereignis erwartet (1500 < 1600)\n%s", lines)
+	}
+}
+
+func TestVerlaufZeigtKommentarNichtDoppelt(t *testing.T) {
+	model, _, _ := detailModel(t)
+	model.detail.Extras.Events = append(model.detail.Extras.Events, EventItem{
+		At: 1500, Kind: "comment", Actor: "mensch", Text: "Bitte @ada prüfen.",
+	})
+	model.detail.cacheKey = ""
+	lines := strings.Join(model.detailLines(), "\n")
+	if strings.Contains(lines, "Kommentar ") {
+		t.Fatalf("Kommentar-Ereignis wiederholt den Kommentar:\n%s", lines)
+	}
+	if got := strings.Count(lines, "Bitte @ada prüfen."); got != 1 {
+		t.Fatalf("Kommentar kommt %d-mal vor:\n%s", got, lines)
 	}
 }
 

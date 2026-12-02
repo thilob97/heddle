@@ -285,6 +285,11 @@ func (m *Model) historySection(ticket *TicketDetail) []string {
 	}
 	if m.detail != nil && m.detail.Extras != nil {
 		for index := range m.detail.Extras.Events {
+			// Kommentare stehen bereits als eigener Block im Verlauf; das
+			// Ereignis derselben Nachricht würde sie nur wiederholen.
+			if m.detail.Extras.Events[index].Kind == "comment" {
+				continue
+			}
 			entries = append(entries, historyEntry{at: m.detail.Extras.Events[index].At,
 				event: &m.detail.Extras.Events[index]})
 		}

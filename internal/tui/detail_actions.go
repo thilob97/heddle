@@ -554,6 +554,8 @@ func (m *Model) activateOverlay() tea.Cmd {
 		return m.startAction(action)
 	case overlayDiffList:
 		overlay.kind = overlayDiffFile
+		overlay.title = "Änderungen · " + option.value
+		overlay.subtitle = "j/k blättert · esc zurück"
 		overlay.path = option.value
 		overlay.text = ""
 		overlay.err = nil

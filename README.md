@@ -59,7 +59,7 @@ CLI und Datenordner selbst (`HEDDLE_BIN`, `~/.local/bin`, Homebrew,
 curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-herdr/main/install.sh | sh
 ```
 
-## Terminal-Oberfläche
+## Terminal-Oberfläche (TUI)
 
 `heddle tui` öffnet Posteingang, Ticketliste, Board und Ticketdetail im
 Terminal; dieselbe Ablage, dieselben Lesemodelle, dieselben Schreibbefehle.
@@ -70,12 +70,46 @@ heddle tui            # Akteur für Kommentare: mensch
 heddle tui --from ich # eigener Akteur
 ```
 
-`1`/`2`/`3` wechseln die Ansicht, `j`/`k` bewegen, `enter` öffnet, `f` filtert
-nach Fabric, Team, Repo und Zuständigkeit, `/` sucht, `c` kommentiert im
-Ticket, `n` legt ein Ticket an (Satz, Vorlage oder GitHub-Issue, mit Repo- und
-Weckwahl), `ctrl+a` öffnet den Autopiloten, `:` die Kommandopalette mit allen
-Befehlen aus `heddle commands`, `?` zeigt alle Tasten, `q` beendet. Das Board
-zeigt alle sechs Statusspalten samt Prüf-/Urteilspunkten, Wartemarke und Alter.
+<img src="docs/screenshots/tui-detail.png" width="900" alt="heddle tui: Ticket T-3 in Prüfung mit Prüflauf, Verlauf und Änderungen">
+
+| Board mit allen Statusspalten | Posteingang |
+| --- | --- |
+| <img src="docs/screenshots/tui-board.png" width="450" alt="heddle tui: Board mit Entwurf, Offen, In Arbeit, Prüfung, Erledigt und Verworfen"> | <img src="docs/screenshots/tui-inbox.png" width="450" alt="heddle tui: Posteingang mit Prüfung und offener Frage"> |
+| **Verlauf und Änderungen** | **Diff-Betrachter** |
+| <img src="docs/screenshots/tui-history.png" width="450" alt="heddle tui: Verlauf, Sitzungen und Änderungen von T-3"> | <img src="docs/screenshots/tui-diff.png" width="450" alt="heddle tui: Diff-Betrachter mit farbigen Zeilen"> |
+| **Neues Ticket** | **Kommandopalette** |
+| <img src="docs/screenshots/tui-new-ticket.png" width="450" alt="heddle tui: Formular für ein neues Ticket"> | <img src="docs/screenshots/tui-palette.png" width="450" alt="heddle tui: Kommandopalette mit allen Befehlen"> |
+| **Autopilot** | **Hilfe** |
+| <img src="docs/screenshots/tui-autopilot.png" width="450" alt="heddle tui: Autopilot-Panel mit Startformular"> | <img src="docs/screenshots/tui-help.png" width="450" alt="heddle tui: Hilfe mit allen Tasten"> |
+
+[<img src="docs/videos/tui.gif" width="900" alt="heddle tui: Board, Ticket in Prüfung, Änderungen und Diff, Kommentar, zurück">](docs/videos/tui.mp4)
+– [MP4](docs/videos/tui.mp4)
+
+Im Rundgang: Board öffnen, T-3 in der Spalte Prüfung öffnen, zum Verlauf und
+zu den Änderungen blättern, den Diff ansehen, kommentieren und zum Board
+zurückkehren.
+
+| Tasten | Wirkung |
+| --- | --- |
+| `1` `2` `3` | Posteingang, Tickets, Board |
+| `tab` / `shift+tab` | nächste / vorige Ansicht |
+| `j` `k` | runter / hoch |
+| `h` `l` | Spalte links / rechts |
+| `g` `G` | Anfang / Ende |
+| `enter` | öffnen |
+| `esc` | zurück |
+| `f` `/` | Filter / Suche |
+| `r` | neu laden |
+| `c` | kommentieren |
+| `PgUp` `PgDn` | seitenweise hoch / runter |
+| `s` `a` | Status setzen / zuweisen |
+| `v` `d` `w` | prüfen / beauftragen / wecken |
+| `A` `R` `D` | abnehmen / zurückweisen / verwerfen |
+| `x` `o` `V` `C` | Diff / Anhänge / Vorschläge / Prüflauf |
+| `n` `:` `ctrl+a` | neues Ticket / Kommandopalette / Autopilot |
+| `S` `E` `u` | Autopilot starten / stoppen / fortsetzen |
+| `?` `q` | Hilfe / beenden |
+
 Farben folgen `NO_COLOR`; ab 80×24 ist die Oberfläche vollständig. Der
 Aufbau für weitere Ansichten steht in
 [`internal/tui/ARCHITECTURE.md`](internal/tui/ARCHITECTURE.md).

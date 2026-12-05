@@ -1145,21 +1145,12 @@
     },
     {
       "name": "tui",
-      "help": "Terminal-Oberfläche: Posteingang, Tickets und Board",
+      "help": "Terminal-Oberfläche heddle-tui starten (separat installiert)",
       "parser": {
         "program": "heddle tui",
-        "description": "Terminal-Oberfläche: Posteingang, Tickets und Board",
-        "options": [
-          {
-            "name": "from",
-            "flags": [
-              "--from"
-            ],
-            "label": "NAME",
-            "arity": "one",
-            "help": "Akteur für schreibende Aktionen (Standard: mensch)"
-          }
-        ],
+        "description": "Startet die separat installierte Terminal-Oberfläche heddle-tui; alle Argumente werden weitergegeben.",
+        "passthrough": true,
+        "options": [],
         "arguments": []
       }
     },

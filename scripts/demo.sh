@@ -83,14 +83,12 @@ check_size() {
 
 screenshots() {
   seed
-  render tui.tape
-  render tui-narrow.tape
   render screenshots.tape
 }
 
 videos() {
   local tape
-  for tape in tui-tour.tape new-ticket.tape comment.tape review.tape; do
+  for tape in new-ticket.tape comment.tape review.tape; do
     seed
     render "$tape"
   done

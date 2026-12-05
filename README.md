@@ -9,6 +9,17 @@ Der Name kommt vom Webstuhl: Die Litze (*heddle*) hebt gezielt einzelne Fäden
 an, damit der Schuss hindurchgeht – so wie der Orchestrator Arbeit an Agenten
 verteilt.
 
+## Teile
+
+- **heddle** (dieses Repo): Kern mit CLI, Datenbank, Lesemodellen und
+  Workflows.
+- [**heddle-herdr**](https://github.com/thilob97/heddle-herdr): Herdr-Mods für
+  Fabric-Fenster, Seitenleiste, Toast und Agentenliste.
+- [**heddle-vscode**](https://github.com/thilob97/heddle-vscode):
+  VS-Code-Erweiterung für dieselbe Ablage.
+- [**heddle-tui**](https://github.com/thilob97/heddle-tui): Terminal-Oberfläche;
+  `heddle tui` startet sie.
+
 ## Screenshots
 
 Aufgenommen mit [VHS](https://github.com/charmbracelet/vhs) im Container,
@@ -59,66 +70,26 @@ CLI und Datenordner selbst (`HEDDLE_BIN`, `~/.local/bin`, Homebrew,
 curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-herdr/main/install.sh | sh
 ```
 
-## Terminal-Oberfläche (TUI)
+## Terminal-Oberfläche (heddle-tui)
 
-`heddle tui` öffnet die Ablage im LazyGit-Stil: links ein Stapel aus
-Status, Posteingang, Tickets, Agenten und Autopilot, rechts das Hauptfenster
-mit den Reitern Ticket, Verlauf, Änderungen und Diff. Dieselbe Ablage,
-dieselben Lesemodelle, dieselben Schreibbefehle. Die Oberfläche liest ohne
-Sperre und ruft für Aktionen `heddle` selbst auf.
+`heddle tui` startet die Terminal-Oberfläche aus
+[thilob97/heddle-tui](https://github.com/thilob97/heddle-tui): links ein
+Stapel aus Status, Posteingang, Tickets, Agenten und Autopilot, rechts das
+Hauptfenster mit Ticket, Verlauf, Änderungen und Diff im LazyGit-Stil. Sie
+liest und schreibt ausschließlich über die heddle-CLI und nutzt dieselbe
+Ablage.
+
+<img src="https://raw.githubusercontent.com/thilob97/heddle-tui/main/docs/screenshots/tui-detail.png" width="900" alt="heddle-tui: Ticket im Hauptfenster mit Reitern Ticket, Verlauf, Änderungen und Diff">
 
 ```sh
-heddle tui            # Akteur für Kommentare: mensch
-heddle tui --from ich # eigener Akteur
+curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.sh | sh
+heddle tui
 ```
 
-<img src="docs/screenshots/tui-detail.png" width="900" alt="heddle tui: Ticket T-3 im Hauptfenster mit Reitern Ticket, Verlauf, Änderungen und Diff">
-
-| Übersicht mit Seitenleisten | Board im Vollbild |
-| --- | --- |
-| <img src="docs/screenshots/tui-inbox.png" width="450" alt="heddle tui: Status, Posteingang, Tickets, Agenten und Autopilot links, Ticketdetail rechts"> | <img src="docs/screenshots/tui-board.png" width="450" alt="heddle tui: Board mit allen Statusspalten im Vollbild"> |
-| **Diff-Reiter** | **Verlauf** |
-| <img src="docs/screenshots/tui-diff.png" width="450" alt="heddle tui: Diff-Reiter mit Dateiliste und farbigen Diff-Zeilen"> | <img src="docs/screenshots/tui-history.png" width="450" alt="heddle tui: Verlauf mit Kommentaren und Ereignissen von T-3"> |
-| **Befehlsprotokoll** | **Hilfe-Popup** |
-| <img src="docs/screenshots/tui-command-log.png" width="450" alt="heddle tui: Befehlsprotokoll mit ausgeführten heddle-Befehlen und Ergebnissen"> | <img src="docs/screenshots/tui-help.png" width="450" alt="heddle tui: mittiges Hilfe-Popup mit Tasten für die gewählte Leiste"> |
-| **Neues Ticket** | **Kommandopalette** |
-| <img src="docs/screenshots/tui-new-ticket.png" width="450" alt="heddle tui: Formular für ein neues Ticket"> | <img src="docs/screenshots/tui-palette.png" width="450" alt="heddle tui: Kommandopalette mit allen Befehlen"> |
-| **Autopilot** | **Schmal: 80×24** |
-| <img src="docs/screenshots/tui-autopilot.png" width="450" alt="heddle tui: Autopilot-Panel mit Startformular"> | <img src="docs/screenshots/tui-narrow.png" width="450" alt="heddle tui: kompakte Ansicht bei 80 Spalten und 24 Zeilen"> |
-
-[<img src="docs/videos/tui.gif" width="900" alt="heddle tui: Posteingang, Ticket, Diff-Reiter, Kommentar und Befehlsprotokoll">](docs/videos/tui.mp4)
-– [MP4](docs/videos/tui.mp4)
-
-Im Rundgang: Posteingang ansehen, das Ticket im Hauptfenster öffnen, mit
-`[`/`]` zum Diff-Reiter wechseln, einen Kommentar senden und den Lauf im
-Befehlsprotokoll (`@`) sehen.
-
-| Tasten | Wirkung |
-| --- | --- |
-| `1`–`5` | Status, Posteingang, Tickets, Agenten, Autopilot |
-| `tab` / `shift+tab`, `h` / `l` | nächste / vorige Leiste |
-| `j` `k` | Eintrag bewegen, im Hauptfenster blättern |
-| `g` `G` | Anfang / Ende |
-| `enter` | Hauptfenster fokussieren |
-| `esc` | zurück zur Seitenleiste, Filter löschen, Board schließen |
-| `[` `]` | Reiter Ticket · Verlauf · Änderungen · Diff |
-| `f` `/` | Filter / Suche in der aktuellen Leiste |
-| `r` | neu laden |
-| `b` `@` | Board im Vollbild / Befehlsprotokoll |
-| `c` | kommentieren |
-| `PgUp` `PgDn` | seitenweise hoch / runter |
-| `s` `a` | Status setzen / zuweisen |
-| `v` `d` `w` | prüfen / beauftragen / wecken |
-| `A` `R` `D` | abnehmen / zurückweisen / verwerfen |
-| `x` `o` `V` `C` | Diff / Anhänge / Vorschläge / Prüflauf |
-| `n` `:` `ctrl+a` | neues Ticket / Kommandopalette / Autopilot |
-| `S` `E` `u` | Autopilot starten / stoppen / fortsetzen |
-| `?` `q` | Hilfe / beenden |
-
-Farben folgen `NO_COLOR`; ab 80×24 ist die Oberfläche vollständig, unter 72
-Spalten stehen Leiste und Hauptfenster untereinander. Der Aufbau für weitere
-Ansichten steht in
-[`internal/tui/ARCHITECTURE.md`](internal/tui/ARCHITECTURE.md).
+Unter Windows richtet `install.ps1` sie ein. Ohne Installation meldet
+`heddle tui` den passenden Einzeiler. Tasten, Ansichten und Aufbau stehen in
+[`docs/`](https://github.com/thilob97/heddle-tui/tree/main/docs) des
+TUI-Repos.
 
 ## Stand
 
@@ -150,8 +121,9 @@ Die CLI ist eine dünne Schicht über Pakete mit je einer Aufgabe:
 - `internal/pipeline` startet Prüfläufe, `internal/preview` die
   Herdr-Vorschau; `internal/hc` und `internal/proc` sprechen die
   Hilfsprogramme und Prozesse an.
-- `internal/tui` ist die Terminal-Oberfläche: Lesemodelle, Aktionen über das
-  eigene Programm, Ansichten mit Bubble Tea.
+- `internal/cli/tui.go` startet die separat installierte Terminal-Oberfläche
+  `heddle-tui` und reicht alle Argumente weiter; der Kern enthält keine
+  TUI-Abhängigkeiten.
 - `internal/jsonv` ist der geordnete JSON-Wert mit Go-Formatierung.
 
 ## Betrieb

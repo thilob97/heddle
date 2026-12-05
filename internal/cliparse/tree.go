@@ -21,6 +21,9 @@ type Tree struct {
 	Arguments    []*Argument `json:"arguments,omitempty"`
 	Commands     []*Command  `json:"commands,omitempty"`
 	Groups       []Group     `json:"groups,omitempty"`
+	// Passthrough überlässt alle Argumente dem gestarteten Programm; cliparse
+	// prüft sie nicht und fängt auch -h nicht ab.
+	Passthrough bool `json:"passthrough,omitempty"`
 
 	optionByName map[string]*Option
 	optionByFlag map[string]*Option

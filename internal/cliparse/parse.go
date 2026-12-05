@@ -118,6 +118,9 @@ func (t *Tree) parse(args []string, path []string) ([]string, *Decision) {
 					"Argument %s: ungültige Auswahl: %q (erlaubt: %s)",
 					t.CommandLabel, arg, quotedList(t.commandNames()))}
 			}
+			if command.Parser.Passthrough {
+				return appendPath(path, command.Name), nil
+			}
 			return command.Parser.parse(args[i+1:], appendPath(path, command.Name))
 		}
 		positional = append(positional, arg)

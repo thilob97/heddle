@@ -1,6 +1,6 @@
 # Heddle
 
-<p align="center"><img src="assets/heddle-128.png" width="104" alt="heddle"></p>
+<p align="center"><img src="assets/heddle-logo.svg" width="420" alt="heddle"></p>
 
 Heddle ist ein Ticket-System für agentische Arbeit: Ein Mensch schreibt ein
 Ticket in einem Satz, ein Orchestrator formuliert es aus und verteilt es,

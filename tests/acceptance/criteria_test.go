@@ -156,6 +156,11 @@ func TestCriteria_volle_abnahme(t *testing.T) {
 	c.OK("accept", tid)
 	c.Equal("done", acc.Str(c.Ticket(tid), "status"))
 	c.Equal(0, len(eventsOfKind(c.Events(), "accept_forced")))
+	// Nach der Abnahme blockiert nichts mehr, die Karte entfällt.
+	evidence = criteriaEvidence(c, tid)
+	c.True(acc.Bool(evidence, "closed"), "closed erwartet")
+	c.True(acc.Bool(evidence, "acceptable"), "abgenommen")
+	c.NotContains(c.OK("show", tid).Stdout, "## Belege")
 }
 
 func TestCriteria_neuer_commit_macht_belege_veraltet(t *testing.T) {

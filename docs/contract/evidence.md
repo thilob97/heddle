@@ -79,6 +79,7 @@ heddle accept ID [--force --reason TEXT]
   "status": "review",
   "head": "9f2c1ab4e0d3…",
   "tree_dirty": false,
+  "closed": false,
   "acceptable": false,
   "blocked_by": [
     {"reason": "criterion", "criterion": "AC-2", "state": "open",
@@ -97,9 +98,12 @@ heddle accept ID [--force --reason TEXT]
 }
 ```
 
-`blocked_by[].reason` ist `criterion`, `tree_dirty` oder `head_unknown`.
+`blocked_by[].reason` ist `criterion`, `tree_dirty`, `no_worktree` oder
+`head_unknown`.
 Ohne Kriterien ist `criteria` leer, `acceptable` wahr und `head` `null`
-(heddle fragt Git dann nicht).
+(heddle fragt Git dann nicht). Bei `done` und `dropped` ist `closed` wahr,
+nichts blockiert mehr und `show` lässt die Karte weg; die Kriterien selbst
+bleiben im Ticket.
 
 ## Karte in `show`
 

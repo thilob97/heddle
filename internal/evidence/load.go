@@ -19,11 +19,22 @@ func Load(db *store.DB, ticket *jsonv.Object) (Card, error) {
 	if len(criteria) == 0 {
 		return Card{}, nil
 	}
+	if status := text(ticket, "status"); status == "done" || status == "dropped" {
+		// Nach Abnahme oder Verwerfen ist der Worktree weg; ausgewertet wird
+		// nichts mehr, die festgelegten Kriterien bleiben im Ticket.
+		card := Card{Closed: true}
+		for _, criterion := range criteria {
+			card.Results = append(card.Results, Result{Criterion: criterion, State: Open, Reason: "Ticket ist " + status})
+		}
+		return card, nil
+	}
 	in := Input{Criteria: criteria}
 	worktree := text(ticket, "worktree")
 	if worktree != "" && isDir(worktree) {
 		in.Head = reports.Head(worktree)
 		in.Dirty = Dirty(worktree)
+	} else {
+		in.NoWorktree = true
 	}
 	id := text(ticket, "id")
 	rows, err := db.PipelineRunList(&id)

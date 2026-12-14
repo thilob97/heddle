@@ -180,6 +180,8 @@ type Input struct {
 	Criteria []Criterion
 	Head     string
 	Dirty    bool
+	// NoWorktree heißt: Das Ticket hat (noch) keinen Worktree.
+	NoWorktree bool
 	// Runs sind die abgeschlossenen `verify`-Läufe des Tickets, älteste zuerst.
 	Runs []Run
 }
@@ -206,14 +208,18 @@ type Block struct {
 
 // Card ist die ausgewertete Entscheidungskarte eines Tickets.
 type Card struct {
-	Head    string
-	Dirty   bool
+	Head       string
+	Dirty      bool
+	NoWorktree bool
+	// Closed heißt: Das Ticket ist done oder dropped; es blockiert nichts
+	// mehr, und die Karte entfällt in `show`.
+	Closed  bool
 	Results []Result
 }
 
 // Evaluate wertet alle Kriterien aus.
 func Evaluate(in Input) Card {
-	card := Card{Head: in.Head, Dirty: in.Dirty}
+	card := Card{Head: in.Head, Dirty: in.Dirty, NoWorktree: in.NoWorktree}
 	runs := append([]Run(nil), in.Runs...)
 	sort.SliceStable(runs, func(i, j int) bool { return runs[i].ID < runs[j].ID })
 	for _, criterion := range in.Criteria {
@@ -308,11 +314,14 @@ func evaluate(criterion Criterion, in Input, runs []Run) Result {
 // Kriterien mit Pipeline-Schritt (für die Übergabe an den Menschen, der die
 // manuellen Kriterien erst danach bestätigt).
 func (card Card) Blocks(stepsOnly bool) []Block {
-	if len(card.Results) == 0 {
+	if len(card.Results) == 0 || card.Closed {
 		return nil
 	}
 	blocks := []Block{}
-	if card.Head == "" {
+	switch {
+	case card.NoWorktree:
+		blocks = append(blocks, Block{Reason: "no_worktree", Text: "noch kein Worktree"})
+	case card.Head == "":
 		blocks = append(blocks, Block{Reason: "head_unknown", Text: "HEAD des Worktrees ist nicht lesbar"})
 	}
 	if card.Dirty {
@@ -424,6 +433,7 @@ func (card Card) JSON(ticketID, status string) *jsonv.Object {
 		Set("status", status).
 		Set("head", nullable(card.Head)).
 		Set("tree_dirty", card.Dirty).
+		Set("closed", card.Closed).
 		Set("acceptable", len(blocks) == 0).
 		Set("blocked_by", blocked).
 		Set("criteria", criteria)
@@ -432,7 +442,7 @@ func (card Card) JSON(ticketID, status string) *jsonv.Object {
 // Text ist die menschliche Karte für `show`. Keine Zeile ist breiter als
 // 100 Zeichen; Farben braucht sie nicht.
 func (card Card) Text() string {
-	if len(card.Results) == 0 {
+	if len(card.Results) == 0 || card.Closed {
 		return ""
 	}
 	var out strings.Builder
@@ -441,6 +451,9 @@ func (card Card) Text() string {
 		tree = "uncommittete Änderungen"
 	}
 	header := fmt.Sprintf("Abnahme · HEAD %s · %s", shortHead(card.Head), tree)
+	if card.NoWorktree {
+		header = "Abnahme · noch kein Worktree"
+	}
 	out.WriteString(header + "\n")
 	out.WriteString(strings.Repeat("─", 72) + "\n")
 	for _, result := range card.Results {

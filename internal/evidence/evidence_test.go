@@ -99,6 +99,13 @@ func TestBlocksUndUebergabe(t *testing.T) {
 	if got := Summary(blocks); got != "AC-2 offen" {
 		t.Fatalf("Summary %q", got)
 	}
+	early := Evaluate(Input{NoWorktree: true, Criteria: []Criterion{unit()}})
+	if got := Summary(early.Blocks(false)); got != "noch kein Worktree, AC-1 offen" {
+		t.Fatalf("ohne Worktree: %q", got)
+	}
+	if !strings.Contains(early.Text(), "Abnahme · noch kein Worktree") {
+		t.Fatalf("Kopfzeile ohne Worktree:\n%s", early.Text())
+	}
 	if (Card{}).Blocks(false) != nil {
 		t.Fatal("ohne Kriterien keine Blockade")
 	}

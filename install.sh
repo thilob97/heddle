@@ -278,7 +278,9 @@ fi
 if [ "$tui" = 0 ]; then
 	:
 elif [ -n "$from_dir" ]; then
-	[ "$tui" = 1 ] && warn "--with-tui braucht Netzwerk; offline später: $target tui --install"
+	if [ "$tui" = 1 ]; then
+		warn "--with-tui braucht Netzwerk; offline später: $target tui --install"
+	fi
 elif [ "$tui" = 1 ] || [ -x "$dir/heddle-tui" ]; then
 	note ""
 	if ! curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.sh |

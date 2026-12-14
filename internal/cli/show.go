@@ -3,8 +3,10 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/evidence"
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/store"
@@ -46,9 +48,14 @@ func cmdShow(args []string, env Env) error {
 		return err
 	}
 	waits := index.Waits(ticket, events, reviewer, now)
+	card, err := evidence.Load(db, ticket)
+	if err != nil {
+		return err
+	}
 	if p.switches["--json"] {
 		ticket.Set("cost", cost)
 		ticket.Set("waits", waits)
+		ticket.Set("evidence", card.JSON(row.ID, textField(ticket, "status")))
 		subagents.AttachSessions(db, ticket, now)
 		text, err := jsonv.MarshalString(ticket)
 		if err != nil {
@@ -71,8 +78,21 @@ func cmdShow(args []string, env Env) error {
 		all = append(all, child)
 	}
 	children := index.ChildrenOf(all, row.ID)
-	fmt.Fprint(env.Stdout, index.TicketText(ticket, children, cost, waits, events))
+	fmt.Fprint(env.Stdout, withCard(index.TicketText(ticket, children, cost, waits, events), card.Text()))
 	return nil
+}
+
+// withCard setzt die Abnahmekarte vor den Verlauf; ohne Kriterien bleibt der
+// Text unverändert.
+func withCard(text, card string) string {
+	if card == "" {
+		return text
+	}
+	section := "## Belege\n\n" + card
+	if before, after, found := strings.Cut(text, "\n## Verlauf\n"); found {
+		return before + "\n" + section + "\n## Verlauf\n" + after
+	}
+	return strings.TrimRight(text, "\n") + "\n\n" + section
 }
 
 // asUserError macht aus einem erwarteten Ablagefehler den CLI-Fehler.

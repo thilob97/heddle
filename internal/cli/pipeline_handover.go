@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/thilob97/heddle/internal/evidence"
 	"github.com/thilob97/heddle/internal/index"
 	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
@@ -121,6 +122,15 @@ func cmdHandover(args []string, env Env) error {
 				reasons = append(reasons, fmt.Sprintf(
 					"Urteil gilt für HEAD %s, Worktree-HEAD ist %s", short(verdictHead), short(head)))
 			}
+		}
+		// Abnahmekriterien mit Pipeline-Schritt müssen auf diesem HEAD grün
+		// sein; manuelle bestätigt der Mensch erst nach der Übergabe.
+		card, err := evidence.Load(db, shell.ticket)
+		if err != nil {
+			return err
+		}
+		for _, block := range card.Blocks(true) {
+			reasons = append(reasons, "Abnahmekriterium "+block.Text)
 		}
 	}
 	children, err := openChildrenShell(db, shell.id)

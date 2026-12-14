@@ -98,10 +98,15 @@ TUI-Repos.
 heddle ist eigenständig: Alle Befehle des Vertrags laufen nativ; `version`
 meldet Version, Build-Datum und Commit aus den Build-Angaben.
 
-- Datenbank: `$HEDDLE_HOME/heddle.db` (SQLite, Schema 5), Standard
-  `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`). Eine Datenbank
-  mit anderem Schema wird nicht geöffnet; `heddle migrate` legt eine frische
-  Datenbank an oder meldet den Stand der bestehenden.
+- Datenbank: `$HEDDLE_HOME/heddle.db` (SQLite, Schema 6), Standard
+  `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`). Eine Ablage ab
+  Schema 5 zieht jeder Befehl nach einem Update selbst hoch: Migrationen
+  ändern Schema und mitgelieferte Inhalte (etwa den Orchestrator-Prompt),
+  vorher sichert heddle die Datenbank nach `$HEDDLE_HOME/backups/`. Eigene
+  Änderungen bleiben erhalten; ein Schritt ergänzt sie höchstens.
+  `heddle migrate` legt eine frische Datenbank an, zieht hoch und meldet den
+  Stand; `--json` nennt auch den Verlauf aller Schritte. Ältere Ablagen und
+  Ablagen eines neueren heddle werden nicht geöffnet.
 - Der Vertrag unter `docs/contract/` wird von heddle selbst erzeugt:
   `make contract` schreibt den Befehlskatalog (`heddle commands --json`), den
   Kommandobaum und das Schema einer frischen Ablage.
@@ -407,6 +412,14 @@ make dist           # tar.gz/zip, deb, rpm und checksums.txt nach dist/
 make contract       # docs/contract/ aus heddle selbst erzeugen
 make demo           # Screenshots und Videos aus docs/tapes neu aufnehmen
 ```
+
+**Migrationen:** Ändert ein Release Schema oder mitgelieferte Inhalte, hängt
+es einen Schritt an `Migrations` in `internal/store/migrations.go` an (nächste
+Nummer, nie umnummerieren) und trägt denselben Endstand in `schemaStatements`
+bzw. `freshPrompts` ein. `TestMigrationenErgebenFrischeAblage` vergleicht eine
+hochgezogene Schema-5-Ablage (`internal/store/testdata/schema-v5.sql`) mit
+einer frischen. Schritte laufen in einer Transaktion und dürfen Inhalte, die
+der Mensch geändert hat, nicht überschreiben.
 
 **Echte Daten:** Ohne `HEDDLE_HOME` liest heddle die echte Ablage unter
 `~/.local/share/heddle`. Tests setzen `HEDDLE_TEST_GUARD=1`; dann verweigert

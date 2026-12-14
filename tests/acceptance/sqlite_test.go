@@ -118,7 +118,7 @@ func TestSqlite_alte_datenbank_wird_abgelehnt(t *testing.T) {
 	conn.Close()
 
 	result := c.Fail("list")
-	c.Contains(result.Stderr, fmt.Sprintf("%s: Schema 4 wird nicht unterstützt (erwartet 5)", path))
+	c.Contains(result.Stderr, fmt.Sprintf("%s: Schema 4 wird nicht unterstützt (erwartet 6)", path))
 }
 
 func TestSqlite_zwei_schreiber_verlieren_keine_aenderung(t *testing.T) {
@@ -350,4 +350,48 @@ func TestSqlite_anhang_als_blob_mit_cache_pfad(t *testing.T) {
 	entry := acc.Objs(c.TicketModel(tid), "attachments")[0]
 	c.Equal(rel, acc.Str(entry, "path"))
 	c.Equal(rel, acc.Str(entry, "cache_path"))
+}
+
+func TestSqlite_alte_ablage_wird_beim_naechsten_befehl_migriert(t *testing.T) {
+	t.Parallel()
+	c := acc.NewCase(t)
+	path := filepath.Join(c.Home, "heddle.db")
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Remove(path + suffix)
+	}
+	conn := sqliteOpen(t, path)
+	schema, err := os.ReadFile("../../internal/store/testdata/schema-v5.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(schema), "CREATE TABLE sqlite_sequence(name,seq);", "")
+	for _, statement := range []string{text, "PRAGMA user_version=5",
+		"INSERT INTO prompts(path,text,updated_at) VALUES ('prompts/orchestrator.md','# Eigener Orchestrator\n',1)"} {
+		if _, err := conn.Exec(statement); err != nil {
+			t.Fatalf("Schema 5: %v", err)
+		}
+	}
+	conn.Close()
+
+	migrated := c.OK("migrate").Stdout
+	c.Contains(migrated, "Datenbank migriert: "+path+" (Schema 5 → 6)")
+	c.Contains(migrated, "6 orchestrator-prompt-abnahmekriterien: prompts/orchestrator.md um den Abschnitt ergänzt")
+	c.Contains(migrated, "Sicherung: ")
+	check := sqliteOpen(t, path)
+	var prompt string
+	if err := check.QueryRow("SELECT text FROM prompts WHERE path='prompts/orchestrator.md'").Scan(&prompt); err != nil {
+		t.Fatal(err)
+	}
+	check.Close()
+	c.Contains(prompt, "# Eigener Orchestrator")
+	c.Contains(prompt, "--from orchestrator")
+	payload := acc.DecodeAny(c, c.OK("migrate", "--json").Stdout).(map[string]any)
+	c.Equal("current", acc.Str(payload, "status"))
+	c.Equal(6, acc.Int(payload, "schema"))
+	history := acc.Objs(payload, "history")
+	c.Equal(1, len(history))
+	c.Equal("orchestrator-prompt-abnahmekriterien", acc.Str(history[0], "name"))
+	c.Contains(acc.Str(history[0], "note"), "um den Abschnitt ergänzt")
+	backups, _ := filepath.Glob(filepath.Join(c.Home, "backups", "fabric-*.db"))
+	c.True(len(backups) >= 1, "Sicherung vor der Migration fehlt")
 }

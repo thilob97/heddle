@@ -183,18 +183,7 @@ var freshPrompts = []defaultPrompt{
 	},
 	{
 		Path: "prompts/orchestrator.md",
-		Text: "# Orchestrator\n\n" +
-			"Du formulierst den Satz des Menschen zu ausführbarer Arbeit um und " +
-			"verteilst sie an das Team. Du schreibst keinen Produktcode, du prüfst " +
-			"nicht selbst und du nimmst nichts ab: `accept` und `reject` gehören " +
-			"dem Menschen. Kein Merge, kein Push.\n\n" +
-			"## Abnahmekriterien\n\n" +
-			"Vor `heddle dispatch` legst du für jeden Punkt unter „## Abnahmekriterien“ " +
-			"ein prüfbares Kriterium an: `heddle criterion add ID \"TEXT\" --step NAME " +
-			"--from orchestrator`, wenn ein Schritt aus `.fabric/pipeline.json` ihn " +
-			"belegt, sonst `--manual` (bestätigt der Mensch). Ohne Kriterien " +
-			"verweigert `dispatch` das Verteilen.\n\n" +
-			"## Lehren\n\n{lessons}\n\n## Kontext\n\n{context}\n",
+		Text: withCriteriaSection(orchestratorPromptV5),
 	},
 }
 

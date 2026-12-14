@@ -11,7 +11,8 @@ Der Orchestrator **muss** beim Ausformulieren je Punkt unter
 „## Abnahmekriterien“ ein Kriterium anlegen: `dispatch` verweigert Tickets
 ohne festgelegte Kriterien, der Autostart nennt sie mit „keine festgelegten
 Abnahmekriterien“. Die Roster-Einstellung `require_criteria` (Standard an;
-`heddle settings set require_criteria aus`) schaltet diese Pflicht ab.
+`heddle settings set require_criteria aus`) schaltet diese Pflicht ab. Bestehende Ablagen bekommen den Abschnitt „## Abnahmekriterien“ im
+Orchestrator-Prompt über die Migration auf Schema 6.
 
 ## Ablage
 

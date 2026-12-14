@@ -195,6 +195,33 @@ func (db *DB) AttachmentModels(rawID string) ([]AttachmentModel, error) {
 	return out, rows.Err()
 }
 
+// RequireCriteriaSetting ist der Roster-Schlüssel, der festgelegte
+// Abnahmekriterien vor `dispatch` verlangt (Standard: an).
+const RequireCriteriaSetting = "require_criteria"
+
+// RequireCriteria meldet, ob `dispatch` festgelegte Abnahmekriterien
+// verlangt. Nur ein ausdrückliches `false` im Roster schaltet es ab.
+func (db *DB) RequireCriteria() bool {
+	raw, found, err := db.ConfigGet(RosterKey)
+	if err != nil || !found {
+		return true
+	}
+	parsed, err := jsonv.Parse([]byte(raw))
+	if err != nil {
+		return true
+	}
+	object, ok := parsed.(*jsonv.Object)
+	if !ok {
+		return true
+	}
+	value, ok := object.Get(RequireCriteriaSetting)
+	if !ok {
+		return true
+	}
+	flag, isBool := value.(bool)
+	return !isBool || flag
+}
+
 // AttachmentCacheSetting ist der Roster-Schlüssel des Anhang-Cache-Ordners.
 const AttachmentCacheSetting = "attachment_cache"
 

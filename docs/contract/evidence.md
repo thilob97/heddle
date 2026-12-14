@@ -4,8 +4,14 @@ Ein Ticket kann maschinell prüfbare Abnahmekriterien tragen. heddle wertet sie
 bei jedem Lesen gegen die vorhandenen Prüfläufe und den HEAD des Worktrees
 aus; gespeichert wird nur, was der Mensch festgelegt oder bestätigt hat.
 
-**Leitregel:** Der Mensch legt fest, *was* geprüft wird. Agenten belegen nur,
-*dass* es geprüft wurde.
+**Leitregel:** Orchestrator und Mensch legen fest, *was* geprüft wird;
+Umsetzer und Prüfer belegen nur, *dass* es geprüft wurde.
+
+Der Orchestrator **muss** beim Ausformulieren je Punkt unter
+„## Abnahmekriterien“ ein Kriterium anlegen: `dispatch` verweigert Tickets
+ohne festgelegte Kriterien, der Autostart nennt sie mit „keine festgelegten
+Abnahmekriterien“. Die Roster-Einstellung `require_criteria` (Standard an;
+`heddle settings set require_criteria aus`) schaltet diese Pflicht ab.
 
 ## Ablage
 
@@ -57,8 +63,10 @@ heddle accept ID [--force --reason TEXT]
 - Ab Status `doing` sind Kriterien eingefroren; ändern nur mit
   `--unlock --reason`. Das Ereignis `criterion` trägt dann
   `entsperrt: <Grund>`.
-- Agenten aus dem Roster (`--from zap`) werden bei `add`, `edit`, `rm` und
-  `confirm` abgewiesen.
+- `add`, `edit` und `rm` dürfen der Mensch (`mensch` oder ein Name außerhalb
+  des Rosters) und der Orchestrator (`--from orchestrator`). Entsperren
+  (`--unlock`) und `confirm` darf nur der Mensch. Alle anderen Agenten aus dem
+  Roster (`--from zap`) werden abgewiesen.
 - `confirm` gilt nur für manuelle Kriterien und verlangt einen sauberen
   Worktree.
 - `handover` verlangt, dass alle Schritt-Kriterien `met` sind; manuelle

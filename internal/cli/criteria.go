@@ -1,6 +1,8 @@
 // `criterion`: Abnahmekriterien eines Tickets festlegen, ändern, entfernen,
-// bestätigen und zeigen. Der Mensch legt fest, was geprüft wird; Agenten
-// dürfen Kriterien weder schreiben noch manuell bestätigen.
+// bestätigen und zeigen. Der Orchestrator legt beim Ausformulieren je Punkt
+// der Checkliste ein Kriterium an (Pflicht vor `dispatch`), der Mensch darf es
+// jederzeit. Umsetzer und Prüfer dürfen Kriterien weder schreiben noch
+// manuell bestätigen; entsperren und bestätigen bleibt beim Menschen.
 package cli
 
 import (
@@ -187,7 +189,7 @@ func criterionConfirm(args []string, env Env) error {
 		return err
 	}
 	defer db.Close()
-	if err := refuseAgent(db, actor, "manuelle Kriterien bestätigt der Mensch"); err != nil {
+	if err := refuseAgent(db, actor, false, "manuelle Kriterien bestätigt der Mensch"); err != nil {
 		return err
 	}
 	var line string
@@ -316,7 +318,8 @@ func writeCriteria(p parsed, env Env, rawID string, change func(*criteriaWrite) 
 		return err
 	}
 	defer db.Close()
-	if err := refuseAgent(db, actor, "Abnahmekriterien legt der Mensch fest"); err != nil {
+	if err := refuseAgent(db, actor, !unlock,
+		"Abnahmekriterien legen Orchestrator und Mensch fest; entsperren darf nur der Mensch"); err != nil {
 		return err
 	}
 	var line string
@@ -408,10 +411,10 @@ func resolveStep(ticket *jsonv.Object, rawName string) (string, string, error) {
 }
 
 // refuseAgent weist Agenten aus dem Roster ab; der Mensch und unbekannte
-// Namen dürfen schreiben.
-func refuseAgent(db *store.DB, actor, why string) error {
+// Namen dürfen schreiben, der Orchestrator nur mit `orchestrator`.
+func refuseAgent(db *store.DB, actor string, orchestrator bool, why string) error {
 	name := strings.ToLower(strings.TrimSpace(actor))
-	if name == "mensch" {
+	if name == "mensch" || (orchestrator && name == "orchestrator") {
 		return nil
 	}
 	data, err := wake.LoadRosterOptional(db)

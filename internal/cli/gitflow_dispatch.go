@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/evidence"
 	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/hc"
 	"github.com/thilob97/heddle/internal/index"
@@ -148,6 +149,13 @@ func dispatchTicket(db *store.DB, ticket *jsonv.Object,
 	if !hasCriteria(textField(ticket, "body")) {
 		return dispatchResult{}, fmt.Errorf(
 			"%s: Abschnitt „## Abnahmekriterien“ fehlt oder ist leer", id)
+	}
+	// Jeder Punkt der Checkliste wird vor dem Verteilen ein prüfbares
+	// Kriterium; das legt der Orchestrator beim Ausformulieren an.
+	if db.RequireCriteria() && len(evidence.Criteria(ticket)) == 0 {
+		return dispatchResult{}, fmt.Errorf(
+			"%s: keine Abnahmekriterien festgelegt; je Punkt der Checkliste "+
+				"heddle criterion add %s TEXT (--step NAME | --manual) --from orchestrator", id, id)
 	}
 	blockers, err := openBlockers(db, ticket)
 	if err != nil {
@@ -495,6 +503,8 @@ func autostart(db *store.DB, ids []string, env Env) error {
 			reason = "kein Repo"
 		} else if !hasCriteria(textField(ticket, "body")) {
 			reason = "keine Abnahmekriterien"
+		} else if db.RequireCriteria() && len(evidence.Criteria(ticket)) == 0 {
+			reason = "keine festgelegten Abnahmekriterien (heddle criterion add)"
 		}
 		if reason != "" {
 			rev, revErr := ticketRevision(ticket)

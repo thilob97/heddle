@@ -108,14 +108,17 @@ meldet Version, Build-Datum und Commit aus den Build-Angaben.
 
 ## Abnahmekriterien mit Belegen
 
-Der Mensch legt fest, *was* geprüft wird; Agenten belegen nur, *dass* es
-geprüft wurde. Ein Kriterium verweist entweder auf einen Schritt aus
-`.fabric/pipeline.json` der Basis (heddle merkt sich das Kommando beim
-Festlegen) oder wird vom Menschen manuell bestätigt:
+Der Orchestrator legt beim Ausformulieren für jeden Punkt der Checkliste
+„## Abnahmekriterien“ ein prüfbares Kriterium an; ohne festgelegte Kriterien
+verweigert `dispatch` das Verteilen (`heddle settings set require_criteria aus`
+schaltet das ab). Umsetzer und Prüfer belegen nur, *dass* geprüft wurde. Ein
+Kriterium verweist entweder auf einen Schritt aus `.fabric/pipeline.json` der
+Basis (heddle merkt sich das Kommando beim Festlegen) oder wird vom Menschen
+manuell bestätigt:
 
 ```sh
-heddle criterion add T-12 "Import schreibt nach /movies" --step unit --from mensch
-heddle criterion add T-12 "Logs sind lesbar" --manual --from mensch
+heddle criterion add T-12 "Import schreibt nach /movies" --step unit --from orchestrator
+heddle criterion add T-12 "Logs sind lesbar" --manual --from orchestrator
 heddle verify T-12                      # Pipeline im Worktree, wie bisher
 heddle criterion confirm T-12 AC-2 --note "Logs angesehen" --from mensch
 heddle show T-12                        # Abschnitt „Belege“ mit der Karte
@@ -125,10 +128,11 @@ heddle accept T-12                      # verweigert, solange etwas fehlt
 Ein Kriterium ist nur erfüllt, wenn der jüngste Prüflauf im Worktree des
 Tickets auf dem aktuellen HEAD grün war, mit unverändertem Kommando und ohne
 uncommittete Änderungen. Ab `doing` sind Kriterien eingefroren
-(`--unlock --reason`). `handover` verlangt grüne Schritt-Kriterien,
-`accept` alle; `accept --force --reason` nimmt trotzdem ab und schreibt
-`accept_forced` in den Verlauf. Agenten aus dem Roster dürfen Kriterien
-weder festlegen noch bestätigen. `show --json` liefert die Karte als
+(`--unlock --reason`, nur der Mensch). `handover` verlangt grüne
+Schritt-Kriterien, `accept` alle; `accept --force --reason` nimmt trotzdem ab
+und schreibt `accept_forced` in den Verlauf. Umsetzer und Prüfer aus dem
+Roster dürfen Kriterien weder festlegen noch bestätigen; bestätigen darf nur
+der Mensch. `show --json` liefert die Karte als
 `evidence` (Schema `heddle.evidence/1`); Einzelheiten stehen in
 [`docs/contract/evidence.md`](docs/contract/evidence.md). Tickets ohne
 Kriterien verhalten sich wie bisher.

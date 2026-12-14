@@ -4,10 +4,11 @@
 # Lädt das passende Release-Archiv von GitHub, prüft die SHA-256-Summe und
 # legt die ausführbare Datei atomar nach ~/.local/bin/heddle. Danach richtet er
 # – außer mit --no-watcher – den Wächter ein (macOS: launchd, Linux:
-# systemd-Timer). Ein erneuter Lauf ist das Update.
+# systemd-Timer). Ein erneuter Lauf ist das Update; ein vorhandenes
+# heddle-tui im selben Ordner wird dabei mitaktualisiert.
 #
 #   sh install.sh [--version vX.Y.Z] [--dir DIR] [--from-dir DIR]
-#                 [--no-watcher] [--uninstall] [-h]
+#                 [--no-watcher] [--with-tui | --no-tui] [--uninstall] [-h]
 set -eu
 
 repo=thilob97/heddle
@@ -17,6 +18,8 @@ dir="$HOME/.local/bin"
 from_dir=""
 watcher=1
 uninstall=0
+# tui: auto = vorhandenes heddle-tui mitaktualisieren, 1 = immer, 0 = nie.
+tui=auto
 
 usage() {
 	cat <<'EOF'
@@ -31,6 +34,9 @@ Optionen:
   --from-dir DIR    Offline installieren: Archiv und checksums.txt aus DIR
                     (z. B. dist/), ohne Netzwerk
   --no-watcher      Wächter nicht einrichten
+  --with-tui        heddle-tui mitinstallieren (sonst nur mitaktualisieren,
+                    wenn es schon im Zielordner liegt)
+  --no-tui          heddle-tui nicht anfassen
   --uninstall       Wächter entfernen und ~/.local/bin/heddle löschen;
                     die Daten bleiben erhalten
   -h, --help        Diese Hilfe
@@ -95,6 +101,14 @@ while [ $# -gt 0 ]; do
 		;;
 	--no-watcher)
 		watcher=0
+		shift
+		;;
+	--with-tui)
+		tui=1
+		shift
+		;;
+	--no-tui)
+		tui=0
 		shift
 		;;
 	--uninstall)
@@ -256,4 +270,21 @@ if [ "$watcher" = 1 ]; then
 	fi
 else
 	note "Wächter nicht eingerichtet (--no-watcher). Später: $target tick --install"
+fi
+
+# heddle-tui hat einen eigenen Installer; ein Update von heddle zieht ein
+# vorhandenes heddle-tui im selben Ordner mit, damit Kern und Oberfläche
+# zusammenpassen. Offline (--from-dir) bleibt heddle-tui unberührt.
+if [ "$tui" = 0 ]; then
+	:
+elif [ -n "$from_dir" ]; then
+	if [ "$tui" = 1 ]; then
+		warn "--with-tui braucht Netzwerk; offline später: $target tui --install"
+	fi
+elif [ "$tui" = 1 ] || [ -x "$dir/heddle-tui" ]; then
+	note ""
+	if ! curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.sh |
+		sh -s -- --dir "$dir"; then
+		warn "heddle-tui ließ sich nicht aktualisieren; später: $target tui --install"
+	fi
 fi

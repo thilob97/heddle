@@ -124,10 +124,10 @@
   "heddle template set": "Aufruf: heddle template set [-h] --text T --from NAME NAME\n\nVorlage speichern\n\nArgumente:\n  NAME\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --text T\n  --from NAME\n",
   "heddle template show": "Aufruf: heddle template show [-h] NAME\n\nVorlage roh ausgeben\n\nArgumente:\n  NAME  z. B. bug, feature, refactor, chore\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n",
   "heddle tick": "Aufruf: heddle tick [-h] [--dry-run] [--install | --uninstall]\n\nStillstand prüfen, wecken oder melden\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --dry-run    nur zeigen, nichts schreiben und niemanden wecken\n  --install    Wächter (launchd bzw. systemd, alle 60 s) installieren\n  --uninstall  Wächter entfernen\n",
-  "heddle tui": "Aufruf: heddle tui [-h]\n\nStartet die separat installierte Terminal-Oberfläche heddle-tui; alle Argumente werden weitergegeben.\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n",
+  "heddle tui": "Aufruf: heddle tui [-h]\n\nStartet die separat installierte Terminal-Oberfläche heddle-tui; alle Argumente werden weitergegeben. heddle tui --install installiert oder aktualisiert heddle-tui neben heddle.\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n",
   "heddle verdict": "Aufruf: heddle verdict [-h] --from NAME [--head SHA] ID URTEIL ZUSAMMENFASSUNG\n\nUrteil des Prüfers auf den HEAD schreiben\n\nArgumente:\n  ID\n  URTEIL\n  ZUSAMMENFASSUNG\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --from NAME\n  --head SHA   geprüfter Commit; bricht ab, wenn der Worktree-HEAD davon abweicht\n",
   "heddle verify": "Aufruf: heddle verify [-h] [--from NAME] ID\n\nPrüfskript im Worktree ausführen und checks setzen\n\nArgumente:\n  ID\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --from NAME  Akteur des Ereignisses, Standard: Zuständiger\n",
-  "heddle version": "Aufruf: heddle version [-h]\n\nVersion und Git-HEAD des Fabric-Codes\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n",
+  "heddle version": "Aufruf: heddle version [-h] [--json]\n\nVersion und Git-HEAD des Fabric-Codes\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n  --json      Handshake für Oberflächen: Version, Schema, Vertrags-Hash, Fähigkeiten\n",
   "heddle wake": "Aufruf: heddle wake [-h] --from NAME ID NAME [TEXT]\n\nWecken von Hand, gleiche Regeln wie bei Erwähnungen\n\nArgumente:\n  ID\n  NAME\n  TEXT\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --from NAME\n"
  },
  "80": {
@@ -255,10 +255,10 @@
   "heddle template set": "Aufruf: heddle template set [-h] --text T --from NAME NAME\n\nVorlage speichern\n\nArgumente:\n  NAME\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --text T\n  --from NAME\n",
   "heddle template show": "Aufruf: heddle template show [-h] NAME\n\nVorlage roh ausgeben\n\nArgumente:\n  NAME  z. B. bug, feature, refactor, chore\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n",
   "heddle tick": "Aufruf: heddle tick [-h] [--dry-run] [--install | --uninstall]\n\nStillstand prüfen, wecken oder melden\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --dry-run    nur zeigen, nichts schreiben und niemanden wecken\n  --install    Wächter (launchd bzw. systemd, alle 60 s) installieren\n  --uninstall  Wächter entfernen\n",
-  "heddle tui": "Aufruf: heddle tui [-h]\n\nStartet die separat installierte Terminal-Oberfläche heddle-tui; alle Argumente\nwerden weitergegeben.\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n",
+  "heddle tui": "Aufruf: heddle tui [-h]\n\nStartet die separat installierte Terminal-Oberfläche heddle-tui; alle Argumente\nwerden weitergegeben. heddle tui --install installiert oder aktualisiert\nheddle-tui neben heddle.\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n",
   "heddle verdict": "Aufruf: heddle verdict [-h] --from NAME [--head SHA] ID URTEIL ZUSAMMENFASSUNG\n\nUrteil des Prüfers auf den HEAD schreiben\n\nArgumente:\n  ID\n  URTEIL\n  ZUSAMMENFASSUNG\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --from NAME\n  --head SHA   geprüfter Commit; bricht ab, wenn der Worktree-HEAD davon\n               abweicht\n",
   "heddle verify": "Aufruf: heddle verify [-h] [--from NAME] ID\n\nPrüfskript im Worktree ausführen und checks setzen\n\nArgumente:\n  ID\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --from NAME  Akteur des Ereignisses, Standard: Zuständiger\n",
-  "heddle version": "Aufruf: heddle version [-h]\n\nVersion und Git-HEAD des Fabric-Codes\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n",
+  "heddle version": "Aufruf: heddle version [-h] [--json]\n\nVersion und Git-HEAD des Fabric-Codes\n\nOptionen:\n  -h, --help  Hilfe anzeigen\n  --json      Handshake für Oberflächen: Version, Schema, Vertrags-Hash,\n              Fähigkeiten\n",
   "heddle wake": "Aufruf: heddle wake [-h] --from NAME ID NAME [TEXT]\n\nWecken von Hand, gleiche Regeln wie bei Erwähnungen\n\nArgumente:\n  ID\n  NAME\n  TEXT\n\nOptionen:\n  -h, --help   Hilfe anzeigen\n  --from NAME\n"
  }
 }

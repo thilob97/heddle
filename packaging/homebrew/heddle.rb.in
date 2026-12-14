@@ -43,6 +43,10 @@ class Heddle < Formula
     <<~EOS
       Den Wächter richtet jede Benutzerin selbst ein:
         heddle tick --install
+
+      Die Terminal-Oberfläche liegt im selben Tap; brew upgrade heddle
+      aktualisiert sie mit:
+        brew install thilob97/heddle/heddle-tui
     EOS
   end
 

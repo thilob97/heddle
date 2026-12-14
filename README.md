@@ -81,15 +81,21 @@ Hauptfenster mit Ticket, Verlauf, Änderungen und Diff im LazyGit-Stil. Sie
 liest und schreibt ausschließlich über die heddle-CLI und nutzt dieselbe
 Ablage.
 
-<img src="https://raw.githubusercontent.com/thilob97/heddle-tui/main/docs/screenshots/tui-detail.png" width="900" alt="heddle-tui: Ticket im Hauptfenster mit Reitern Ticket, Verlauf, Änderungen und Diff">
+<img src="docs/screenshots/tui-detail.png" width="900" alt="heddle-tui: Ticket im Hauptfenster mit Reitern Ticket, Verlauf, Änderungen und Diff">
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.sh | sh
+heddle tui --install   # heddle-tui neben heddle installieren oder aktualisieren
 heddle tui
 ```
 
-Unter Windows richtet `install.ps1` sie ein. Ohne Installation meldet
-`heddle tui` den passenden Einzeiler. Tasten, Ansichten und Aufbau stehen in
+`heddle tui --install` ruft den Installer von heddle-tui für den Ordner von
+heddle auf (Windows: `install.ps1`). Danach aktualisiert jeder Lauf von
+`install.sh` bzw. `install.ps1` ein vorhandenes heddle-tui im selben Ordner
+mit (`--with-tui` installiert es gleich mit, `--no-tui` lässt es aus). Mit
+Homebrew: `brew install thilob97/heddle/heddle-tui`; `brew upgrade heddle`
+zieht es mit. Beim Start prüft heddle-tui `heddle version --json` (Version,
+Schema, Vertrags-Hash und Fähigkeiten wie `criteria`) und meldet ein zu altes
+heddle, statt fehlerhafte Ausgaben zu zeigen. Tasten, Ansichten und Aufbau stehen in
 [`docs/`](https://github.com/thilob97/heddle-tui/tree/main/docs) des
 TUI-Repos.
 

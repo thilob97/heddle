@@ -245,3 +245,49 @@ func TestCriteria_ohne_kriterien_unveraendert(t *testing.T) {
 	c.Contains(c.OK("criterion", "list", tid).Stdout, "keine Kriterien hinterlegt")
 	c.OK("accept", tid)
 }
+
+func TestCriteria_orchestrator_legt_an_aber_entsperrt_und_bestaetigt_nicht(t *testing.T) {
+	t.Parallel()
+	c := acc.NewCase(t)
+	repo := c.MakeRepo("repo")
+	c.WriteFile(filepath.Join(repo, ".fabric", "pipeline.json"), criteriaPipeline)
+	c.GitOut(repo, "add", ".fabric/pipeline.json")
+	c.GitOut(repo, "commit", "-qm", "Pipeline")
+	tid := c.NewIn("Etwas", repo, "")
+	c.OK("assign", tid, "zap", "--from", "mensch")
+	c.OK("edit", tid, "--body",
+		"## Ziel\nEtwas.\n\n## Abnahmekriterien\n- [ ] Tests grün\n- [ ] Logs lesbar\n\n## Grenzen\nkeine",
+		"--from", "orchestrator")
+	c.OK("criterion", "add", tid, "Tests grün", "--step", "unit", "--from", "orchestrator")
+	c.OK("criterion", "add", tid, "Logs lesbar", "--manual", "--from", "orchestrator")
+	c.OK("criterion", "edit", tid, "AC-2", "--text", "Logs sind lesbar", "--from", "orchestrator")
+	criteria := acc.Objs(c.Ticket(tid), "criteria")
+	c.Equal(2, len(criteria))
+	c.Equal("orchestrator", acc.Str(criteria[0], "by"))
+	c.OK("dispatch", tid, "--from", "orchestrator")
+	result := c.Fail("criterion", "edit", tid, "AC-1", "--text", "x", "--unlock",
+		"--reason", "anders", "--from", "orchestrator")
+	c.Contains(result.Stderr, "entsperren darf nur der Mensch")
+	result = c.Fail("criterion", "confirm", tid, "AC-2", "--note", "ok", "--from", "orchestrator")
+	c.Contains(result.Stderr, "manuelle Kriterien bestätigt der Mensch")
+}
+
+func TestCriteria_dispatch_verlangt_festgelegte_kriterien(t *testing.T) {
+	t.Parallel()
+	c := acc.NewCase(t)
+	c.OK("settings", "set", "require_criteria", "an", "--from", "mensch")
+	repo := c.MakeRepo("repo")
+	tid := c.NewIn("Ohne Kriterien", repo, "")
+	c.OK("assign", tid, "zap", "--from", "mensch")
+	c.OK("edit", tid, "--body",
+		"## Ziel\nEtwas.\n\n## Abnahmekriterien\n- [ ] es läuft\n\n## Grenzen\nkeine", "--from", "mensch")
+	result := c.Fail("dispatch", tid, "--from", "orchestrator")
+	c.Contains(result.Stderr, "keine Abnahmekriterien festgelegt")
+	c.Contains(result.Stderr, "heddle criterion add "+tid)
+	c.Equal("draft", acc.Str(c.Ticket(tid), "status"))
+	c.OK("criterion", "add", tid, "es läuft", "--manual", "--from", "orchestrator")
+	c.OK("dispatch", tid, "--from", "orchestrator")
+	c.OK("settings", "set", "require_criteria", "aus", "--from", "mensch")
+	c.Contains(c.Fail("settings", "set", "require_criteria", "vielleicht", "--from", "mensch").Stderr,
+		"require_criteria braucht an oder aus")
+}

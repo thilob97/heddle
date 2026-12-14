@@ -1342,6 +1342,8 @@ func (c *Case) WriteRoster(overrides map[string]any) map[string]any {
 	data := map[string]any{
 		"max_sessions": 4,
 		"reviewer":     "ada",
+		// Abnahmekriterien vor dispatch prüft criteria_test.go eigens.
+		"require_criteria": false,
 		"orchestrator": map[string]any{
 			"argv":   []any{"true"},
 			"prompt": "prompts/orchestrator.md",

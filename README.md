@@ -98,24 +98,32 @@ TUI-Repos.
 heddle ist eigenständig: Alle Befehle des Vertrags laufen nativ; `version`
 meldet Version, Build-Datum und Commit aus den Build-Angaben.
 
-- Datenbank: `$HEDDLE_HOME/heddle.db` (SQLite, Schema 5), Standard
-  `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`). Eine Datenbank
-  mit anderem Schema wird nicht geöffnet; `heddle migrate` legt eine frische
-  Datenbank an oder meldet den Stand der bestehenden.
+- Datenbank: `$HEDDLE_HOME/heddle.db` (SQLite, Schema 6), Standard
+  `~/.local/share/heddle` (Windows: `%LOCALAPPDATA%\heddle`). Eine Ablage ab
+  Schema 5 zieht jeder Befehl nach einem Update selbst hoch: Migrationen
+  ändern Schema und mitgelieferte Inhalte (etwa den Orchestrator-Prompt),
+  vorher sichert heddle die Datenbank nach `$HEDDLE_HOME/backups/`. Eigene
+  Änderungen bleiben erhalten; ein Schritt ergänzt sie höchstens.
+  `heddle migrate` legt eine frische Datenbank an, zieht hoch und meldet den
+  Stand; `--json` nennt auch den Verlauf aller Schritte. Ältere Ablagen und
+  Ablagen eines neueren heddle werden nicht geöffnet.
 - Der Vertrag unter `docs/contract/` wird von heddle selbst erzeugt:
   `make contract` schreibt den Befehlskatalog (`heddle commands --json`), den
   Kommandobaum und das Schema einer frischen Ablage.
 
 ## Abnahmekriterien mit Belegen
 
-Der Mensch legt fest, *was* geprüft wird; Agenten belegen nur, *dass* es
-geprüft wurde. Ein Kriterium verweist entweder auf einen Schritt aus
-`.fabric/pipeline.json` der Basis (heddle merkt sich das Kommando beim
-Festlegen) oder wird vom Menschen manuell bestätigt:
+Der Orchestrator legt beim Ausformulieren für jeden Punkt der Checkliste
+„## Abnahmekriterien“ ein prüfbares Kriterium an; ohne festgelegte Kriterien
+verweigert `dispatch` das Verteilen (`heddle settings set require_criteria aus`
+schaltet das ab). Umsetzer und Prüfer belegen nur, *dass* geprüft wurde. Ein
+Kriterium verweist entweder auf einen Schritt aus `.fabric/pipeline.json` der
+Basis (heddle merkt sich das Kommando beim Festlegen) oder wird vom Menschen
+manuell bestätigt:
 
 ```sh
-heddle criterion add T-12 "Import schreibt nach /movies" --step unit --from mensch
-heddle criterion add T-12 "Logs sind lesbar" --manual --from mensch
+heddle criterion add T-12 "Import schreibt nach /movies" --step unit --from orchestrator
+heddle criterion add T-12 "Logs sind lesbar" --manual --from orchestrator
 heddle verify T-12                      # Pipeline im Worktree, wie bisher
 heddle criterion confirm T-12 AC-2 --note "Logs angesehen" --from mensch
 heddle show T-12                        # Abschnitt „Belege“ mit der Karte
@@ -125,10 +133,11 @@ heddle accept T-12                      # verweigert, solange etwas fehlt
 Ein Kriterium ist nur erfüllt, wenn der jüngste Prüflauf im Worktree des
 Tickets auf dem aktuellen HEAD grün war, mit unverändertem Kommando und ohne
 uncommittete Änderungen. Ab `doing` sind Kriterien eingefroren
-(`--unlock --reason`). `handover` verlangt grüne Schritt-Kriterien,
-`accept` alle; `accept --force --reason` nimmt trotzdem ab und schreibt
-`accept_forced` in den Verlauf. Agenten aus dem Roster dürfen Kriterien
-weder festlegen noch bestätigen. `show --json` liefert die Karte als
+(`--unlock --reason`, nur der Mensch). `handover` verlangt grüne
+Schritt-Kriterien, `accept` alle; `accept --force --reason` nimmt trotzdem ab
+und schreibt `accept_forced` in den Verlauf. Umsetzer und Prüfer aus dem
+Roster dürfen Kriterien weder festlegen noch bestätigen; bestätigen darf nur
+der Mensch. `show --json` liefert die Karte als
 `evidence` (Schema `heddle.evidence/1`); Einzelheiten stehen in
 [`docs/contract/evidence.md`](docs/contract/evidence.md). Tickets ohne
 Kriterien verhalten sich wie bisher.
@@ -403,6 +412,14 @@ make dist           # tar.gz/zip, deb, rpm und checksums.txt nach dist/
 make contract       # docs/contract/ aus heddle selbst erzeugen
 make demo           # Screenshots und Videos aus docs/tapes neu aufnehmen
 ```
+
+**Migrationen:** Ändert ein Release Schema oder mitgelieferte Inhalte, hängt
+es einen Schritt an `Migrations` in `internal/store/migrations.go` an (nächste
+Nummer, nie umnummerieren) und trägt denselben Endstand in `schemaStatements`
+bzw. `freshPrompts` ein. `TestMigrationenErgebenFrischeAblage` vergleicht eine
+hochgezogene Schema-5-Ablage (`internal/store/testdata/schema-v5.sql`) mit
+einer frischen. Schritte laufen in einer Transaktion und dürfen Inhalte, die
+der Mensch geändert hat, nicht überschreiben.
 
 **Echte Daten:** Ohne `HEDDLE_HOME` liest heddle die echte Ablage unter
 `~/.local/share/heddle`. Tests setzen `HEDDLE_TEST_GUARD=1`; dann verweigert

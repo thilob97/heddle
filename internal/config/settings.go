@@ -46,7 +46,7 @@ var orchestratorKeys = []struct {
 // Settings sind die erlaubten Schlüssel in der Reihenfolge der Fehlermeldung.
 var Settings = func() []string {
 	keys := []string{"max_sessions", "reviewer", "orchestrator_argv",
-		"max_sessions_total", "max_verify", "context_limit", "attachment_cache"}
+		"max_sessions_total", "max_verify", "context_limit", "attachment_cache", "require_criteria"}
 	keys = append(keys, tickKeys...)
 	for _, entry := range orchestratorKeys {
 		keys = append(keys, entry.Key)
@@ -138,6 +138,23 @@ func SetSetting(db *store.DB, actor, key, value string, team *string) (string, e
 				return "", err
 			}
 			text = "max_verify: " + oldText + " → " + strconv.Itoa(number)
+		case "require_criteria":
+			var flag bool
+			switch strings.ToLower(strings.TrimSpace(raw)) {
+			case "true", "on", "an", "1", "ja":
+				flag = true
+			case "false", "off", "aus", "0", "nein":
+				flag = false
+			default:
+				return "", failf("require_criteria braucht an oder aus, nicht %s", raw)
+			}
+			old := root.GetOr(key)
+			root.Set(key, roster.Boolean(flag))
+			oldText, err := valueOrDash(old)
+			if err != nil {
+				return "", err
+			}
+			text = "require_criteria: " + oldText + " → " + strconv.FormatBool(flag)
 		case "attachment_cache":
 			value := strings.TrimSpace(raw)
 			if value == "" {

@@ -183,12 +183,7 @@ var freshPrompts = []defaultPrompt{
 	},
 	{
 		Path: "prompts/orchestrator.md",
-		Text: "# Orchestrator\n\n" +
-			"Du formulierst den Satz des Menschen zu ausführbarer Arbeit um und " +
-			"verteilst sie an das Team. Du schreibst keinen Produktcode, du prüfst " +
-			"nicht selbst und du nimmst nichts ab: `accept` und `reject` gehören " +
-			"dem Menschen. Kein Merge, kein Push.\n\n" +
-			"## Lehren\n\n{lessons}\n\n## Kontext\n\n{context}\n",
+		Text: withCriteriaSection(orchestratorPromptV5),
 	},
 }
 

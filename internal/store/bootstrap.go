@@ -12,10 +12,16 @@ import (
 	"github.com/thilob97/heddle/internal/filelock"
 )
 
-// MigrateReport beschreibt, was `heddle migrate` vorgefunden hat.
+// MigrateReport beschreibt, was `heddle migrate` vorgefunden hat: angelegt,
+// aktuell oder migriert, mit den Schritten dieses Aufrufs und der Sicherung.
 type MigrateReport struct {
-	Status string
-	DB     string
+	Status  string
+	DB      string
+	Schema  int
+	From    int
+	Applied []AppliedMigration
+	Backup  string
+	History []AppliedMigration
 }
 
 // Paths einer Ablage.
@@ -49,20 +55,27 @@ func requireSchema(path string) error {
 	return nil
 }
 
-// Ensure legt eine fehlende Datenbank an und prüft sonst ihre Schema-Version.
+// Ensure legt eine fehlende Datenbank an und hebt eine bestehende über die
+// Migrationen auf die aktuelle Schema-Version.
 func Ensure(home string) error {
 	if err := os.MkdirAll(home, 0o777); err != nil {
 		return err
 	}
 	if fileExists(dbPath(home)) {
-		return requireSchema(dbPath(home))
+		_, _, err := upgrade(home)
+		return err
 	}
-	return withFileLock(home, func() error {
+	err := withFileLock(home, func() error {
 		if fileExists(dbPath(home)) {
-			return requireSchema(dbPath(home))
+			return nil
 		}
 		return installEmpty(home)
 	})
+	if err != nil {
+		return err
+	}
+	_, _, err = upgrade(home)
+	return err
 }
 
 // Migrate legt eine fehlende Datenbank an oder meldet den Stand der
@@ -71,13 +84,23 @@ func Migrate(home string) (MigrateReport, error) {
 	if err := os.MkdirAll(home, 0o777); err != nil {
 		return MigrateReport{}, err
 	}
-	report := MigrateReport{DB: dbPath(home)}
+	report := MigrateReport{DB: dbPath(home), Schema: SchemaVersion}
 	if fileExists(dbPath(home)) {
-		if err := requireSchema(report.DB); err != nil {
+		from, err := schemaVersionOf(report.DB)
+		if err != nil {
 			return report, err
 		}
+		applied, backup, err := upgrade(home)
+		if err != nil {
+			return report, err
+		}
+		report.From, report.Applied, report.Backup = from, applied, backup
 		report.Status = "current"
-		return report, nil
+		if len(applied) > 0 {
+			report.Status = "migrated"
+		}
+		report.History, err = MigrationHistory(home)
+		return report, err
 	}
 	err := withFileLock(home, func() error {
 		if fileExists(report.DB) {
@@ -90,6 +113,7 @@ func Migrate(home string) (MigrateReport, error) {
 	if err != nil {
 		return MigrateReport{}, err
 	}
+	report.From = SchemaVersion
 	return report, nil
 }
 

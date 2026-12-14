@@ -18,8 +18,9 @@ import (
 	"github.com/thilob97/heddle/internal/envconfig"
 )
 
-// SchemaVersion ist die Version (`PRAGMA user_version`), die heddle versteht.
-const SchemaVersion = 5
+// SchemaVersion ist die Version (`PRAGMA user_version`), die heddle versteht:
+// BaseSchemaVersion plus die Schritte in Migrations (migrations.go).
+const SchemaVersion = 6
 
 // Home liefert den Datenordner. In Tests (HEDDLE_TEST_GUARD) muss HEDDLE_HOME
 // unter einem Temp-Ordner liegen: dort laufen nie die echten Daten.

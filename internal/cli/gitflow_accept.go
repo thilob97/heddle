@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/thilob97/heddle/internal/clock"
+	"github.com/thilob97/heddle/internal/evidence"
 	"github.com/thilob97/heddle/internal/gitflow"
 	"github.com/thilob97/heddle/internal/jsonv"
 	"github.com/thilob97/heddle/internal/lifecycle"
@@ -27,11 +28,19 @@ func init() {
 
 // cmdAccept nimmt ein Ticket ab: Prüfung, Merge und PR.
 func cmdAccept(args []string, env Env) error {
-	p, err := parse(args, spec{switches: []string{"--pr-only"}})
+	p, err := parse(args, spec{switches: []string{"--pr-only", "--force"}, values: []string{"--reason"}})
 	if err != nil || len(p.rest) != 1 {
 		return errUsage
 	}
 	prOnly := p.switches["--pr-only"]
+	force := p.switches["--force"]
+	forceReason := strings.TrimSpace(p.values["--reason"])
+	if force && forceReason == "" {
+		return UserError{"--force braucht --reason TEXT: warum ohne vollständige Belege?"}
+	}
+	if !force && forceReason != "" {
+		return UserError{"--reason gilt nur zusammen mit --force"}
+	}
 	db, err := openDB()
 	if err != nil {
 		return err
@@ -134,6 +143,34 @@ func cmdAccept(args []string, env Env) error {
 		return UserError{fmt.Sprintf(
 			"%s: --pr-only braucht einen GitHub-Remote (origin) und eine "+
 				"gh-Anmeldung (gh auth status)", id)}
+	}
+
+	// Abnahmekriterien: Beim ersten Anlauf müssen alle auf dem Review-HEAD
+	// belegt sein. Ein wiederaufgenommener Anlauf (Schritte vorhanden) prüft
+	// nicht erneut, weil Merge und Aufräumen den Worktree verändern.
+	if !noChange && steps.Len() == 0 {
+		card, err := evidence.Load(db, ticket)
+		if err != nil {
+			return err
+		}
+		if blocks := card.Blocks(false); len(blocks) > 0 {
+			if !force {
+				lines := make([]string, 0, len(blocks))
+				for _, block := range blocks {
+					lines = append(lines, "  - "+block.Text)
+				}
+				return UserError{fmt.Sprintf(
+					"%s: Abnahme verweigert, Kriterien nicht belegt:\n%s\n"+
+						"heddle show %s zeigt die Karte; --force --reason TEXT nimmt trotzdem ab",
+					id, strings.Join(lines, "\n"), id)}
+			}
+			stageEvent(&events, "accept_forced", id, "mensch", short(reviewHead),
+				evidence.Summary(blocks), forceReason)
+			if err := commit(); err != nil {
+				return ticketError(err)
+			}
+			fmt.Fprintf(env.Stderr, "%s: Abnahme erzwungen trotz: %s\n", id, evidence.Summary(blocks))
+		}
 	}
 
 	if noChange {

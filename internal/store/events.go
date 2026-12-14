@@ -18,7 +18,7 @@ var EventKinds = map[string]bool{
 	"verdict": true, "handover": true, "accept": true, "accept_noop": true,
 	"reject": true, "drop": true, "orchestrator": true, "config": true,
 	"tick": true, "pr": true, "lesson": true, "flow": true, "decision": true,
-	"session_ended": true,
+	"session_ended": true, "criterion": true, "accept_forced": true,
 }
 
 // AppendEvent prüft die Art und fügt die Zeile mit `at = now_ms()` ein. Ein

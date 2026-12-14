@@ -885,6 +885,275 @@
       }
     },
     {
+      "name": "criterion",
+      "help": "Abnahmekriterien festlegen, bestätigen und zeigen",
+      "parser": {
+        "program": "heddle criterion",
+        "description": "Abnahmekriterien festlegen, bestätigen und zeigen",
+        "command_label": "AKTION",
+        "options": [],
+        "arguments": [],
+        "commands": [
+          {
+            "name": "add",
+            "help": "Kriterium anlegen, belegt durch einen Pipeline-Schritt oder manuell",
+            "parser": {
+              "program": "heddle criterion add",
+              "description": "Kriterium anlegen, belegt durch einen Pipeline-Schritt oder manuell",
+              "options": [
+                {
+                  "name": "from",
+                  "flags": [
+                    "--from"
+                  ],
+                  "label": "NAME",
+                  "arity": "one",
+                  "required": true
+                },
+                {
+                  "name": "step",
+                  "flags": [
+                    "--step"
+                  ],
+                  "label": "NAME",
+                  "arity": "one",
+                  "help": "Schritt aus .fabric/pipeline.json der Basis"
+                },
+                {
+                  "name": "manual",
+                  "flags": [
+                    "--manual"
+                  ],
+                  "arity": "none",
+                  "help": "belegt durch Bestätigung des Menschen"
+                },
+                {
+                  "name": "unlock",
+                  "flags": [
+                    "--unlock"
+                  ],
+                  "arity": "none",
+                  "help": "ab doing eingefrorene Kriterien ändern; braucht --reason"
+                },
+                {
+                  "name": "reason",
+                  "flags": [
+                    "--reason"
+                  ],
+                  "label": "TEXT",
+                  "arity": "one",
+                  "help": "Begründung für --unlock"
+                }
+              ],
+              "arguments": [
+                {
+                  "name": "id",
+                  "label": "ID",
+                  "arity": "one"
+                },
+                {
+                  "name": "text",
+                  "label": "TEXT",
+                  "arity": "one"
+                }
+              ]
+            }
+          },
+          {
+            "name": "edit",
+            "help": "Kriterium ändern; alte Belege verfallen",
+            "parser": {
+              "program": "heddle criterion edit",
+              "description": "Kriterium ändern; alte Belege verfallen",
+              "options": [
+                {
+                  "name": "from",
+                  "flags": [
+                    "--from"
+                  ],
+                  "label": "NAME",
+                  "arity": "one",
+                  "required": true
+                },
+                {
+                  "name": "text",
+                  "flags": [
+                    "--text"
+                  ],
+                  "label": "TEXT",
+                  "arity": "one",
+                  "help": "neuer Text"
+                },
+                {
+                  "name": "step",
+                  "flags": [
+                    "--step"
+                  ],
+                  "label": "NAME",
+                  "arity": "one",
+                  "help": "Schritt aus .fabric/pipeline.json der Basis"
+                },
+                {
+                  "name": "manual",
+                  "flags": [
+                    "--manual"
+                  ],
+                  "arity": "none",
+                  "help": "künftig manuell bestätigen"
+                },
+                {
+                  "name": "unlock",
+                  "flags": [
+                    "--unlock"
+                  ],
+                  "arity": "none",
+                  "help": "ab doing eingefrorene Kriterien ändern; braucht --reason"
+                },
+                {
+                  "name": "reason",
+                  "flags": [
+                    "--reason"
+                  ],
+                  "label": "TEXT",
+                  "arity": "one",
+                  "help": "Begründung für --unlock"
+                }
+              ],
+              "arguments": [
+                {
+                  "name": "id",
+                  "label": "ID",
+                  "arity": "one"
+                },
+                {
+                  "name": "criterion",
+                  "label": "KRITERIUM",
+                  "arity": "one",
+                  "help": "z. B. AC-2"
+                }
+              ]
+            }
+          },
+          {
+            "name": "rm",
+            "help": "Kriterium entfernen",
+            "parser": {
+              "program": "heddle criterion rm",
+              "description": "Kriterium entfernen",
+              "options": [
+                {
+                  "name": "from",
+                  "flags": [
+                    "--from"
+                  ],
+                  "label": "NAME",
+                  "arity": "one",
+                  "required": true
+                },
+                {
+                  "name": "unlock",
+                  "flags": [
+                    "--unlock"
+                  ],
+                  "arity": "none",
+                  "help": "ab doing eingefrorene Kriterien ändern; braucht --reason"
+                },
+                {
+                  "name": "reason",
+                  "flags": [
+                    "--reason"
+                  ],
+                  "label": "TEXT",
+                  "arity": "one",
+                  "help": "Begründung für --unlock"
+                }
+              ],
+              "arguments": [
+                {
+                  "name": "id",
+                  "label": "ID",
+                  "arity": "one"
+                },
+                {
+                  "name": "criterion",
+                  "label": "KRITERIUM",
+                  "arity": "one",
+                  "help": "z. B. AC-2"
+                }
+              ]
+            }
+          },
+          {
+            "name": "confirm",
+            "help": "Manuelles Kriterium auf dem aktuellen HEAD bestätigen",
+            "parser": {
+              "program": "heddle criterion confirm",
+              "description": "Manuelles Kriterium auf dem aktuellen HEAD bestätigen",
+              "options": [
+                {
+                  "name": "from",
+                  "flags": [
+                    "--from"
+                  ],
+                  "label": "NAME",
+                  "arity": "one",
+                  "required": true
+                },
+                {
+                  "name": "note",
+                  "flags": [
+                    "--note"
+                  ],
+                  "label": "TEXT",
+                  "arity": "one",
+                  "required": true,
+                  "help": "was geprüft wurde"
+                }
+              ],
+              "arguments": [
+                {
+                  "name": "id",
+                  "label": "ID",
+                  "arity": "one"
+                },
+                {
+                  "name": "criterion",
+                  "label": "KRITERIUM",
+                  "arity": "one",
+                  "help": "z. B. AC-2"
+                }
+              ]
+            }
+          },
+          {
+            "name": "list",
+            "help": "Kriterien mit Zustand und Beleg zeigen",
+            "parser": {
+              "program": "heddle criterion list",
+              "description": "Kriterien mit Zustand und Beleg zeigen",
+              "options": [
+                {
+                  "name": "json",
+                  "flags": [
+                    "--json"
+                  ],
+                  "arity": "none",
+                  "help": "maschinenlesbare Ausgabe"
+                }
+              ],
+              "arguments": [
+                {
+                  "name": "id",
+                  "label": "ID",
+                  "arity": "one"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "accept",
       "help": "Abnahme durch den Menschen: per PR oder lokal mergen, aufräumen, done",
       "parser": {
@@ -898,6 +1167,23 @@
             ],
             "arity": "none",
             "help": "nur GitHub-PR öffnen, nicht mergen (Status bleibt review)"
+          },
+          {
+            "name": "force",
+            "flags": [
+              "--force"
+            ],
+            "arity": "none",
+            "help": "trotz unbelegter Kriterien abnehmen; braucht --reason"
+          },
+          {
+            "name": "reason",
+            "flags": [
+              "--reason"
+            ],
+            "label": "TEXT",
+            "arity": "one",
+            "help": "Begründung für --force"
           }
         ],
         "arguments": [

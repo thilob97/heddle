@@ -2,6 +2,8 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,13 +20,27 @@ var (
 	tuiExecutable = selfpath.Executable
 	tuiLookPath   = exec.LookPath
 	tuiRun        = runTUIProcess
+	tuiInstallRun = runInstaller
 )
 
-// cmdTUI startet heddle-tui und gibt alle Argumente unverändert weiter. Die
-// Version prüft heddle-tui selbst; heddle setzt nur HEDDLE_BIN auf das eigene
-// Programm, damit die Oberfläche dieselbe CLI und Ablage nutzt.
+// tuiInstallerURL ist der Installer von heddle-tui je Plattform.
+func tuiInstallerURL(goos string) string {
+	if goos == "windows" {
+		return "https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.ps1"
+	}
+	return "https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.sh"
+}
+
+// cmdTUI startet heddle-tui und gibt alle Argumente unverändert weiter.
+// heddle-tui prüft beim Start `heddle version --json`; heddle setzt nur
+// HEDDLE_BIN auf das eigene Programm, damit die Oberfläche dieselbe CLI und
+// Ablage nutzt. `heddle tui --install` installiert oder aktualisiert
+// heddle-tui neben heddle.
 func cmdTUI(args []string, env Env) error {
 	self := tuiExecutable()
+	if len(args) == 1 && args[0] == "--install" {
+		return installTUI(self, env)
+	}
 	path, ok := findHeddleTUI(self)
 	if !ok {
 		return UserError{Msg: installTUIHint()}
@@ -81,14 +97,64 @@ func tuiEnvironment(environ []string, self string) []string {
 	return append(out, "HEDDLE_BIN="+self)
 }
 
-// installTUIHint nennt den plattformgerechten Einzeiler.
+// installTUIHint nennt den Weg über heddle selbst und den Einzeiler.
 func installTUIHint() string {
 	if runtime.GOOS == "windows" {
-		return "heddle-tui ist nicht installiert. Installieren: " +
-			"irm https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.ps1 | iex"
+		return "heddle-tui ist nicht installiert. Installieren: heddle tui --install " +
+			"(oder: irm " + tuiInstallerURL("windows") + " | iex)"
 	}
-	return "heddle-tui ist nicht installiert. Installieren: " +
-		"curl -fsSL https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.sh | sh"
+	return "heddle-tui ist nicht installiert. Installieren: heddle tui --install " +
+		"(oder: curl -fsSL " + tuiInstallerURL(runtime.GOOS) + " | sh)"
+}
+
+// homebrewPath erkennt ein von Homebrew verwaltetes heddle; dort gehört
+// heddle-tui ebenfalls in Homebrew.
+func homebrewPath(path string) bool {
+	slash := filepath.ToSlash(path)
+	return strings.Contains(slash, "/Cellar/") || strings.HasPrefix(slash, "/opt/homebrew/") ||
+		strings.Contains(slash, "/.linuxbrew/") || strings.Contains(slash, "/linuxbrew/")
+}
+
+// tuiInstallCommand baut den Aufruf des heddle-tui-Installers für den Ordner.
+func tuiInstallCommand(goos, dir string) []string {
+	if goos == "windows" {
+		script := "& ([scriptblock]::Create((Invoke-RestMethod '" + tuiInstallerURL(goos) + "'))) -Dir '" +
+			strings.ReplaceAll(dir, "'", "''") + "'"
+		return []string{"powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script}
+	}
+	return []string{"/bin/sh", "-c", `curl -fsSL "$1" | sh -s -- --dir "$2"`, "sh", tuiInstallerURL(goos), dir}
+}
+
+// installTUI installiert oder aktualisiert heddle-tui: neben einem
+// gefundenen heddle-tui, sonst neben heddle. Bei Homebrew nennt es den
+// brew-Befehl, statt in den Cellar zu schreiben.
+func installTUI(self string, env Env) error {
+	dir := filepath.Dir(self)
+	if existing, ok := findHeddleTUI(self); ok {
+		dir = filepath.Dir(existing)
+	}
+	if homebrewPath(self) || homebrewPath(dir) {
+		return UserError{Msg: "heddle kommt aus Homebrew; heddle-tui ebenso: " +
+			"brew install thilob97/heddle/heddle-tui (brew upgrade heddle aktualisiert es mit)"}
+	}
+	command := tuiInstallCommand(runtime.GOOS, dir)
+	fmt.Fprintf(env.Stderr, "heddle-tui wird nach %s installiert …\n", dir)
+	return tuiInstallRun(command, env)
+}
+
+// runInstaller führt den Installer mit Terminal-Ausgabe aus und reicht den
+// Exit-Code weiter.
+func runInstaller(command []string, env Env) error {
+	run := exec.Command(command[0], command[1:]...)
+	run.Stdin = os.Stdin
+	run.Stdout = env.Stdout
+	run.Stderr = env.Stderr
+	err := run.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return ExitError{Code: exit.ExitCode()}
+	}
+	return err
 }
 
 // tuiBinaryName hängt unter Windows die Endung .exe an.
@@ -122,7 +188,7 @@ func isTUIExecutable(path string) bool {
 		return false
 	}
 	if runtime.GOOS == "windows" {
-		return true
+		return strings.EqualFold(filepath.Ext(path), ".exe")
 	}
 	return info.Mode().Perm()&0o111 != 0
 }

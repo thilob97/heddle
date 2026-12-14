@@ -1434,7 +1434,7 @@
       "help": "Terminal-Oberfläche heddle-tui starten (separat installiert)",
       "parser": {
         "program": "heddle tui",
-        "description": "Startet die separat installierte Terminal-Oberfläche heddle-tui; alle Argumente werden weitergegeben.",
+        "description": "Startet die separat installierte Terminal-Oberfläche heddle-tui; alle Argumente werden weitergegeben. heddle tui --install installiert oder aktualisiert heddle-tui neben heddle.",
         "passthrough": true,
         "options": [],
         "arguments": []
@@ -3790,7 +3790,16 @@
       "parser": {
         "program": "heddle version",
         "description": "Version und Git-HEAD des Fabric-Codes",
-        "options": [],
+        "options": [
+          {
+            "name": "json",
+            "flags": [
+              "--json"
+            ],
+            "arity": "none",
+            "help": "Handshake für Oberflächen: Version, Schema, Vertrags-Hash, Fähigkeiten"
+          }
+        ],
         "arguments": []
       }
     },

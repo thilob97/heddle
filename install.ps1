@@ -7,11 +7,13 @@ Holt das passende Release-Archiv von GitHub, prueft die SHA-256-Summe und legt
 heddle.exe samt heddlew.exe atomar nach %LOCALAPPDATA%\Programs\heddle. Danach
 richtet das Skript - ausser mit -NoWatcher - den Waechter ein
 (Aufgabenplanung) und ergaenzt den Zielordner im PATH des Benutzers. Ein
-erneuter Lauf ist das Update.
+erneuter Lauf ist das Update; ein vorhandenes heddle-tui.exe im selben Ordner
+wird dabei mitaktualisiert.
 
 Beim Einzeiler (irm ... | iex) lassen sich die Optionen ueber
 HEDDLE_INSTALL_VERSION, HEDDLE_INSTALL_DIR, HEDDLE_INSTALL_FROM_DIR,
-HEDDLE_INSTALL_NO_WATCHER und HEDDLE_INSTALL_UNINSTALL setzen.
+HEDDLE_INSTALL_NO_WATCHER, HEDDLE_INSTALL_WITH_TUI, HEDDLE_INSTALL_NO_TUI und
+HEDDLE_INSTALL_UNINSTALL setzen.
 
 .PARAMETER Version
 Release-Tag wie v0.4.0 (Standard: neuestes Release).
@@ -25,6 +27,13 @@ ohne Netzwerk.
 
 .PARAMETER NoWatcher
 Waechter nicht einrichten.
+
+.PARAMETER WithTui
+heddle-tui mitinstallieren (sonst nur mitaktualisieren, wenn es schon im
+Zielordner liegt).
+
+.PARAMETER NoTui
+heddle-tui nicht anfassen.
 
 .PARAMETER Uninstall
 Waechter entfernen, Dateien und PATH-Eintrag loeschen; die Daten bleiben.
@@ -47,6 +56,8 @@ param(
     [string]$Dir = '',
     [string]$FromDir = '',
     [switch]$NoWatcher,
+    [switch]$WithTui,
+    [switch]$NoTui,
     [switch]$Uninstall
 )
 
@@ -87,6 +98,10 @@ $noWatcher = $NoWatcher.IsPresent -or
     ($env:HEDDLE_INSTALL_NO_WATCHER -match '^(?i:1|true|yes|on)$')
 $uninstall = $Uninstall.IsPresent -or
     ($env:HEDDLE_INSTALL_UNINSTALL -match '^(?i:1|true|yes|on)$')
+$withTui = $WithTui.IsPresent -or
+    ($env:HEDDLE_INSTALL_WITH_TUI -match '^(?i:1|true|yes|on)$')
+$noTui = $NoTui.IsPresent -or
+    ($env:HEDDLE_INSTALL_NO_TUI -match '^(?i:1|true|yes|on)$')
 
 function Resolve-LatestTag {
     $request = [System.Net.HttpWebRequest]::Create("$releases/latest")
@@ -487,6 +502,28 @@ else {
     }
     catch {
         Write-Warning "W${ae}chter lie${ss} sich nicht einrichten; sp${ae}ter nachholen: `"$exe`" tick --install"
+    }
+}
+
+# heddle-tui hat einen eigenen Installer; ein Update von heddle zieht ein
+# vorhandenes heddle-tui.exe im selben Ordner mit. Offline bleibt es unberuehrt.
+$tuiExe = Join-Path $dirFull 'heddle-tui.exe'
+if ($noTui) {
+    # nichts
+}
+elseif (-not [string]::IsNullOrWhiteSpace($FromDir)) {
+    if ($withTui) {
+        Write-Warning "-WithTui braucht Netzwerk; offline sp${ae}ter: `"$exe`" tui --install"
+    }
+}
+elseif ($withTui -or (Test-Path -LiteralPath $tuiExe -PathType Leaf)) {
+    Write-Output ''
+    try {
+        $tuiScript = Invoke-RestMethod 'https://raw.githubusercontent.com/thilob97/heddle-tui/main/install.ps1'
+        & ([scriptblock]::Create($tuiScript)) -Dir $dirFull
+    }
+    catch {
+        Write-Warning "heddle-tui lie${ss} sich nicht aktualisieren; sp${ae}ter: `"$exe`" tui --install"
     }
 }
 $global:LASTEXITCODE = 0

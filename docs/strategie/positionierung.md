@@ -1,6 +1,6 @@
 # Positionierung: heddle als Nachweis-Schicht für Agenten-Arbeit
 
-Stand: Dezember 2026 · Status: Vorschlag zur Diskussion
+Stand: Dezember 2026 · Status: beschlossen, Meilensteine 1–3 umgesetzt
 
 ## Kurzfassung
 
@@ -12,10 +12,21 @@ Abnahme**: Kriterien, die vor dem Start feststehen, Belege, die an einen
 bestimmten Commit gebunden sind, und ein Ledger, an dem nichts nachträglich
 geändert wird.
 
-Vorschlag: Diesen Kern als eigenständige, runner-unabhängige Schicht
-herauslösen – offenes Format `heddle.evidence/1`, GitHub-Check mit
-Abnahme-Karte, Export für Audits. Englisch zuerst. Alles andere bleibt
-Eigenbedarf und wird nicht als Produkt vermarktet.
+Beschluss: Diesen Kern als eigenständige, runner-unabhängige Schicht
+herauslösen – **heddle-evidence**: offenes Format `heddle.evidence/1`,
+GitHub-Check mit Abnahme-Karte, Prüfung von Audit-Exporten. Englisch zuerst.
+Alles andere bleibt Eigenbedarf und wird nicht als Produkt vermarktet.
+
+## Namen
+
+| Gruppe | Repo | Rolle |
+|---|---|---|
+| Kern | `heddle` | CLI, Ablage, Workflows; einzige Quelle der Daten |
+| Oberflächen | `heddle-tui`, `heddle-herdr`, `heddle-vscode` | zeigen die Ablage, nur über die CLI |
+| Integrationen | `heddle-evidence` | tragen Ergebnisse nach außen; laufen ohne Ablage |
+
+„heddle-core“ entfällt: Der Kern heißt schon `heddle`, ein zweiter Name
+dafür würde verwirren.
 
 ## Ausgangslage
 
@@ -70,35 +81,39 @@ Nicht Zielgruppe: Teams, die nur schneller mehr Agenten starten wollen.
 
 ## Roadmap
 
-### Meilenstein 1 – Abnahme-Karte im Pull Request
+### Meilenstein 1 – Abnahme-Karte im Pull Request ✅
 
 Ziel: Ein PR zeigt pro Kriterium Zustand, Beleg und Commit, und ein
 Required Check blockiert den Merge, solange die Karte nicht abnehmbar ist.
 
 - `heddle evidence export <ticket> --format json|markdown` – Karte als
   stabiles JSON (`heddle.evidence/1`) und als Markdown für PR-Kommentare.
-- GitHub Action `heddle/evidence-check`: liest die exportierte Karte (aus dem
-  Repo oder als Artefakt), setzt einen Check-Run mit Zusammenfassung und
-  aktualisiert einen einzigen PR-Kommentar.
+- GitHub Action `thilob97/heddle-evidence`: liest die Karte aus dem
+  PR-HEAD (`.heddle/evidence/T-12.json`), prüft, dass sie zum Code des PRs
+  gehört, schreibt die Job-Zusammenfassung und genau einen PR-Kommentar; der
+  Job ist der Required Check. `heddle evidence export --commit` legt die
+  Datei ab, ohne die Belege zu entwerten (Code-HEAD).
 - Zuordnung PR ↔ Ticket über Branch-Namen (`T-123-…`) oder Trailer
   `Heddle-Ticket: T-123`.
 - Abnahmekriterium: Ein Beispiel-Repo, in dem ein PR mit einem `missed`-Kriterium
   nicht gemergt werden kann und nach erneutem Prüflauf freigegeben wird.
 
-### Meilenstein 2 – Offenes Format
+### Meilenstein 2 – Offenes Format ✅
 
 - `docs/contract/evidence.md` zu einer eigenständigen Spezifikation ausbauen:
   JSON-Schema, Versionierung, Beispiele, Regeln für `stale`.
-- Belege von außen einlesen: `heddle evidence ingest` für JUnit-XML und
-  Exit-Codes beliebiger CI-Schritte.
+- Belege von außen: `heddle-evidence check --junit STEP=DATEI` entscheidet
+  Schritt-Kriterien aus JUnit-Berichten, `--rerun` führt die festgehaltenen
+  Kommandos in der CI erneut aus.
 - Referenz-Validator, den andere Werkzeuge ohne heddle nutzen können.
 
-### Meilenstein 3 – Audit-Export
+### Meilenstein 3 – Audit-Export ✅
 
-- `heddle audit export --since … --format pdf|json`: pro Ticket Kriterien,
-  Belege, Bestätigungen und erzwungene Abnahmen mit Begründung.
-- Prüfsumme über das Ledger, damit ein Export nachträglich verifiziert werden
-  kann.
+- `heddle audit export --since … --format json|markdown|pdf`: pro Ticket
+  Kriterien, Belege, Bestätigungen und erzwungene Abnahmen mit Begründung.
+- SHA-256-Kette über alle Ereignisse und Prüfsumme über die Datei;
+  `heddle audit verify` prüft gegen die Ablage, `heddle-evidence validate`
+  ohne Ablage.
 
 ### Querschnitt: Englisch zuerst
 
@@ -125,7 +140,5 @@ Required Check blockiert den Merge, solange die Karte nicht abnehmbar ist.
 
 - Lizenz und Modell: Open Source für Format und Check; bezahlt allenfalls ein
   gehosteter Audit-Export?
-- Name: Bleibt „heddle“, oder bekommt die Nachweis-Schicht einen eigenen
-  Namen?
 - Wo liegen die Belege im CI-Fall – im Repo, als Artefakt oder in einem
   eigenen Branch?

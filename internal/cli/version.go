@@ -14,7 +14,7 @@ import (
 
 // Features sind Fähigkeiten, die Oberflächen (heddle-tui, Mods, Extension)
 // vor der Nutzung prüfen können. Nur anhängen, nie umbenennen.
-var Features = []string{"criteria", "evidence", "accept_force", "migrations", "require_criteria", "version_json"}
+var Features = []string{"criteria", "evidence", "accept_force", "migrations", "require_criteria", "version_json", "evidence_export", "audit_export"}
 
 // Build-Angaben setzt `make install` per -ldflags.
 var (

@@ -13,14 +13,25 @@ verteilt.
 
 ## Teile
 
-- **heddle** (dieses Repo): Kern mit CLI, Datenbank, Lesemodellen und
-  Workflows.
+**Kern**
+
+- **heddle** (dieses Repo): CLI, Datenbank, Lesemodelle und Workflows. Alles
+  andere liest und schreibt nur über die CLI.
+
+**Oberflächen** – zeigen dieselbe Ablage, ohne eigene Daten:
+
+- [**heddle-tui**](https://github.com/thilob97/heddle-tui): Terminal-Oberfläche;
+  `heddle tui` startet sie.
 - [**heddle-herdr**](https://github.com/thilob97/heddle-herdr): Herdr-Mods für
   Fabric-Fenster, Seitenleiste, Toast und Agentenliste.
 - [**heddle-vscode**](https://github.com/thilob97/heddle-vscode):
-  VS-Code-Erweiterung für dieselbe Ablage.
-- [**heddle-tui**](https://github.com/thilob97/heddle-tui): Terminal-Oberfläche;
-  `heddle tui` startet sie.
+  VS-Code-Erweiterung.
+
+**Integrationen** – tragen Ergebnisse aus der Ablage nach außen:
+
+- [**heddle-evidence**](https://github.com/thilob97/heddle-evidence): offenes
+  Belegformat `heddle.evidence/1`, GitHub-Check mit Abnahme-Karte im PR und
+  Prüfung von Audit-Exporten. Läuft ohne heddle-Ablage.
 
 ## Screenshots
 
@@ -147,6 +158,23 @@ der Mensch. `show --json` liefert die Karte als
 `evidence` (Schema `heddle.evidence/1`); Einzelheiten stehen in
 [`docs/contract/evidence.md`](docs/contract/evidence.md). Tickets ohne
 Kriterien verhalten sich wie bisher.
+
+### Belege im Pull Request und Audit-Export
+
+```sh
+heddle evidence export T-12 --commit     # .heddle/evidence/T-12.json im Worktree committen
+heddle evidence export T-12 --format markdown
+heddle audit export --since 2026-12-01 --out audit.json   # mit Prüfsummenkette
+heddle audit export --format pdf --out audit.pdf
+heddle audit verify audit.json           # Ledger seit dem Export unverändert?
+```
+
+Der Beleg-Commit ändert nur `.heddle/evidence/`; heddle bezieht Belege,
+Checks und Urteil auf den **Code-HEAD** davor, damit bleibt alles gültig. Im
+PR prüft die Action aus [heddle-evidence](https://github.com/thilob97/heddle-evidence),
+ob die Belege genau zum Code des PRs gehören, und blockiert den Merge sonst.
+Der Audit-Export verkettet alle Ereignisse mit SHA-256
+([`docs/contract/audit.md`](docs/contract/audit.md)).
 
 ## Architektur
 

@@ -130,9 +130,32 @@ Abnahme blockiert: AC-2 offen.
 Keine Zeile ist breiter als 100 Zeichen; Farben braucht sie nicht. Die Karte
 ist eine Ableitung, `--json` bleibt die Wahrheit.
 
-## Nicht enthalten (T-102)
+## Export (`evidence export`)
 
-- `heddle export --audit` (JSONL/Markdown für Dritte).
+```
+heddle evidence export ID [--format json|markdown] [--out PFAD | --commit]
+```
+
+- JSON ist die Karte aus `show --json` plus `title`, `branch`, `base`,
+  `generator` und `generated_at`; lokale Pfade enthält sie nicht. Die
+  Spezifikation für Dritte steht in heddle-evidence
+  (`spec/evidence-1.md`, mit JSON-Schema).
+- `--commit` schreibt nach `.heddle/evidence/ID.json` im Worktree und
+  committet nur diese Datei („heddle: Belege für ID“). Ist der Inhalt bis auf
+  den Zeitstempel gleich, entsteht kein Commit.
+
+## Code-HEAD
+
+Ein Beleg-Commit darf die Belege nicht entwerten. heddle vergleicht deshalb
+überall Code-HEADs: Von einem Commit aus geht es zurück über Commits mit
+genau einem Eltern-Commit, die nur Dateien unter `.heddle/evidence/` ändern
+(höchstens 20). Das gilt für die Karte (`head`, Lauf-HEADs, Bestätigungen),
+für die Gates von `handover` (Checks und Urteil) und für `accept`.
+Uncommittete Änderungen unter `.heddle/evidence/` zählen nicht als
+`tree_dirty`. Dieselbe Regel wendet der GitHub-Check von heddle-evidence an.
+
+## Nicht enthalten
+
 - Kennzahlen in `heddle report`: Tickets mit vollständigen Belegen, Läufe bis
   zur Abnahme, Anteil erzwungener Abnahmen.
 - Übernahme der Checkliste aus dem Body-Abschnitt „## Abnahmekriterien“.

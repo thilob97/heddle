@@ -237,7 +237,7 @@ func cmdAccept(args []string, env Env) error {
 					id, worktree)}
 			}
 			verdict := objectOfField(ticket, "verdict")
-			if objectText(verdict, "head") != reviewHead {
+			if !evidence.SameCode(worktree, objectText(verdict, "head"), reviewHead) {
 				return UserError{fmt.Sprintf(
 					"%s: Urteil gilt für HEAD %s, Worktree-HEAD ist %s; bitte erneut prüfen",
 					id, short(objectText(verdict, "head")), short(reviewHead))}
@@ -496,7 +496,7 @@ func cmdAccept(args []string, env Env) error {
 				id, worktree)}
 		}
 		verdict := objectOfField(ticket, "verdict")
-		if objectText(verdict, "head") != reviewHead {
+		if !evidence.SameCode(worktree, objectText(verdict, "head"), reviewHead) {
 			return UserError{fmt.Sprintf(
 				"%s: Urteil gilt für HEAD %s, Worktree-HEAD ist %s; bitte erneut prüfen",
 				id, short(objectText(verdict, "head")), short(reviewHead))}

@@ -2024,3 +2024,14 @@ func removeTree(path string) {
 	})
 	_ = os.RemoveAll(path)
 }
+
+// ExecSQL führt eine Änderung direkt in der Ablage aus, etwa um in Tests
+// eine Manipulation des Ledgers nachzustellen.
+func (c *Case) ExecSQL(query string, args ...any) {
+	c.T.Helper()
+	db := c.openDB()
+	defer db.Close()
+	if _, err := db.SQL.Exec(query, args...); err != nil {
+		c.T.Fatalf("SQL: %v", err)
+	}
+}

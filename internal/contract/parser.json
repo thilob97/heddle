@@ -1154,6 +1154,145 @@
       }
     },
     {
+      "name": "evidence",
+      "help": "Belege eines Tickets exportieren (heddle.evidence/1)",
+      "parser": {
+        "program": "heddle evidence",
+        "description": "Belege eines Tickets exportieren (heddle.evidence/1)",
+        "command_label": "AKTION",
+        "options": [],
+        "arguments": [],
+        "commands": [
+          {
+            "name": "export",
+            "help": "Belegkarte als JSON oder Markdown ausgeben, schreiben oder im Worktree committen",
+            "parser": {
+              "program": "heddle evidence export",
+              "description": "Belegkarte als JSON oder Markdown ausgeben, schreiben oder im Worktree committen",
+              "options": [
+                {
+                  "name": "format",
+                  "flags": [
+                    "--format"
+                  ],
+                  "arity": "one",
+                  "choices": [
+                    "json",
+                    "markdown"
+                  ],
+                  "help": "Ausgabeformat (Standard: json)"
+                },
+                {
+                  "name": "out",
+                  "flags": [
+                    "--out"
+                  ],
+                  "label": "PFAD",
+                  "arity": "one",
+                  "help": "in diese Datei schreiben statt auf stdout"
+                },
+                {
+                  "name": "commit",
+                  "flags": [
+                    "--commit"
+                  ],
+                  "arity": "none",
+                  "help": "nach .heddle/evidence/ID.json im Worktree schreiben und nur diese Datei committen"
+                }
+              ],
+              "arguments": [
+                {
+                  "name": "id",
+                  "label": "ID",
+                  "arity": "one"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "audit",
+      "help": "Ledger mit Prüfsummenkette exportieren und prüfen (heddle.audit/1)",
+      "parser": {
+        "program": "heddle audit",
+        "description": "Ledger mit Prüfsummenkette exportieren und prüfen (heddle.audit/1)",
+        "command_label": "AKTION",
+        "options": [],
+        "arguments": [],
+        "commands": [
+          {
+            "name": "export",
+            "help": "Kriterien, Belege, Bestätigungen und erzwungene Abnahmen exportieren",
+            "parser": {
+              "program": "heddle audit export",
+              "description": "Kriterien, Belege, Bestätigungen und erzwungene Abnahmen exportieren",
+              "options": [
+                {
+                  "name": "ticket",
+                  "flags": [
+                    "--ticket"
+                  ],
+                  "label": "IDS",
+                  "arity": "one",
+                  "help": "nur diese Tickets, durch Komma getrennt"
+                },
+                {
+                  "name": "since",
+                  "flags": [
+                    "--since"
+                  ],
+                  "label": "DATUM",
+                  "arity": "one",
+                  "help": "nur Tickets mit Aktivität ab diesem Tag (JJJJ-MM-TT, UTC)"
+                },
+                {
+                  "name": "format",
+                  "flags": [
+                    "--format"
+                  ],
+                  "arity": "one",
+                  "choices": [
+                    "json",
+                    "markdown",
+                    "pdf"
+                  ],
+                  "help": "Ausgabeformat (Standard: json; pdf braucht --out)"
+                },
+                {
+                  "name": "out",
+                  "flags": [
+                    "--out"
+                  ],
+                  "label": "PFAD",
+                  "arity": "one",
+                  "help": "in diese Datei schreiben statt auf stdout"
+                }
+              ],
+              "arguments": []
+            }
+          },
+          {
+            "name": "verify",
+            "help": "Audit-Export gegen Prüfsumme und Ablage prüfen",
+            "parser": {
+              "program": "heddle audit verify",
+              "description": "Audit-Export gegen Prüfsumme und Ablage prüfen",
+              "options": [],
+              "arguments": [
+                {
+                  "name": "datei",
+                  "label": "DATEI",
+                  "arity": "one"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "accept",
       "help": "Abnahme durch den Menschen: per PR oder lokal mergen, aufräumen, done",
       "parser": {

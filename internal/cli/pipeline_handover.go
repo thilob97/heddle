@@ -103,7 +103,7 @@ func cmdHandover(args []string, env Env) error {
 			if checkState != "pass" {
 				reasons = append(reasons, "Checks stehen auf "+checkState)
 			}
-			if head != "" && checkHead != head {
+			if head != "" && !evidence.SameCode(shell.worktree, checkHead, head) {
 				reasons = append(reasons, fmt.Sprintf(
 					"Checks gelten für HEAD %s, Worktree-HEAD ist %s", short(checkHead), short(head)))
 			}
@@ -118,7 +118,7 @@ func cmdHandover(args []string, env Env) error {
 			if verdictState != "pass" {
 				reasons = append(reasons, "Urteil steht auf "+verdictState)
 			}
-			if head != "" && verdictHead != head {
+			if head != "" && !evidence.SameCode(shell.worktree, verdictHead, head) {
 				reasons = append(reasons, fmt.Sprintf(
 					"Urteil gilt für HEAD %s, Worktree-HEAD ist %s", short(verdictHead), short(head)))
 			}

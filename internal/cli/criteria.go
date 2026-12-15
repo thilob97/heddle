@@ -217,7 +217,7 @@ func criterionConfirm(args []string, env Env) error {
 		if worktree == "" || !dirExists(worktree) {
 			return UserError{fmt.Sprintf("%s: Worktree fehlt; ohne HEAD keine Bestätigung", id)}
 		}
-		head := reports.Head(worktree)
+		head := evidence.CodeHead(worktree, reports.Head(worktree))
 		if head == "" {
 			return UserError{fmt.Sprintf("%s: HEAD des Worktrees %s ist nicht lesbar", id, worktree)}
 		}
